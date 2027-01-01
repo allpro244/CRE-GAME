@@ -589,6 +589,11 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         for (j, &i) in mine.iter().enumerate() {
             let x = &mut notes.0[i].1;
             let (interest, amort) = svc[j];
+            // three months behind, or a balloon unpaid: the lender's default interest, as on yours and a firm's
+            if x.balloonM.is_some() || missed[j] && x.arrearsMs.0 + 1.0 >= T::DEFAULT_DPD_M {
+                let penalty = super::playerloans::default_interest(x.balance.0);
+                x.balance = JsNum(x.balance.0 + penalty);
+            }
             // a balloon not repaid is a default every month it stays unpaid
             if x.balloonM.is_some() && !missed[j] {
                 x.arrearsMs = JsNum(x.arrearsMs.0 + 1.0);
@@ -777,17 +782,18 @@ pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
     let Some(h) = owners::holder_of(s, p, snap, &x.bbl) else { return };
     if h.id != x.holderId || h.kind == SellerKind::Lender || hl::estate_death_m(s, &h).is_some() { return; }
     let aim = hl::holder_mind(s, &h).ltv_target;
-    let read = read_of(s, lots::resolve_rec(p, s, snap, bbl).as_ref());
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return };
+    let read = read_of(s, Some(&rec));
     let Some(q) = quote::desk_quotes(s, x.value.0, x.noiYr.0, Some(&x.klass), None, read).into_iter().find(|c| c.lender == x.lender && c.product == x.product) else { return };
     let Some(pr) = quote::product_by_id(&x.product) else { return };
     let most = super::liquid::writes(&s.econ, &pr, min(aim * x.value.0, q.principal), q.rate_pct, super::liquid::owner(s, &x.holderId, x.balance.0, f64::INFINITY)).0;
     let take = round(most - x.balance.0);
     if !(take > 0.0) { return; }
     let term_y = max(0.0, x.maturityM.0 - s.month.0) / 12.0;
-    let spread = x.noiYr.0 / x.value.0 - x.ratePct.0 / 100.0;
     // (its cap is on the whole loan, and the renewal has paid for the part that was owed)
     let cost = rivaldebt::product_cost(&s.econ, Some(&x.product), take, x.balance.0 + take) - ratecap::on_new(&s.econ, &pr, x.balance.0);
-    if !(spread > 0.0) || spread * take * term_y <= cost { return; }
+    let yield_now = x.noiYr.0 / x.value.0;
+    if !super::workout::debt_pays(yield_now, super::workout::owners_growth(s, &rec, yield_now), x.ratePct.0, take, term_y, cost) { return; }
     if !desk_has_room(s, &x.lender, &x.holderId, x.balance.0 + take, &HashMap::new(), x.balance.0, None) { return; }
     let cash = s.holderCash.get_or_insert_with(JsMap::new);
     let was = cash.get(&x.holderId).map_or(0.0, |v| v.0);

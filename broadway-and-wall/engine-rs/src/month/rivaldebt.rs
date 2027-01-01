@@ -393,7 +393,7 @@ pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, holder: &s
     let row = CityLoan {
         modM: None, dflt: None, bbl: bbl.to_string(), lender: holder.to_string(), obligorId: id, balance: JsNum(debt),
         ratePct: JsNum(fixed(s.econ.indexRate.0 + super::devmonth::MINI_PERM_SPREAD, 2)), originM: JsNum(m), maturityM: JsNum(m + super::devmonth::MINI_PERM_TERM_M),
-        origValue: JsNum(round(max(value, 1.0))), klass: o.klass.unwrap_or("land").to_string(), status: CityLoanStatus::Current, product: None, arrearsMs: None, heldBy: None,
+        origValue: JsNum(round(max(value, 1.0))), klass: o.klass.unwrap_or("land").to_string(), status: CityLoanStatus::Current, product: None, arrearsMs: None, pastDue: None, heldBy: None,
         spread: None, cap: None, whyId: None, covTrip: None, cleanQs: None, share: None, extensions: None,
         test: Some(super::rivaltests::on_a_construction_loan(m, debt, value)),
     };
@@ -417,7 +417,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
         modM: None, dflt: None, bbl: bbl.to_string(), lender: d.lender.clone(), obligorId: id.clone(), balance: JsNum(total),
         ratePct: JsNum(fixed(d.rate_pct, 2)), originM: JsNum(origin_m), maturityM: JsNum(origin_m + d.term_m),
         origValue: JsNum(round(max(value, 1.0))), klass: o.klass.map(|k| k.to_string()).or(old.as_ref().map(|x| x.klass.clone())).unwrap_or_else(|| "land".into()),
-        status: CityLoanStatus::Current, product: Some(d.product.clone()), arrearsMs: None, heldBy: None, spread: None, cap: None, whyId: None,
+        status: CityLoanStatus::Current, product: Some(d.product.clone()), arrearsMs: None, pastDue: None, heldBy: None, spread: None, cap: None, whyId: None,
         covTrip: None, cleanQs: None, share: None, extensions: None,
         test: super::rivaltests::at_close(s, &d.product, o.read.condition, total, d.rate_pct, value, noi_yr),
     };
@@ -462,8 +462,11 @@ pub fn renew_row(s: &mut GameState, i: usize, bbl: &str, to: f64, value: f64, no
     if !(round(x.balance.0) > 0.0) { s.cityLoans.as_mut().unwrap().remove(bbl); return Some(0.0); }
     if !(bal > 0.0) { return None; }
     if !(write_row(s, i, bbl, bal, bal, value, noi_yr, Ask { klass: Some(&x.klass), stab, read, uses: Some(super::liquid::payoff(x.balance.0)), ..Default::default() }, false) > 0.0) { return None; }
-    let row = s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap();
-    row.arrearsMs = x.arrearsMs;
+    // (the old loan is paid off whole, what was missed on it too: the new one starts with nothing owed at once)
+    let mut old = x.dflt;
+    let rec = s.rivals[i].creditRec.take();
+    s.rivals[i].creditRec = note_resolved(s, rec, &mut old, x.balance.0 * x.share.map_or(1.0, |v| v.0), 0.0, true);
+    let row = s.cityLoans.as_ref().unwrap().get(bbl).unwrap();
     let p = quote::product_by_id(row.product.as_deref().unwrap_or("harbor"));
     Some(round(bal * (T::REFI_FEE + points_of(p.as_ref()))) + p.map_or(0.0, |p| ratecap::on_new(&s.econ, &p, bal)))
 }
@@ -513,7 +516,7 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
             let l = s.cityLoans.as_mut().unwrap();
             let x = l.get_mut(&k).unwrap();
             let take = min(left, x.balance.0);
-            x.balance = JsNum(x.balance.0 - take);
+            pay_on(x, take);
             left -= take;
             if x.balance.0 <= 0.0 { let b = x.bbl.clone(); l.remove(&b); }
         }
@@ -635,27 +638,46 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
     relief
 }
 
-/// markPayments: which loans went unpaid this month (the shortfall falls on the rows whose own income
-/// covers least of their own service), their status, the record's defaults and cures, and the desk files.
+/// What a firm has missed on its loans and not made up, on all of them.
+pub fn past_due(s: &GameState, id: &str) -> f64 { room::loans_of(s, id).into_iter().fold(0.0, |a, (_, x)| a + x.pastDue.map_or(0.0, |v| v.0)) }
+/// Money paid on a firm's loan: off the balance, and off what it missed first (playerloans.rs `pay_past_due`).
+pub fn pay_on(x: &mut CityLoan, paid: f64) {
+    x.balance = JsNum(x.balance.0 - paid);
+    x.pastDue = x.pastDue.map(|v| JsNum(v.0 - paid)).filter(|v| v.0 > 0.0);
+}
+
+/// markPayments: which payments the firm could not make this month, and what it owes of them; its loans' status, the
+/// record's defaults and cures, and the desk files.
+///
+/// THE PLAYER'S RULE (playerloans.rs `tick_loan`, `miss_payment`, `catch_up`). A building that earns its payment makes it,
+/// and one that does not is missed for what it lacks: the worst covered first, until the firm's shortfall is placed. What
+/// is not paid is not taken from the firm's account, and it stays owed on that loan. It used to leave the account anyway,
+/// below zero, and be charged again to stop a foreclosure or to change the loan. What else the firm is short of, tax or
+/// repairs, is an overdraft and no lender's business. What was missed is paid as soon as the money for it is there; once
+/// there is a notice, that is `auction::tick_bank_foreclosures`'s to decide. Paper sold on keeps its own arrears
+/// (playernotes.rs).
 pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(String, f64)], noi_of: &dyn Fn(&str) -> f64, extended: &dyn Fn(&str) -> bool) {
     let id = s.rivals[i].id.clone();
     let keys: Vec<String> = room::loans_of(s, &id).into_iter().map(|(k, _)| k.clone()).collect();
     let svc_of = |b: &str| by_row.iter().find(|x| x.0 == b).map(|x| x.1);
     let cover = |b: &str| noi_of(b) / 12.0 / max(1.0, svc_of(b).unwrap_or(1.0));
-    let mut missed: Vec<String> = Vec::new();
+    let mut missed: Vec<(String, f64)> = Vec::new();
     if shortfall > 0.0 {
         let mut left = shortfall;
-        let mut order: Vec<(String, f64)> = keys.iter().map(|k| { let b = s.cityLoans.as_ref().unwrap().get(k).unwrap().bbl.clone(); let c = cover(&b); (b, c) }).collect();
+        let mut order: Vec<(String, f64)> = keys.iter().map(|k| s.cityLoans.as_ref().unwrap().get(k).unwrap()).filter(|x| x.heldBy.is_none())
+            .map(|x| (x.bbl.clone(), cover(&x.bbl))).collect();
         super::firmops::js_sort_by(&mut order, |a, b| a.1 - b.1);
         for (b, _) in order {
             if left <= 0.0 { break; }
-            left -= svc_of(&b).unwrap_or(0.0);
-            missed.push(b);
+            let svc = svc_of(&b).unwrap_or(0.0);
+            let short = round(min(left, max(0.0, min(svc, svc - noi_of(&b) / 12.0))));
+            if short > 0.0 { left -= short; missed.push((b, short)); }
         }
     }
     for k in keys {
         let x = s.cityLoans.as_ref().unwrap().get(&k).unwrap().clone();
-        let is_missed = missed.contains(&x.bbl);
+        let miss = missed.iter().find(|m| m.0 == x.bbl).map_or(0.0, |m| m.1);
+        let is_missed = miss > 0.0;
         let mut why_id = x.whyId;
         if is_missed && !(x.arrearsMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())) {
             let svc = svc_of(&x.bbl).unwrap_or(0.0);
@@ -674,7 +696,21 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
             why_id = Some(JsNum(super::why::why(s, ev, &[])));
         }
         let was = x.arrearsMs.map_or(0.0, |v| v.0);
-        let arrears = if is_missed { was + 1.0 } else { 0.0 };
+        let mut due = x.pastDue.map_or(0.0, |v| v.0);
+        if is_missed {
+            let r = &mut s.rivals[i];
+            r.cash = JsNum(r.cash.0 + miss);
+            super::firmops::tag_rival_deed(s.month.0, r, "debtSvc", -miss, Some(&x.bbl));
+            due += miss;
+        } else if due > 0.0 && s.rivals[i].cash.0 >= due && !s.bankFcls.iter().flatten().any(|f| f.bbl == x.bbl) {
+            pay_missed(s, i, &k, due);
+            super::firmops::log_firm(s, &id, FirmMove::Event, format!("Paid {} of missed payments to {}", super::demand::money(due), x.lender), Some(&x.bbl), Some(due));
+            due = 0.0;
+        }
+        let arrears = if is_missed { was + 1.0 } else if due > 0.0 { was } else { 0.0 };
+        // (in default: three months behind, or past its date with a sale under way)
+        let late = arrears >= T::DEFAULT_DPD_M;
+        let penalty = if x.heldBy.is_none() && (late || s.month.0 > x.maturityM.0) { super::playerloans::default_interest(x.balance.0) } else { 0.0 };
         let watch = extended(&x.bbl) || (x.klass != "land" && !bridge_desk(&x.lender) && cover(&x.bbl) < 1.0) || x.test.as_ref().is_some_and(|t| t.sweep == Some(true));
         let mut dflt = x.dflt;
         if arrears >= T::DEFAULT_DPD_M {
@@ -686,6 +722,8 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
         }
         {
             let row = s.cityLoans.as_mut().unwrap().get_mut(&k).unwrap();
+            row.balance = JsNum(row.balance.0 + (miss + penalty));
+            if late || is_missed { row.pastDue = Some(JsNum(due + if late { penalty } else { 0.0 })); }
             row.whyId = why_id;
             row.arrearsMs = Some(JsNum(arrears));
             row.status = if arrears >= 1.0 { CityLoanStatus::Workout } else if watch { CityLoanStatus::Watch } else { CityLoanStatus::Current };
@@ -693,6 +731,26 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
         }
         if x.heldBy.is_none() { file_events(s, &k, watch); }
     }
+    sync_debt(s, i);
+}
+/// The missed payments of one of the firm's loans, all paid.
+pub fn pay_missed(s: &mut GameState, i: usize, bbl: &str, due: f64) {
+    let r = &mut s.rivals[i];
+    r.cash = JsNum(r.cash.0 - due);
+    super::firmops::tag_rival_deed(s.month.0, r, "debtSvc", due, Some(bbl));
+    let x = s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap();
+    pay_on(x, due);
+    x.arrearsMs = Some(JsNum(0.0));
+    sync_debt(s, i);
+}
+/// What a firm still owes on a loan it guaranteed, with the building gone: from its cash, and the rest on its line of
+/// credit, where the shortfall on a sale of land goes (`settle_sale`).
+pub fn pay_shortfall(s: &mut GameState, i: usize, lender: &str, bbl: &str, short: f64) {
+    let own = min(max(0.0, s.rivals[i].cash.0.floor()), short);
+    let r = &mut s.rivals[i];
+    r.cash = JsNum(r.cash.0 - own);
+    add_to_line(s, i, short - own);
+    super::firmops::log_firm(s, &s.rivals[i].id.clone(), FirmMove::Event, format!("Owed {lender} {} on a loan it guaranteed", super::demand::money(short)), Some(bbl), Some(short));
 }
 /// A loan with no tests of its own, held to its lender's each quarter: failed, and passed again after two clean ones.
 fn file_events(s: &mut GameState, k: &str, watch: bool) {

@@ -392,7 +392,7 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
         s.cityJobs.as_mut().unwrap()[ji].preletAcc = acc;
         let Some((mut l, rec, h)) = out else { continue };
         let rate = super::firmbills::line_rate_pct(s, &s.rivals[ri]);
-        let distressed = s.rivals[ri].cash.0 < 0.0;
+        let distressed = s.rivals[ri].cash.0 < 0.0 || super::rivaldebt::past_due(s, &s.rivals[ri].id) > 0.0;
         if firm_takes_prelease(s, &rec, &h, &mut l, rate, distressed) {
             let use_ = l.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| "office".into());
             let row = PreLet { sf: l.sf, r#use: use_, discount: JsNum(1.0), name: l.name.clone(), loi: Some(l), fee: None };

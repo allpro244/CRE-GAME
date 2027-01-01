@@ -16,8 +16,8 @@ use super::tables as T;
 use super::{credit, econ::{lease_up_months_of, month_label}, land, pricing, rent, respond, signing, street, tenantmkt as tm, value};
 
 const AUTO_WHO: &str = "Auto-lease";
-/// leasing.ts DISTRESS_ADD_PCT: the default-interest meter (rate + 2 points)
-pub(super) const DISTRESS_ADD_PCT: f64 = 2.0;
+/// leasing.ts DISTRESS_ADD_PCT: the default-interest meter
+pub(super) const DISTRESS_ADD_PCT: f64 = super::playerloans::DEFAULT_RATE_OVER;
 /// leasing.ts LANDLORD_TI_COST
 const LANDLORD_TI_COST: f64 = 1.0;
 /// leasing.ts TIGHT_AT_NO_PACKAGE / TIGHT_AT_FULL_PACKAGE

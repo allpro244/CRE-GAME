@@ -672,7 +672,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let head = match (p, snap.as_mut(), dv.as_mut()) {
             (Some(p), Some(sn), Some(dv)) => crate::month::playerworkout::comes_to_a_head(s, dv, p, sn, &w.bbl),
             _ => None,
-        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false });
+        }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false, monthly: 0.0 });
         let left = head.m.map_or(f64::INFINITY, |m| max(0.0, m - month));
         // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE: the row said "within 1 month" for seven months running
         let waits = stage == "notice" && !servicing && (head.pays || head.m.is_none());

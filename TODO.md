@@ -7,9 +7,19 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).
 - [ ] The agency makes 73.5% of new apartment loans, against 41% in 2024; in life a regulator caps the two that exist each year.
 - [ ] The bond lender makes 0.6% of new loans, down from 28%; 13% of what is owed in life. Its price is now behind the insurers', Alden's and First Harbor's, which ask about 0.4 points less than real banks, and nobody pays more for five interest-only years or no guarantee (`rivaldebt.rs pick_desk` takes the cheapest).
-- [ ] More firms go bankrupt: 29 in four towns over 70 years, up from 8, and 24 of them in one town (`town 3`). There Tidewater has money again and makes 288 land loans to firms, up from 85; in the other three towns it makes about as many as before and as few fail. Small builders borrow on one lot, renew the loan for years without building, and run out of cash on the interest. What to fix is the builder who holds a lot it can't build on, and a land loan renewed with no plan to build (`streetloans.rs roll_balloon`).
 - [ ] National credit never falls under 0.68, so the bond lender's market, which shuts under 0.6, never shuts (`nation.rs creditNat`).
 - [ ] Bowline's 1.20x and Alden's 1.30x coverage have no source.
+
+## Loans that fail (2026-12-31, `broadway-and-wall/BANKING.md`, "Missed payments, default and foreclosure")
+- [x] A competitor's missed payment left its account and was charged again to stop the foreclosure. It stays on its loan now and is paid once (`rivaldebt.rs` `mark_payments`).
+- [x] One late loan on a lot or under $600K stopped every lender in town from filing. Each files on its own worst loan (`auction.rs`).
+- [x] A foreclosure sale of yours or a competitor's asks for bids, and a shortfall is what the building's worth leaves unpaid. It followed the debt and dice (`maturities.rs` `sold_for_debt`, `shortfall`).
+- [x] Handing a building back cleared a loan you guaranteed for nothing. You owe the same shortfall as after a sale, and the button says how much (`auction.rs` `sell_yours`).
+- [x] Default interest is one number, four points over the loan's rate, for you, competitors, private owners and the portfolio loan (`playerloans.rs` `default_interest`).
+- [ ] Loans hardly ever fail: 0.01 to 0.24% are late against 3.1% at real banks, and the best real quarter was 0.6% (BANKING.md, "How often loans fail"). Firms and owners borrow too little for a bad year to reach their lenders (`CAPITAL_LTV`, `ltvTarget`).
+- [ ] A lender's income leaves out the default interest and late payments it collects, and its loss counts the unpaid interest with the loan (`lenders.rs`).
+- [ ] A loan you hold on a competitor's building still ends on your own bid, with no other bidder (`auction.rs`, `playernotes.rs`), and a competitor pays that loan's month twice: to you and in its own books (`playernotes.rs` `service_notes`, `rivalbook.rs`).
+- [ ] A private owner's missed interest has no count of what would bring its loan current, and its building is sold at the lender's asking price, not at an auction (`streetloans.rs` `foreclose`).
 
 ## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
 - [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
@@ -64,7 +74,7 @@ Left by the repairs, each with the pull request that says more:
 - [ ] An appraisal reads a renewal signed ahead as if it had started, as it did before, so it leaves out up to 6 months of the difference between the two rents (holding.rs, signed_roll), #2147
 - [ ] A building sold while a renewal waits starts that renewal the day it is sold (street.rs, sync_street_rolls), #2147
 - [ ] When creditors have nothing to take, the Open items line still says they will take your buildings (attention.rs, whose change needs the queue), #2148
-- [ ] A foreclosure auction by a loan's own lender still starts at what that lender is owed, so a lone bidder there pays that (maturities.rs courthouse_bid), #2148
+- [x] A foreclosure auction by a loan's own lender started at what that lender is owed, so a lone bidder there paid that. A bidder now pays at least two thirds of the building's worth (maturities.rs sold_for_debt), #2148
 - [ ] A firm building on land it does not own still cannot be bought; the card gives the month the job is due (takeprivate.rs, job_off_its_land), #2149
 - [ ] A firm whose fund is past its last extension can still start a new raise (firmentry.rs, maybe_successor_funds); it is a sponsor's next fund, and stopping it would move the town, #2150
 - [ ] A firm you turn down when it bids on your building is not in "With you" yet, #2150

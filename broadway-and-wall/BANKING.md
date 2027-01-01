@@ -45,7 +45,8 @@ losses     = what chargeLenderLoss booked this month, each against a named borro
   holder's cash flow before debt (`holderCfads`: NOI less leasing, capital
   plan and overhead). Each month the holder's account pays its debt service;
   short, it stops feeding the buildings that carry themselves least. A missed
-  payment or an unrepaid balloon is a default; NOTICE_M + FORECLOSE_M later
+  payment or an unrepaid balloon is a default, at default interest from the
+  third missed payment or the due date; NOTICE_M + FORECLOSE_M later
   the desk forecloses, sells at `reoAsk` and books the shortfall against the
   holder by name. The building goes to the tape as REO and to a new owner.
 - **Borrowers shop.** `rivalDebt.deskQuotes` is every open sheet's quote on a
@@ -258,11 +259,13 @@ The four seams the banking revamp left for the rivals work are closed.
    the row with the deed (`dropDeed`). A note sold out of the banks keeps its
    row, marked `heldBy`, off every desk's book but still owed.
 2. **Status from payments.** Each month a firm short after its line misses
-   the loans whose buildings carry themselves least, until the unpaid service
-   covers the shortfall (`markPayments`). A missed payment is a default that
-   month — the player's rule — and a building that no longer covers its own
-   coupon, or that lives on an extension, is on watch. A bank files on its own
-   loan three months in arrears, for what is owed on it.
+   the payments its buildings do not earn, the worst covered first, until the
+   shortfall is placed (`mark_payments`). What is missed stays in its account
+   and on the loan (`CityLoan.pastDue`), as yours does, and is paid once, when
+   the money for it is there. A building that no longer covers its own coupon,
+   or that lives on an extension, is on watch. Each bank files on its own
+   worst loan three months in arrears, or changes it. See "Missed payments,
+   default and foreclosure" below.
 3. **The revolver as its own balance.** `Rival.lineBal` at `Rival.lineBank`
    (the bank holding most of the firm's mortgages), priced like yours:
    `deskRatePct(shortIndexOf(econ), LOC_SPREAD, { ci, app })`. It is repaid
@@ -545,6 +548,35 @@ borrower who can't pay floats uncapped and is asked again next month. You, the f
 private owners and the portfolio loan all buy it the same way.
 
 **What is still not real.** Keystone writes 73.5% of new apartment loans by value (four towns, 70 years, 2027-01-01; 41% while it borrowed at a company's rate); agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Meridian makes 0.6% of new loans, against 28% while its money was priced too low and it lent at 1.15x; bond loans are 13% of what is owed in life. Its usual sheet went from 1.92 over the ten-year, the lowest but the agency's, to 2.29 (2.64 in life), behind the insurers (2.0), Alden (2.1) and First Harbor (2.25; banks ask 2.62 in life). Every borrower takes the cheapest lender that writes the loan, so nobody pays more for five interest-only years or for signing no guarantee. Tidewater stays at the least a bank may hold, with a book of land loans and little else, and small builders who borrow on a lot and never build on it go bankrupt (`town 3`: 24 in 70 years). Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
+
+## Missed payments, default and foreclosure: one rulebook (2026-12-31)
+
+The same functions for you, the firms and, where they borrow, the private owners.
+
+| Step | The rule | Where |
+|---|---|---|
+| A payment is missed | It stays owed on the loan, and no money leaves the account. It is paid as soon as the money is there. After a notice only if you leave defaults to your firm (a firm: if it guaranteed the loan or the building is worth what it owes). A loan that is sold takes it along in its balance | `playerloans.rs miss_payment`, `rivaldebt.rs mark_payments` |
+| Default interest | Four points over the loan's own rate, from the third missed payment or from the date an unpaid loan fell due. It is added to what clears the default, or paid monthly if you keep the loan current. What is unpaid when the default closes or the loan is extended goes on the balance. A failed loan test alone costs no default interest. Nothing else is charged: no 15% on the payment, no 1% of the balance | `playerloans.rs default_interest` |
+| Stopping a sale | What was missed and the default interest ([RPAPL 1341](https://www.nysenate.gov/legislation/laws/RPA/1341)). A firm paid 8% of the loan | `auction.rs tick_bank_foreclosures`, `playerworkout.rs refresh_cure_amount` |
+| The July sale | The firms bid. The lender bids what it is owed, or the building's worth if that is less. A bidder pays at least two thirds of its worth | `maturities.rs sold_for_debt` |
+| The shortfall | The debt and the sale's cost, less the price or the building's worth, whichever is more ([RPAPL 1371](https://www.nysenate.gov/legislation/laws/RPA/1371)). Whoever guaranteed the loan owes it; a firm that lacks the cash puts it on its line of credit. Otherwise the lender loses it | `maturities.rs shortfall`, `rivaltests.rs recourse` |
+| Handing it back | The same shortfall as a sale. It stops the default interest and marks your record less | `auction.rs sell_yours`, `maturities.rs deed_in_lieu` |
+| The lender resells | It keeps what it is still out. The rest goes to a second lender, then to the old owner. What you paid on a guarantee is not collected twice | `insolvency.rs convey_foreclosed`, `portfolios.rs settle_reo_surplus` |
+
+The four points are in loan agreements filed with the SEC (Barclays 2017, Bank of America 2018, MetLife 2016, JPMorgan 2021; links in
+`playerloans.rs`). The portfolio loan pays the same default interest.
+
+**What is still not real.** A lender's own income does not count the default interest or the late payments it collects later, and a loss
+counts the unpaid interest with the loan. A loan you bought from a bank still ends on your own bid, with no other bidder. A private
+owner's missed interest goes on its loan with no count of what would bring it current, and its building is sold at the lender's asking
+price, not at an auction.
+
+**How often loans fail** (four towns, 70 years each, before and after this change). Loans late or in default: 0.34, 0.06, 0.05 and 0.10%
+in years 1 to 20, 21 to 40, 41 to 60 and 61 to 70 before, 0.24, 0.12, 0.04 and 0.01% after. Written off: 0.004 to 0.03% of the loans a
+year before, 0.002 to 0.02% after. Banks' real figures are 3.1% late on average, 0.6% in the best quarter
+([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/delallnsa.htm)), and 0.45% a year written off
+([Federal Reserve](https://www.federalreserve.gov/releases/chargeoff/chgallnsa.htm)). Firms and owners still borrow little: new loans to
+private owners are 20 to 45% of value, up from 5 to 24% now that owners count expected growth as firms do, and firms' are 41 to 50%.
 
 ## The portfolio loan is a loan like any other (2069 report)
 

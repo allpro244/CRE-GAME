@@ -224,17 +224,28 @@ pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64
         b += forecast_lambda(r, k) * mind::own_tilt(m, g, dev, cls);
     }
     b += m.outlook.optimism.0 * T::FORECAST_SD_G;
-    b = max(-0.06, min(0.06, b));
-    if let Some(room) = dealview::room_to_build(e, k) { b = min(b, T::GROWTH_DECAY * room); }
-    b
+    bounded(e, k, b)
+}
+/// A belief held to what rents have done, and to what still pays for a new building.
+fn bounded(e: &Econ, k: &str, b: f64) -> f64 {
+    let b = max(-0.06, min(0.06, b));
+    dealview::room_to_build(e, k).map_or(b, |room| min(b, T::GROWTH_DECAY * room))
 }
 
 /// plans.ts heldGrowth.
-pub fn held_growth(s: &GameState, r: &Rival, rec: &ParcelRecord, yield_now: f64) -> f64 {
+pub fn held_growth(s: &GameState, r: &Rival, rec: &ParcelRecord, yield_now: f64) -> f64 { growth_held(s, rec, yield_now, &|k, loc| growth_belief(s, r, &mind::mind_of(s, r), k, loc)) }
+/// The same for a private owner, who has no forecast of its own and expects what the town does (dealview.rs `class_growth`).
+pub fn owners_growth(s: &GameState, rec: &ParcelRecord, yield_now: f64) -> f64 { growth_held(s, rec, yield_now, &|k, loc| bounded(&s.econ, k, dealview::class_growth(&s.econ, k) + loc)) }
+fn growth_held(s: &GameState, rec: &ParcelRecord, yield_now: f64, belief: &dyn Fn(&str, f64) -> f64) -> f64 {
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     if rec.class == AssetClass::Land || rec.class == AssetClass::House { return g_base; }
     let k = rec.class.as_str();
-    let m = mind::mind_of(s, r);
     let y0 = max(0.01, yield_now);
-    g_base + (y0 / (y0 + T::GROWTH_DECAY)) * growth_belief(s, r, &m, k, dealview::loc_risk_premium(&s.econ, rec, k).1)
+    g_base + (y0 / (y0 + T::GROWTH_DECAY)) * belief(k, dealview::loc_risk_premium(&s.econ, rec, k).1)
+}
+/// WHETHER EXTRA DEBT PAYS at a renewal, for a firm and a private owner alike: what the building yields and is expected to
+/// grow, over the loan's rate, for as long as the loan runs, against what the extra costs to borrow.
+pub fn debt_pays(yield_now: f64, growth: f64, rate_pct: f64, take: f64, term_y: f64, cost: f64) -> bool {
+    let spread = yield_now + growth - rate_pct / 100.0;
+    spread > 0.0 && spread * take * term_y > cost
 }

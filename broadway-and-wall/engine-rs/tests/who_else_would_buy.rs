@@ -272,6 +272,7 @@ fn a_bid_its_board_took_is_paid_for_and_closes() {
     assert!(held > 0.0 && (free - held).abs() < 1.0, "{free} held of {held}");
     // no building of it is sold on its own meanwhile
     let bbl = look(|s| s.rivals.iter().find(|r| r.id == id).unwrap().bbls[0].clone());
+    look(|s| s.listings.retain(|l| l.bbl != bbl)); // (an owner is not asked about a building it has listed)
     let said: Value = serde_json::from_str(engine_rs::actions::act_held("approachOwner", &json!([bbl]).to_string()).unwrap().split('\u{1}').next().unwrap()).unwrap();
     assert!(said["err"].as_str().is_some_and(|x| x.contains("is buying")), "{said}");
     // ...nor its price agreed: that deed would have gone to you and the bidder paid for it

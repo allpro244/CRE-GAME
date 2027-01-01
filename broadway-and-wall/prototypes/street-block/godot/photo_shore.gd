@@ -281,8 +281,9 @@ func _walk(c: Dictionary, d: Dictionary, t: Vector2, h: float) -> void:
 	var lawn: bool = absf(fposmod(c.run, 23.0) - 1.5) > 2.2
 	var n := roundi(c.run / 3.0)
 	if roundi(d.run / 3.0) == n: n = -1      # (each number once)
+	if c.get("open", false): return      # (the way onto a dock stays free)
 	if kept:
-		if not c.get("open", false): _put("rail", (c.w + d.w) * 0.5 + c.o * (c.e - 0.3), S._yaw_of(t), 1.0, COPING)
+		_put("rail", (c.w + d.w) * 0.5 + c.o * (c.e - 0.3), S._yaw_of(t), 1.0, COPING)
 		# (trees: for three stretches in five two rows of grown ones, whose crowns meet as on photos of such banks; in the others a row
 		# of young ones, one missing here and there, each grown its own way)
 		var kind: String = "tree_locust" if _hash(floorf(c.run / 138.0), 8.0) < 0.5 else "tree_plane"

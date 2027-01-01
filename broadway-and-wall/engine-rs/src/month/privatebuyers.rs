@@ -7,6 +7,7 @@
 //! sell), it reads what every buyer reads (the listing, at its ask), and it buys with its own money and a lender's.
 use crate::fxhash::FxMap;
 use std::collections::HashSet;
+use std::sync::OnceLock;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -95,7 +96,7 @@ fn buys(s: &GameState, h: &Holder, late: &HashSet<&str>) -> bool {
         && hl::estate_death_m(s, h).is_none()
 }
 
-struct Buyer { h: Holder, money: f64, ltv: f64 }
+struct Buyer { h: Holder, money: f64, ltv: f64, reads: OnceLock<hf::Reader> }
 /// This month's private buyers, by the districts they own in or last sold in.
 pub struct Buyers { all: Vec<Buyer>, near: FxMap<String, Vec<usize>> }
 impl Buyers {
@@ -115,7 +116,7 @@ impl Buyers {
             let ltv = sl::buyer_advance(s, h, false);
             at.insert(h.id.as_str(), out.all.len());
             if let Some(d) = &v.near { out.near.entry(d.clone()).or_default().push(out.all.len()); }
-            out.all.push(Buyer { h: h.clone(), money, ltv });
+            out.all.push(Buyer { h: h.clone(), money, ltv, reads: OnceLock::new() });
         }
         for (bbl, id) in deeds.0.iter() {
             let (Some(&i), Some(rec)) = (at.get(id.as_str()), p.get(bbl)) else { continue };
@@ -130,11 +131,13 @@ impl Buyers {
     /// the ask. `seller`: the owner selling it.
     pub fn offers(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, ask: f64, seller: Option<&str>, firms: usize) -> Vec<Offer> {
         let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
-        let bare = std::cell::OnceCell::new();
+        let on = hf::Read::of(rec, view);
         let mut would: Vec<(f64, f64, &str)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(b.h.id.as_str()) != seller).filter_map(|b| {
             let need = equity(s, view, b.ltv, ask);
             if need > b.money { return None; }
-            let limit = closingcost::price_for(s, hf::holder_keep_on(s, &b.h, rec, view, &bare, None, None).k);
+            let (k, _) = b.reads.get_or_init(|| hf::Reader::of(s, &b.h)).keep(s, &b.h, &on);
+            debug_assert_eq!(k.to_bits(), hf::holder_keep(s, &b.h, rec, view, None, None).k.to_bits(), "{} reads {}", b.h.id, rec.bbl);
+            let limit = closingcost::price_for(s, k);
             (limit > 0.0).then_some((limit, b.ltv, b.h.id.as_str()))
         }).collect();
         would.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.2.cmp(b.2)));

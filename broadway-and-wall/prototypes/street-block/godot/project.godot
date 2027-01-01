@@ -49,3 +49,58 @@ pixel_share={
 "type": "float",
 "value": 1.0
 }
+; the photographic look's parts (photo_look.gd): measured tones, glass, sun and sky, sea
+photo_look={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+; its daylight (photo_look.gd day): sun, haze and sky, the same for every material (day_light.gdshaderinc)
+day_sun={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+day_beam={
+"type": "vec4",
+"value": Vector4(0.7, 0.7, 0.6, 0.9)
+}
+day_low={
+"type": "vec4",
+"value": Vector4(0.25, 0.27, 0.29, 0)
+}
+day_level={
+"type": "vec4",
+"value": Vector4(0.33, 0.39, 0.48, 0)
+}
+day_side={
+"type": "vec4",
+"value": Vector4(0.49, 0.52, 0.5, 0)
+}
+day_sky_level={
+"type": "vec4",
+"value": Vector4(0.35, 0.42, 0.52, 0)
+}
+day_sky_top={
+"type": "vec4",
+"value": Vector4(0.36, 0.45, 0.58, 0)
+}
+; the light in the streets (city_light.gd): how much light each cell of the air over the town has from every side
+city_light_r={
+"type": "sampler3D",
+"value": ""
+}
+city_light_g={
+"type": "sampler3D",
+"value": ""
+}
+city_light_b={
+"type": "sampler3D",
+"value": ""
+}
+city_light_box={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+city_light_grid={
+"type": "vec4",
+"value": Vector4(1, 16, 0, 0)
+}

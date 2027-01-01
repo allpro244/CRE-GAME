@@ -17,6 +17,7 @@
 // Far away, where a bay covers a few pixels, the wall switches to its average look (glass share,
 // lit rooms) so towers do not shimmer and distant walls cost little.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_back;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
@@ -3927,4 +3928,5 @@ void fragment() {
 	NORMAL_MAP = R.nm;
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
 	AO = R.ao*(1.0-0.57*shelter*diffuse);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

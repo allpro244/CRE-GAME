@@ -2,6 +2,7 @@
 // leaves, thick near the trunk and thinning out, that shows from early autumn into winter
 // (city_season, step 4's atmosphere) and is gone in spring and summer. Alpha-scissored.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
 global uniform float city_season;
@@ -50,4 +51,5 @@ void fragment() {
 	if (!hit) discard;
 	ALBEDO = col * tint;
 	ROUGHNESS = 0.9;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

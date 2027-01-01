@@ -1,6 +1,7 @@
 // Falling water (a fountain's jet and the sheets spilling from its bowls): thin white
 // streaks running down, broken and moving, mostly see-through.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 
 varying vec3 wp;
@@ -26,4 +27,5 @@ void fragment() {
 	ALBEDO = vec3(0.92, 0.95, 0.97);
 	ROUGHNESS = 0.25;
 	ALPHA = smoothstep(0.45, 0.85, streak) * 0.75;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

@@ -35,6 +35,7 @@ func shoot(views: String) -> void:
 		s.world.mason.settle(s.cam)
 		s.world.streets.settle()
 		await wait(40)
+		if "street_light" in s.atmo: s.atmo.settle_light()
 		RenderingServer.render_loop_enabled = true
 		var t := Time.get_ticks_msec()
 		for i in int(arg.get("settle", 40)):
@@ -42,6 +43,8 @@ func shoot(views: String) -> void:
 			# exposure jumps from one of its limits to the other each frame. Half the way a frame settles it.
 			if s.cam.attributes: s.cam.attributes.auto_exposure_speed = 0.5 / maxf(root.get_process_delta_time(), 0.001)
 			await process_frame
+		if arg.get("bare", "") == "1": await bare(true)
+		if arg.get("raw", "") == "1": await raw(name)
 		await RenderingServer.frame_post_draw
 		s.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [arg.out, name])
 		print("VIEW %s: %d calls, %.2fM triangles, video %d MB (textures %d); eye %s; %d s" % [name,
@@ -49,6 +52,111 @@ func shoot(views: String) -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, s.cam.global_position, (Time.get_ticks_msec() - t) / 1000])
+		if arg.get("bare", "") == "1": await bare(false)
+
+
+# The light itself, before the camera's exposure and curve, and how far off each pixel is: NAME.raw is width and height (32-bit),
+# then four half floats a pixel, red, green, blue and the distance in metres. A curve can be tried on that in a second.
+func raw(name: String) -> void:
+	var env: Environment = s.atmo.env
+	var look := {"tonemap_mode": Environment.TONE_MAPPER_LINEAR, "tonemap_exposure": 1.0, "glow_enabled": false, "adjustment_enabled": false}
+	var was := {}
+	for k in look:
+		was[k] = env.get(k)
+		env.set(k, look[k])
+	var finish = s.atmo.photo_pass
+	var shown: bool = finish != null and finish.visible
+	if shown: finish.visible = false
+	var meter: CameraAttributes = s.cam.attributes
+	s.cam.attributes = null
+	root.use_hdr_2d = true
+	await wait(2)
+	await RenderingServer.frame_post_draw
+	var light := root.get_texture().get_image()
+	var fog := env.fog_enabled
+	env.fog_enabled = false
+	var air: Array = s.atmo.compositor.compositor_effects if "compositor" in s.atmo else []
+	if air: s.atmo.compositor.compositor_effects = []
+	var quad := MeshInstance3D.new()
+	quad.mesh = QuadMesh.new()
+	quad.mesh.size = Vector2(2, 2)
+	quad.extra_cull_margin = 16384.0
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = """shader_type spatial;
+render_mode unshaded, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
+uniform sampler2D d : hint_depth_texture, filter_nearest;
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
+void fragment() {
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(d, SCREEN_UV, 0.0).r, 1.0);
+	ALBEDO = vec3(length(v.xyz / v.w));
+}"""
+	quad.material_override = m
+	s.cam.add_child(quad)
+	await wait(2)
+	await RenderingServer.frame_post_draw
+	var far := root.get_texture().get_image()
+	quad.queue_free()
+	env.fog_enabled = fog
+	if air: s.atmo.compositor.compositor_effects = air
+	s.cam.attributes = meter
+	root.use_hdr_2d = false
+	if shown: finish.visible = true
+	for k in was: env.set(k, was[k])
+	light.convert(Image.FORMAT_RGBAH)
+	far.convert(Image.FORMAT_RGBAH)
+	var a := light.get_data()
+	var b := far.get_data()
+	for i in range(0, a.size(), 8):
+		a[i + 6] = b[i]
+		a[i + 7] = b[i + 1]
+	var f := FileAccess.open("%s/%s.raw" % [arg.out, name], FileAccess.WRITE)
+	f.store_32(light.get_width())
+	f.store_32(light.get_height())
+	f.store_buffer(a)
+	await wait(2)
+
+
+# the share of the light each surface gives back, as a picture: no sun, no air, no curve (a pixel's sRGB is the reflectance)
+var _was := {}
+func bare(on: bool) -> void:
+	var env: Environment = s.atmo.env
+	var look := {"tonemap_mode": Environment.TONE_MAPPER_LINEAR, "tonemap_exposure": 1.0, "fog_enabled": false, "glow_enabled": false,
+		"adjustment_enabled": false, "ssao_enabled": false, "ssil_enabled": false, "ssr_enabled": false, "volumetric_fog_enabled": false}
+	for k in look:
+		if on: _was[k] = env.get(k)
+		env.set(k, look[k] if on else _was[k])
+	if "compositor" in s.atmo:
+		if on: _was.air = s.atmo.compositor.compositor_effects
+		s.atmo.compositor.compositor_effects = [] if on else _was.air
+	if s.cam.attributes:
+		if on: _was.auto = s.cam.attributes.auto_exposure_enabled
+		s.cam.attributes.auto_exposure_enabled = false if on else _was.auto
+	root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED if on else Viewport.DEBUG_DRAW_DISABLED
+	if on: await wait(3)
+
+# what was changed since the last look: shaders (also those whose included part changed) and the scripts of the light
+var _read := {}
+func reread() -> void:
+	var first := _read.is_empty()
+	var fresh := []
+	for f in DirAccess.get_files_at("res://"):
+		if not (f.ends_with(".gdshaderinc") or f.ends_with(".gdshader") or f in ["atmosphere.gd", "city_light.gd", "city_air.gd", "photo_look.gd"]): continue
+		var text := FileAccess.get_file_as_string("res://" + f)
+		if _read.get(f, "") != text: fresh.append(f)
+		_read[f] = text
+	if first: return
+	for f in fresh:
+		var r = load("res://" + f)
+		if r is ShaderInclude: r.code = _read[f]
+		elif r is GDScript:
+			r.source_code = _read[f]
+			r.reload(true)
+			if f == "photo_look.gd": r.from_args()      # (a script read again starts with its own settings)
+	for f in _read:
+		if f.ends_with(".gdshader") and (f in fresh or fresh.any(func(i): return i.ends_with("inc") and _read[f].contains(i))):
+			(load("res://" + f) as Shader).code = _read[f] + "\n// %d" % Time.get_ticks_msec()
+
 
 func run() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -69,6 +177,7 @@ func run() -> void:
 	s.life.flow.process_mode = Node.PROCESS_MODE_DISABLED
 	s.life.people.process_mode = Node.PROCESS_MODE_DISABLED
 	if arg.has("views"): await shoot(arg.views)
+	reread()
 	while arg.has("live"):
 		OS.delay_msec(200)
 		await process_frame
@@ -77,17 +186,16 @@ func run() -> void:
 		var line := FileAccess.get_file_as_string(go).get_slice("\n", 0)
 		DirAccess.remove_absolute(go)
 		if line == "quit": break
+		arg.bare = "1" if line.begins_with("bare ") else ""      # (bare 2|views: the surfaces' own colours)
+		arg.raw = "1" if line.begins_with("raw ") else ""        # (raw 8|views: the light before the camera, too)
+		line = line.trim_prefix("bare ").trim_prefix("raw ")
+		var old := line.begins_with("old ")                       # (old 8|views: with the photographic look off)
+		line = line.trim_prefix("old ")
 		if line.contains("|"):      # (30|views: with that many frames)
 			arg.settle = line.get_slice("|", 0)
 			line = line.get_slice("|", 1)
-		for f in DirAccess.get_files_at("res://"):
-			if f.ends_with(".gdshader"):
-				var sh: Shader = load("res://" + f)
-				var code := FileAccess.get_file_as_string("res://" + f)
-				if sh.code != code: sh.code = code
-		var gd: GDScript = s.atmo.get_script()
-		gd.source_code = FileAccess.get_file_as_string("res://atmosphere.gd")
-		gd.reload(true)
+		reread()
+		if s.atmo.has_method("set_photo"): s.atmo.set_photo(not old and OS.get_cmdline_user_args().has("--photo"))
 		s.atmo._grade_key = Vector3(-1, -1, -1)
 		s.apply_graphics(arg.get("graphics", "max"))
 		await shoot(line)

@@ -3,6 +3,7 @@
 // canvas (linear), COLOR.a the pattern: 0 plain, 1 striped, 2 striped with a scalloped valance.
 // The underside is the same canvas with the sun coming through it, darker and warmer.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -35,4 +36,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	BACKLIGHT = c * 0.4;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

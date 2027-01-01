@@ -1,0 +1,51 @@
+// The day's light for the materials (photo_look.gd sets it, the same numbers for all): city_air.gdshaderinc with them filled in.
+#include "res://city_air.gdshaderinc"
+global uniform vec4 day_sun;     // toward it; w how much of a lid the clouds are
+global uniform vec4 day_beam;    // a quarter of the sun's light; w see day_sky's `gain`
+global uniform vec4 day_low;     // what the air hands on: from below, from the horizon, more toward the sun; the sky's own two
+global uniform vec4 day_level;
+global uniform vec4 day_side;
+global uniform vec4 day_sky_level;
+global uniform vec4 day_sky_top;
+
+vec3 sky_from(vec3 v) {
+	return day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w);
+}
+
+vec3 air_from(vec3 v) {
+	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb);
+}
+
+// THE SEA. Its waves lean every way, by Cox and Munk's measure (1954, from photographs of the sun's glitter): the mean square
+// slope is 0.003 + 0.00512 x the wind in m/s. Where they are smaller than a pixel, more of what one sees of them leans toward
+// the eye than away, the more so the flatter the look: so far water mirrors the sky some way up and never the whole of it.
+const vec3 SEA_BODY = vec3(0.020, 0.032, 0.024);   // what New York's harbour gives back of the light that goes in: green-grey
+
+// the way such a sheet of small waves faces, seen along `v`: `up` how it lies as a whole, `spread` their mean square slope
+vec3 sea_facing(vec3 v, vec3 up, float spread) {
+	float flat_look = sqrt(max(1.0 - v.y * v.y, 0.0)) / max(-v.y, 0.002);
+	float side = 0.5 * spread;      // each way
+	float lean = side * flat_look / (1.0 + 0.8 * sqrt(side) * flat_look);
+	return normalize(up - vec3(v.x, 0.0, v.z) * lean * inversesqrt(max(dot(v.xz, v.xz), 1e-4)));
+}
+
+float sea_mirror(vec3 v, vec3 n) { return 0.02 + 0.98 * pow(1.0 - clamp(-dot(v, n), 0.0, 1.0), 5.0); }
+
+// the sun on it: every facet that leans the right way flashes; this is the mean of them
+vec3 sun_on_sea(vec3 v, float spread) {
+	vec3 facet = normalize(day_sun.xyz - v);
+	float tilt = dot(facet.xz, facet.xz) / max(0.01, facet.y * facet.y);
+	float share = exp(-tilt / spread) / (spread * pow(max(facet.y, 0.1), 4.0));
+	float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(facet, day_sun.xyz), 0.0, 1.0), 5.0);
+	return 4.0 * day_beam.rgb * mirror * share / (4.0 * max(0.1, -v.y));
+}
+
+// open water too far off for single waves
+vec3 sea_from(vec3 v) {
+	vec3 n = sea_facing(v, vec3(0.0, 1.0, 0.0), 0.03);
+	vec3 r = reflect(v, n);
+	r.y = abs(r.y);
+	float m = sea_mirror(v, n);
+	vec3 light = 4.0 * day_beam.rgb * day_sun.y + day_sky_level.rgb;
+	return mix(SEA_BODY * light, sky_from(normalize(r)), m) + min(sun_on_sea(v, 0.03), vec3(6.0));
+}

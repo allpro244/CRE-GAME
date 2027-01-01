@@ -8,6 +8,7 @@
 //   one long side, the floor churned by tracks.
 // kind 3: metal deck on a steel frame (galvanised ribs every 0.3 m).
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
 uniform int kind = 0;
@@ -111,4 +112,5 @@ void fragment() {
 			discard;
 		}
 	}
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

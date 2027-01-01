@@ -1,6 +1,7 @@
 // Diamond plate (streets: cellar doors, utility covers): worn steel with raised lozenges in
 // a herringbone, polished where feet go, rust in the low corners.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
@@ -27,4 +28,5 @@ void fragment() {
 	METALLIC = 0.75;
 	ROUGHNESS = mix(0.55, 0.3, loz);
 	NORMAL_MAP = vec3(0.5 + dFdx(loz) * 2.0, 0.5 + dFdy(loz) * 2.0, 1.0);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

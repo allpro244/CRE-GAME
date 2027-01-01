@@ -14,6 +14,7 @@
 # Frame: payload metres (x east, y north) -> Godot (x, up, -y).
 extends Node3D
 
+const PhotoLook := preload("res://photo_look.gd")
 const KERB_H := 0.15
 const CELL := 150.0
 const WEAR_RANGE := 600.0       # metres: tyre and oil wear fades out past this (a few pixels wide there)
@@ -388,6 +389,7 @@ func ground_materials() -> void:
 	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
 	M["quayband"] = W._std("granite_tile", 1.6, Color(0.62, 0.63, 0.65), 0.6)
 	M["quaypale"] = W._std("granite_tile", 1.6, Color(1.05, 1.06, 1.08), 0.6)
+	PhotoLook.tone_ground(M)
 	_M = M
 
 

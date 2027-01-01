@@ -2,6 +2,7 @@
 // chimneys, balconies): a flat colour or a world-triplanar texture, and light's snow on whatever
 // faces up. One shader for every kit material so the MultiMeshes share their pipelines.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 #include "res://snow.gdshaderinc"
 
 uniform vec4 tint : source_color = vec4(1.0);
@@ -43,4 +44,5 @@ void fragment() {
 	METALLIC = metal;
 	AO = ao;
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

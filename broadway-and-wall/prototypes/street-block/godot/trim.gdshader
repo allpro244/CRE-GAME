@@ -9,6 +9,7 @@
 //   6 and 7 plant screens: horizontal louvers or vertical fins
 // Faces and soffits are told apart by the normal; the top is plain. Detail fades with distance.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 #include "res://snow.gdshaderinc"
 render_mode cull_back;
@@ -93,4 +94,5 @@ void fragment() {
 		ROUGHNESS = 0.41;
 	}
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

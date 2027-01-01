@@ -121,6 +121,8 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	software_renderer = adapter.contains("llvmpipe") or adapter.contains("lavapipe") or adapter.contains("swiftshader")
 	# (--reflection-probes: have them there too, for pictures. They carry the shade's light as well: atmosphere.gd _update)
 	probes_enabled = (not software_renderer or OS.get_cmdline_user_args().has("--reflection-probes")) and not OS.get_cmdline_user_args().has("--no-reflection-probes")
+	PhotoLook.from_args()
+	PhotoLook.apply()
 	sun = p_sun
 	env = p_env
 	# the shared globals, guarded by metas that streets.gd and life.gd use too ("city_globals":
@@ -287,8 +289,9 @@ func set_tier(t: int, disabled: Array = []) -> void:
 	var radiance := Sky.RADIANCE_SIZE_256 if t==2 else Sky.RADIANCE_SIZE_128
 	if env.sky and env.sky.radiance_size!=radiance:
 		env.sky.radiance_size=radiance
-	env.ssao_enabled = t >= 1 and "ao" not in disabled
-	env.ssil_enabled = t == 2 and "gi" not in disabled
+	_corners = t >= 1 and "ao" not in disabled
+	_spread = t == 2 and "gi" not in disabled
+	_near_light()
 	sky_mat.set_shader_parameter("volume_enabled", t == 2 and not OS.get_cmdline_user_args().has("--flat-clouds"))
 	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
 	env.ssr_enabled = t >= 1 and "ssr" not in disabled
@@ -296,7 +299,7 @@ func set_tier(t: int, disabled: Array = []) -> void:
 	env.sdfgi_enabled = false     # (the city's probe hid it wherever it reached: see _shade)
 	shade_lit = t == 2 and "gi" not in disabled
 	# light shafts (sun through volumetric haze) on high only: they cost a froxel pass
-	env.volumetric_fog_enabled = t == 2 and "fog" not in disabled
+	shafts = t == 2 and "fog" not in disabled
 	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_anisotropy = 0.7          # forward-scattering: beams toward the sun
@@ -305,9 +308,7 @@ func set_tier(t: int, disabled: Array = []) -> void:
 	for i in 7:
 		env.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.3, 0.0][i] if (t >= 1 or i < 5) else 0.0)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_split_1 = 0.06
-	sun.directional_shadow_split_2 = 0.18
-	sun.directional_shadow_split_3 = 0.45
+	_sun_layers()
 	if vp:
 		vp.positional_shadow_atlas_size = 0
 	_probe_hours = -100.0
@@ -389,6 +390,13 @@ func _update() -> void:
 	var grey := Color(0.5, 0.53, 0.58) * clampf(smoothstep(-10.0, 15.0, el) * 1.1 + 0.03, 0.0, 1.0)
 	zen = zen.lerp(grey * 0.85, dull * 0.8)
 	hor = hor.lerp(grey, dull * 0.75)
+	var day := {}      # the photographic look's: one day's light for all (photo_look.gd)
+	if PhotoLook.has("sun"):
+		day = PhotoLook.day(el, sd, dull)
+		PhotoLook.publish(day)
+		beam = day.color
+		zen = PhotoLook.screen(day.sky_top * 0.55 + day.sun * 0.03)
+		hor = PhotoLook.screen(day.sky_level + day.sun * 0.1)
 	# Compatibility can retain the preset flag without rendering SDFGI.
 	var forward_plus := RenderingServer.get_current_rendering_method()=="forward_plus"
 	var indirect := shade_lit and forward_plus
@@ -399,7 +407,7 @@ func _update() -> void:
 		var steps: int = {"ultra":16, "extreme":12, "max":10}.get(str(world.get("finish_quality")),8)
 		# The game clock stops at a 4 degree sun. Fade the light behind
 		# upper glazing continuously as exterior illumination falls.
-		var shelter := (0.56 if indirect else 1.0) if detailed and env.ssao_enabled else 0.0
+		var shelter := (0.56 if indirect else 1.0) if detailed and _corners else 0.0
 		if world.get("roofs_mat") is ShaderMaterial:
 			world.roofs_mat.set_shader_parameter("canyon_strength",shelter)
 		var room_gain := lerpf(0.91, 0.09 + 0.04*dull, smoothstep(4.0, 25.0, el))
@@ -447,6 +455,7 @@ func _update() -> void:
 	land += zen * 0.35
 	sky_mat.set_shader_parameter("shore_col", land * (1.0 - dull * 0.3))
 	sky_mat.set_shader_parameter("cloud_shade", (hor.lerp(zen, 0.4) * 0.75).lerp(grey * 0.7, dull))
+	if day: _photo_sky(day, land, dull)
 
 	# the sun (never below MIN_SUN_EL)
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
@@ -467,9 +476,13 @@ func _update() -> void:
 	# and sunset. Do not boost the diffuse sky or brighten overcast days.
 	var raking_sun := (1.0 - smoothstep(13.0, 26.0, el)) * (1.0 - dull)
 	sun.light_energy *= 1.0 + 1.05 * raking_sun
+	if day:
+		sun.light_color = beam
+		sun.light_energy = day.energy
 	# Use a wider filter as the beam diffuses. Keep the full receiver
 	# offset on low-slope roofs and paving at city-camera distances.
 	sun.shadow_blur = [0.8, 1.2, 1.5][tier] + 0.48*dull
+	if _fine_shadows(): sun.shadow_blur = 1.0 + 0.48*dull if tier == 2 else 0.5 + 0.3*dull
 	# A solid cloud deck removes the sharp solar shadow before it
 	# removes all directional light. Spread part of the remaining beam
 	# over the sky so north and south faces converge under heavy cloud.
@@ -545,6 +558,7 @@ func _update() -> void:
 	env.fog_sun_scatter = 0.30 * (1.0 - smoothstep(5.0, 35.0, el)) * lerpf(0.2, 1.0, smoothstep(5.0, 15.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather == "fog" else 0.0
+	_photo_air(day)
 	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]
 	_view_fog()
 
@@ -568,10 +582,12 @@ func _update() -> void:
 	# halo around parapets. Narrower sun penumbra under clear skies.
 	env.ssao_radius = 0.72 if tier == 2 else 1.2
 	env.ssao_intensity = (2.3 + 1.5 * dull) if tier == 2 else (3.0 + 2.0 * dull)
-	sun.light_angular_distance = lerpf(0.53, 1.1, dull) if tier == 2 else 0.0
+	# (Godot takes this for the sun's radius, which is 0.265 degrees: today's look has it twice as wide)
+	sun.light_angular_distance = lerpf(0.265 if _fine_shadows() else 0.53, 1.1, dull) if tier == 2 else 0.0
+	_sun_layers()
 	env.ssao_light_affect = 0.3 + 0.3 * dull
 	env.adjustment_brightness = 1.0
-	_grade(golden * (1.0 - dull), dull, contrast)
+	if not PhotoLook.has("camera"): _grade(golden * (1.0 - dull), dull, contrast)
 	if photo_pass != null and photo_pass.visible:
 		var visibility := (1.0-0.42*dull)*(1.0-0.30*precip)
 		if weather=="fog": visibility*=0.45
@@ -582,6 +598,13 @@ func _update() -> void:
 	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
 	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	if meter != null:
+		meter.auto_exposure_min_sensitivity = 120.0
+		meter.auto_exposure_max_sensitivity = 164.0
+		meter.auto_exposure_scale = 0.18
+		meter.auto_exposure_speed = 1.6
 
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
@@ -600,6 +623,8 @@ func _update() -> void:
 	env.volumetric_fog_gi_inject = 0.35
 	# (what a shaft gains from a low sun is in the density above and in the sun's own strength: a third time whites out the town)
 	sun.light_volumetric_fog_energy = (1.0 - 0.6 * low_sun) * (1.0 - 0.95 * dull)
+	_street_light(indirect, day)
+	if PhotoLook.has("camera"): _photo_camera(el, dull)
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
@@ -751,6 +776,8 @@ func _process(delta: float) -> void:
 
 
 func _frame_work(delta: float) -> void:
+	_street_light_step()
+	if _air_day: _look_fog()
 	if not _hid:
 		_hid = true
 		for a in OS.get_cmdline_user_args():
@@ -778,6 +805,127 @@ func _frame_work(delta: float) -> void:
 			if (rebuilt or moved) and Time.get_ticks_msec()>=_probe_refresh_ms:
 				_refresh_probe()
 			_street_probe_step(f)
+
+
+# THE LIGHT IN THE STREETS (city_light.gd): every spot's own shade, from the sky its street leaves open and the sunlit walls
+# across from it. It stands in for the two lights of _shade, for the probe's even fill, and for what walls and roofs guess of
+# their neighbours' shelter.
+const CityLight := preload("res://city_light.gd")
+const PhotoLook := preload("res://photo_look.gd")
+var street_light := CityLight.new()
+var street_light_on := false
+
+func _street_light(on: bool, day: Dictionary) -> void:
+	on = on and CityLight.possible() and PhotoLook.has("light") and not day.is_empty()
+	street_light_on = on
+	if probe: probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if on else ReflectionProbe.AMBIENT_COLOR
+	street_light.strength(1.0 if on else 0.0)
+	if not on: return
+	bounce_light.visible = false
+	sky_light.visible = false
+	street_light.light(day)
+	if is_instance_valid(world):
+		if world.get("roofs_mat") is ShaderMaterial: world.roofs_mat.set_shader_parameter("canyon_strength", 0.0)
+		for walls in [world.get("wall_mat")] + world.get("wall_mats").values():
+			if walls is ShaderMaterial:
+				walls.set_shader_parameter("indirect_fill", 0.0)
+				walls.set_shader_parameter("canyon_strength", 0.0)
+
+
+# the photographic look on or off, at once
+func set_photo(on: bool) -> void:
+	PhotoLook.on = on
+	PhotoLook.apply()
+	_update()
+
+
+# THE CAMERA (photo_look.gd): the exposure a photographer would set, the curve of a default development, and nothing after it:
+# no tint, no local contrast. The curve lies in the colour table, so the engine's mapper only scales the light to it.
+# `meter` opens up a little on a shaded street, as the eye and any camera do: up to two thirds of a stop, where the light
+# there is a stop and a half less.
+var meter: CameraAttributesPractical      # city.gd's
+
+func _photo_camera(el: float, dull: float) -> void:
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = PhotoLook.expose(el) * lerpf(1.0, 2.6, dull) / PhotoLook.CLIP
+	env.adjustment_color_correction = PhotoLook.curve()
+	env.adjustment_saturation = 1.0
+	_grade_key = Vector3(-1, -1, -1)      # (the other look builds its table again)
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_intensity = 0.05
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 0.9
+	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
+	if meter != null:
+		# (100 of its scale is a mean light of 0.125)
+		var sunny := 0.20 * PhotoLook.exposure / (PhotoLook.expose(el) * lerpf(1.0, 2.6, dull))
+		meter.auto_exposure_max_sensitivity = 800.0 * sunny
+		meter.auto_exposure_min_sensitivity = 500.0 * sunny
+		meter.auto_exposure_scale = sunny
+		meter.auto_exposure_speed = 0.8
+
+
+# What the sky's clouds and the far shore are lit with. A cloud in the sun is half as bright again as white paper on the ground.
+func _photo_sky(day: Dictionary, land: Color, dull: float) -> void:
+	sky_mat.set_shader_parameter("cloud_lit", PhotoLook.screen(day.sun * 0.5 + day.sky_level * 0.6))
+	sky_mat.set_shader_parameter("cloud_shade", PhotoLook.screen(day.sun * 0.1 * (1.0 - dull) + day.sky_level * 0.9))
+	var light: Vector3 = day.sun * maxf(day.dir.y, 0.0) + day.sky_level
+	var l := land.srgb_to_linear()
+	sky_mat.set_shader_parameter("shore_col", PhotoLook.screen(Vector3(l.r, l.g, l.b) * light * 0.6))
+	sky_mat.set_shader_parameter("ground_col", PhotoLook.screen(light * 0.11))
+	var k := PhotoLook.lost(_haze) * 11000.0
+	sky_mat.set_shader_parameter("shore_seen", Vector3(exp(-0.83 * k), exp(-k), exp(-1.35 * k)))
+
+
+# THE HAZE (city_air.gd): one pass over the picture of the main camera. The engine's fog and its shafts of light rest meanwhile.
+# Low draws with multisampling, where such a pass cannot write: it has the engine's fog, in the haze's colour the way one looks.
+const CityAir := preload("res://city_air.gd")
+var compositor := Compositor.new()       # city.gd's camera has it
+var city_air: CompositorEffect
+var shafts := false                      # the look before has light shafts (set_tier)
+var _air_day := {}                       # the light of the haze while the engine's fog stands in for the pass
+
+func _photo_air(day: Dictionary) -> void:
+	var on := PhotoLook.has("air") and not day.is_empty()
+	var pass_on: bool = on and tier >= 1 and CityAir.possible()
+	if pass_on:
+		if city_air == null: city_air = CityAir.new()
+		city_air.light(day, PhotoLook.lost(_haze))
+	var had := not compositor.compositor_effects.is_empty()
+	if had != pass_on: compositor.compositor_effects = [city_air] if pass_on else []
+	env.fog_enabled = not pass_on
+	env.volumetric_fog_enabled = shafts and not on
+	_air_day = day if on and not pass_on else {}
+	if _air_day:
+		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+		env.fog_density = PhotoLook.lost(_haze)
+		env.fog_aerial_perspective = 0.0
+		env.fog_sun_scatter = 0.0
+		env.fog_height_density = 0.0
+		_look_fog()
+
+
+func _look_fog() -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var v := -cam.global_transform.basis.z if cam else Vector3(0, -0.6, -0.8)
+	var c := PhotoLook.screen(PhotoLook.glow(v, _air_day))
+	if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
+
+
+# all of it at once, for a picture
+func settle_light() -> void:
+	_street_light_step()
+	if street_light_on: street_light.settle()
+
+
+func _street_light_step() -> void:
+	if not street_light_on or not is_instance_valid(world): return
+	var field = world.get("reflection_field")
+	if field == null or field.texture == null: return
+	if street_light.town() != field:
+		street_light.begin(field)
+		street_light.strength(1.0)
+	street_light.step()
 
 
 # ------------------------------------------------------------------ reflections and water
@@ -844,12 +992,12 @@ func _street_probe_step(f: Vector3) -> void:
 		street_probe.enable_shadows = false
 		street_probe.blend_distance = 30.0
 		street_probe.max_distance = 400.0
-		street_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 		street_probe.cull_mask = 1 | Layers.REFLECTION_ONLY
 		street_probe.mesh_lod_threshold = 2.0
 		add_child(street_probe)
 	street_probe.visible = true
 	street_probe.intensity = seen
+	street_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR
 	street_probe.ambient_color = env.ambient_light_color
 	street_probe.ambient_color_energy = env.ambient_light_energy
 	if f.distance_to(_sprobe_at) > 30.0 and Time.get_ticks_msec() >= _sprobe_ms:
@@ -894,7 +1042,7 @@ func _ensure_city_probe() -> void:
 		probe.intensity = 0.9
 		# COLOR (set from the environment's fill every update), not DISABLED: DISABLED means
 		# no ambient light at all inside the box, and every shaded street went navy-black
-		probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED if street_light_on else ReflectionProbe.AMBIENT_COLOR   # (unless every spot has its own: _street_light)
 		probe.mesh_lod_threshold = 8.0
 		probe.update_mode = ReflectionProbe.UPDATE_ONCE
 		probe.cull_mask = 1 | Layers.REFLECTION_ONLY   # (the large shapes: layers.gd)
@@ -1290,10 +1438,76 @@ func set_view_dist(d: float) -> void:
 		return
 	view_dist = d
 	_view_fog()
+	_near_light()
+
+
+# WHAT THE PICTURE ITSELF CAN ADD, WHERE IT CAN ADD IT. The shade that Godot finds for corners in the finished depth (SSAO)
+# starts a hundredth of the distance off the wall (ssao.glsl), so with a reach of 0.7 m nothing is left of it 75 m away. The
+# light spread the same way (SSIL) is faded out by 300 m. Both cost their full price from any height, at Ultra on four times
+# the screen's pixels: so they run only where they show. (A tenth of slack, or a slow zoom would switch them to and fro.)
+const CORNERS_TO := 170.0
+const SPREAD_TO := 330.0
+var _corners := false        # the setting has them
+var _spread := false
+var left_out := {}           # "ssao", "ssil": held off for a measurement (bench.gd)
+func _near_light() -> void:
+	env.ssao_enabled = _corners and not left_out.has("ssao") and view_dist < CORNERS_TO * (1.1 if env.ssao_enabled else 1.0)
+	env.ssil_enabled = _spread and not left_out.has("ssil") and view_dist < SPREAD_TO * (1.1 if env.ssil_enabled else 1.0)
+	_contact_shadows()
+
+
+# THE SUN'S SHADOWS FROM THE AIR. Godot looks up every point a little nearer to the sun than it is: `shadow_bias` hundredths of
+# the depth of the shadow map's layer, more where the blur is over 1, and more again where two layers are blended
+# (light_storage.cpp, scene_forward_clustered.glsl). From the usual 450 m those layers are a kilometre deep, and with the
+# engine's own 0.1 that came to 1.5 and 3 m: no car, parapet, tank or cornice had a shadow. A seventh of it is still ten steps
+# of a 16-bit map. The layers are cut round the spot one looks at and not the empty air before it, and one is read, not two:
+# half the lookups of today.
+var _sun_focus := 0.0
+func sun_reach(focus: float, reach: float) -> void:
+	sun.directional_shadow_max_distance = reach
+	if _sun_focus != focus:
+		_sun_focus = focus
+		_sun_layers()
+
+
+func _fine_shadows() -> bool:
+	return tier >= 1 and PhotoLook.has("shadows")
+
+
+func _sun_layers() -> void:
+	var fine := _fine_shadows()
+	var far := sun.directional_shadow_max_distance
+	var at := maxf(_sun_focus, far / 2.5) / far
+	sun.directional_shadow_split_1 = minf(0.5 * at, 0.5) if fine else 0.06
+	sun.directional_shadow_split_2 = minf(0.8 * at, 0.75) if fine else 0.18
+	sun.directional_shadow_split_3 = minf(1.25 * at, 0.9) if fine else 0.45
+	sun.directional_shadow_blend_splits = not fine
+	# (how far above a layer a tower may stand and still be drawn at its own height: with the engine's 20 m the soft edge of a
+	# tall one came out kilometres wide, and let the sun through on to the street behind it)
+	sun.directional_shadow_pancake_size = 200.0 if fine else 20.0
+	sun.shadow_bias = ([0.1, 0.02, 0.015][tier]) if fine else 0.1
+	sun.shadow_normal_bias = ([1.4, 1.0, 1.2][tier]) if fine else 1.4
+
+
+# The last hand's breadth of a shadow, where a sill or a kerb is finer than the shadow map: a short ray toward the sun through
+# the picture's own depth (Godot 4.8). It must be told how thick things are, as a share of their distance: 1.5 m here.
+const CONTACT := "rendering/lights_and_shadows/contact_shadow/"
+const CONTACT_TO := 260.0
+var _contact := 0.0
+func _contact_shadows() -> void:
+	var on := tier == 2 and _fine_shadows() and view_dist < CONTACT_TO * (1.1 if _contact > 0.0 else 1.0)
+	var thick := clampf(1.5 / maxf(view_dist, 8.0), 0.001, 0.02) if on else 0.0
+	if (thick > 0.0) == (_contact > 0.0) and absf(thick - _contact) <= 0.1 * _contact: return
+	_contact = thick
+	ProjectSettings.set_setting(CONTACT + "enabled", on)
+	if on:
+		ProjectSettings.set_setting(CONTACT + "surface_thickness", thick)
+		ProjectSettings.set_setting(CONTACT + "shadow_length", 1)
+		sun.shadow_contact_shadows_blur = 0.25
 
 
 func _view_fog() -> void:
-	if _fog_street.is_empty():
+	if _fog_street.is_empty() or PhotoLook.has("air"):      # (that haze is the air's own, the same from every height)
 		return
 	var k := smoothstep(120.0,1200.0,view_dist)
 	var start: float = _fog_street[0]

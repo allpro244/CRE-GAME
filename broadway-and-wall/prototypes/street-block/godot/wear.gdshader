@@ -2,6 +2,7 @@
 // middle and feathered to nothing at its edges (UV.y runs 0..1 across), broken up by noise
 // so it reads as polish and oil, not paint.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode blend_mix, depth_draw_never, shadows_disabled;
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -40,4 +41,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = r;
 	ALPHA = a;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

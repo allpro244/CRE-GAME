@@ -799,7 +799,21 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 	out["eaves"] = float(size.get("eaves", 0.0))                 # or the height of the one it finishes itself
 	out["doors"] = size.get("doors", PackedVector2Array())       # and its doors, the main one first,
 	out["boards"] = size.get("boards", [])                       # and the boards over its shops [x, y, z, face, w, h]
+	out["masses"] = size.get("masses", [])                       # how it steps back [corners in the town, height],
+	out["wall"] = _wall_seen(size.get("walls", Color(0.25, 0.23, 0.21, 0.0)))      # and the colour its walls have from afar
 	return out
+
+
+# its paint, and the dark of its windows by their share
+static func _wall_seen(c: Color) -> Color:
+	return Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
+
+
+# What it adds to the reflections' map (world.gd ReflectionField): [ring, height, colour] a step.
+static func field(b: Dictionary) -> Array:
+	var out := []
+	for m in b.get("masses", []): out.append([m[0], float(m[1]), b.wall])
+	return out if not out.is_empty() else [[_ring(b), float(b.h)]]
 
 
 # The designed building that stands on a lot now, or {}.
@@ -901,7 +915,7 @@ func stock(b: Dictionary, whole: Array, plates) -> bool:
 	if of.has(bbl):
 		if float(b.base) < 0.5 and not whole.has(of[bbl]):
 			whole.append(of[bbl])
-			if plates is Array: plates.append([_ring(of[bbl]), float(of[bbl].h)])
+			if plates is Array: plates.append_array(field(of[bbl]))
 		return true
 	for r in roofs.get(bbl, []):
 		var off := absf(float(r.z) - float(b.height))

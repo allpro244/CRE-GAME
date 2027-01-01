@@ -1172,7 +1172,9 @@ static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2,
 		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
 		var b: float = ends[i+1]
 		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
-		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*0.5), ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
+		# off the wall by so many of the map's pixels, and toward the sun by a share of the layer's depth (atmosphere.gd sun_reach)
+		var toward := sun.shadow_bias*0.01*(2.0*radius+sun.directional_shadow_pancake_size)*maxf(1.0,sun.shadow_blur*(1.0 if sun.light_angular_distance>0.0 else 2.0))
+		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*0.5)+toward, ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
 	return out
 
 # how far what sticks out `deep` metres can still show a shadow
@@ -6588,7 +6590,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
-				for t in mason.tiers(own, h): _field_plates.append([t[0], t[2]])
+				_field_plates.append_array(mason.field(own))
 			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)

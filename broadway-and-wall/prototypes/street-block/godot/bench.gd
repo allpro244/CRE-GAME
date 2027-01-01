@@ -534,9 +534,12 @@ func _switch_off(names: Array) -> void:
 				lighting_was.taa = vp.use_taa
 				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 				vp.use_taa = true
-			"sdfgi", "volfog", "ssil", "ssr", "ssao", "glow":
-				var prop: String = {"sdfgi": "sdfgi_enabled", "volfog": "volumetric_fog_enabled", "ssil": "ssil_enabled",
-					"ssr": "ssr_enabled", "ssao": "ssao_enabled", "glow": "glow_enabled"}[str(nm)]
+			"ssil", "ssao":      # (the atmosphere switches them by distance as the camera flies)
+				s.atmo.left_out[str(nm)] = true
+				s.atmo._near_light()
+			"sdfgi", "volfog", "ssr", "glow":
+				var prop: String = {"sdfgi": "sdfgi_enabled", "volfog": "volumetric_fog_enabled",
+					"ssr": "ssr_enabled", "glow": "glow_enabled"}[str(nm)]
 				var e: Environment = s.env
 				if e:
 					env_was.append([prop, e.get(prop)])
@@ -630,6 +633,9 @@ func _switch_on() -> void:
 	for ev in env_was:
 		if s.env: s.env.set(ev[0], ev[1])
 	env_was = []
+	if s.atmo and not s.atmo.left_out.is_empty():
+		s.atmo.left_out.clear()
+		s.atmo._near_light()
 	for h in switched:
 		if is_instance_valid(h[0]):
 			h[0].visible = h[1]; h[0].process_mode = h[2]

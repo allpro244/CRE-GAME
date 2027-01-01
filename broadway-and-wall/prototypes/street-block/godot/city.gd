@@ -151,6 +151,7 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 9000.0
 	cam.cull_mask = preload("res://layers.gd").CAMERA
+	cam.compositor = atmo.compositor
 	add_child(cam)
 
 	sel_mi = MeshInstance3D.new()
@@ -553,10 +554,7 @@ func apply_tier(t: int) -> void:
 	# Meter only the 3D camera. Constrain adaptation so snow stays bright
 	# and a turn into a shaded street cannot wash out the sky.
 	if forward and t == 2 and "exposure" not in disabled and not OS.get_cmdline_user_args().has("--fixed-exposure"):
-		daylight_meter.auto_exposure_min_sensitivity = 120.0
-		daylight_meter.auto_exposure_max_sensitivity = 164.0
-		daylight_meter.auto_exposure_scale = 0.18
-		daylight_meter.auto_exposure_speed = 1.6
+		atmo.meter = daylight_meter      # (it has the numbers: they go with the hour)
 		daylight_meter.auto_exposure_enabled = true
 		cam.attributes = daylight_meter
 	elif cam.attributes == daylight_meter:
@@ -716,9 +714,12 @@ func _set_map_lighting_range(distance_m: float) -> void:
 	if not walking and RenderingServer.get_current_rendering_method()=="gl_compatibility":
 		var eye := cam.global_position
 		cam.near = _map_near(eye.y,_nearby_roof(eye) if eye.y>48.0 else 0.0)
-	sun.directional_shadow_max_distance = clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
+	var reach := clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
 	if atmo:
+		atmo.sun_reach(distance_m, reach)
 		atmo.set_view_dist(distance_m)
+	else:
+		sun.directional_shadow_max_distance = reach
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1110,8 +1111,9 @@ func walk_skip() -> void:
 func _walk_landed() -> void:
 	walk_flying = false
 	if walking:
-		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
-		if atmo: atmo.set_view_dist(0.0)
+		if atmo:
+			atmo.sun_reach(0.0, [120.0, 200.0, 300.0][tier])
+			atmo.set_view_dist(0.0)
 
 
 # after the camera has been put where it belongs: held back on its way there

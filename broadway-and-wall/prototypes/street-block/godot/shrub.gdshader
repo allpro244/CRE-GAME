@@ -2,6 +2,7 @@
 // world position at two scales: leaf-sized mottling and dark gaps between them, a bumpy
 // normal, the colour from the part's own green (two greens per shrub), with the season.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 
 uniform vec4 green : source_color = vec4(0.17, 0.3, 0.12, 1.0);
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -60,4 +61,5 @@ void fragment() {
 	NORMAL_MAP = vec3(0.5 + dFdx(leaf) * 6.0, 0.5 + dFdy(leaf) * 6.0, 1.0);
 	NORMAL_MAP_DEPTH = fir ? 0.48 : 1.5;
 	BACKLIGHT = vec3(0.08, 0.12, 0.04);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

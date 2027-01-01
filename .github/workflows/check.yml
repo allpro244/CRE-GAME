@@ -74,6 +74,9 @@ jobs:
       - name: the new look is whole under its own switch, so "Before" is the game as it was (~1 s)
         working-directory: broadway-and-wall
         run: node test/look-switch.mjs
+      - name: every sound the game asks for ships, under a license to sell it with, and its maker is in the Credits (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/sounds.mjs
       - name: no window is drawn where the theme does not reach, unreadable in dark mode (~1 s)
         working-directory: broadway-and-wall
         run: node test/over-page.mjs

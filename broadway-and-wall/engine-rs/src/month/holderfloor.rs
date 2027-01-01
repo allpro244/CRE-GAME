@@ -7,6 +7,8 @@
 //! `streetPrepayPenalty`; negotiation.ts `tapeHazard`. Each is the TypeScript
 //! function of the same name, line for line, its operations in the same order.
 
+use std::cell::OnceCell;
+use std::sync::OnceLock;
 use crate::fmath::pow;
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
@@ -80,9 +82,12 @@ pub fn tape_hazard(comps: &[Comp2], listing_classes: &[&str], k: &str, month: f6
 /// lots with it, as resolving them all read it: the month's first read of a block fixes it (heldviews::cornice).
 pub fn holdings_of(s: &GameState, p: &JsMap<ParcelRecord>, _snap: &mut lots::TownSnap, id: &str) -> Vec<String> {
     let sites: std::collections::HashSet<&str> = s.merged.iter().flat_map(|m| &m.0).filter(|(_, site)| !site.is_empty()).flat_map(|(b, site)| [b.as_str(), site.as_str()]).collect();
+    // (most lots are another holder's on the register's last read, and need no more asked)
+    let others = (!p.0.is_empty()).then(|| owners::Others::than(s, p, id));
     let mut block: Option<&str> = None;
     let out: Vec<String> = p.0.iter().filter(|(b, rec)| {
         if block != Some(rec.block.as_str()) { lots::cornice_datum(s, p, &rec.block); block = Some(&rec.block); }
+        if others.as_ref().is_some_and(|o| o.holds(b)) { return false; }
         let changed = s.built.get(b).is_some() || sites.contains(b.as_str());
         let holder = if owners::firm_owned(s, b) { None } else if changed { lots::resolve_rec_only(p, s, b).and_then(|r| owners::holder_of_unowned(s, p, b, &r)) } else { owners::holder_of_unowned(s, p, b, rec) };
         holder.is_some_and(|h| h.id == id)
@@ -166,30 +171,53 @@ pub fn revealed_premium(s: &GameState, holder_id: &str, bbl: &str) -> Option<f64
 /// Whether a private owner that keeps the building has work done on its parts: it has worn below standard, and
 /// repositioning is among the owner's plans (listings.rs holder_works does the work).
 pub fn does_works(s: &GameState, h: &Holder, cond: &str) -> bool {
-    matches!(cond, "worn" | "obsolete") && hl::holder_mind(s, h).plans.contains(&"reposition")
+    worn(cond) && repositions(s, h)
 }
+fn worn(cond: &str) -> bool { matches!(cond, "worn" | "obsolete") }
+fn repositions(s: &GameState, h: &Holder) -> bool { hl::holder_mind(s, h).plans.contains(&"reposition") }
 /// holderFloor.ts holderKeep: what keeping the building is worth to the holder, on the firm model. The jobs on its parts
 /// that would pay are in it only where the owner does them: counted for every owner, one that never would held out for
 /// what the work adds, and no buyer that has yet to pay for it could meet the price.
 pub fn holder_keep(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &DealView, bbl: Option<&str>, premium_override: Option<f64>) -> Keep {
-    holder_keep_on(s, h, rec, view, &Default::default(), bbl, premium_override)
-}
-/// holder_keep of one of many owners reading the same building: `bare` keeps the view of it with no work done, for the next.
-pub(super) fn holder_keep_on(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &DealView, bare: &std::cell::OnceCell<DealView>, bbl: Option<&str>, premium_override: Option<f64>) -> Keep {
     let capital = hl::holder_capital(s, h);
-    let basis = TargetBasis::from_js(T::get(T::CAPITAL_BASIS, capital).unwrap()).unwrap();
     let rev = bbl.and_then(|b| revealed_premium(s, &h.id, b));
     let premium_pp = premium_override.or(rev).unwrap_or_else(|| hl::holder_premium_pp(s, &h.id, capital));
     let kx = if premium_override.is_none() && rev.is_some() {
         s.holderPrem.as_ref().and_then(|m| m.get(bbl.unwrap())).and_then(|r| r.kx).map_or(1.0, |v| v.0)
     } else { 1.0 };
-    let r_a = firmplans::asset_rate_of(s, capital, basis, premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0 + firmplans::off_grade(capital, None, view.k, view.short_a);
-    let eq_prem = r_a * 100.0 - dealview::equity_base(&s.econ);
-    let view = if view.plant.is_none() || does_works(s, h, view.cond) { view } else { bare.get_or_init(|| DealView { plant: None, ..view.clone() }) };
-    let uw = dealview::value_to(&s.econ, view, &Bidder { lean: 0.0, lease: 1.0, ltv_cap: 0.0, eq_prem, file_spread: 0.0, builds: h.kind == SellerKind::Developer }, None);
-    let mgmt = if h.kind == SellerKind::Local || h.kind == SellerKind::Partnership { value::noi_mgmt(rec, &s.econ, view.cond, false, Some(view.cond_idx)) } else { 0.0 };
-    let own = if mgmt > 0.0 { hl::self_management_pv(s, h, mgmt, uw.r) } else { 0.0 };
-    Keep { k: uw.v * kx + own, r: uw.r, capital, premium_pp, revealed: premium_override.is_none() && rev.is_some() }
+    let (k, r) = Reader { capital, premium_pp, kx, repositions: OnceLock::new(), until: OnceLock::new() }.keep(s, h, &Read::of(rec, view));
+    Keep { k, r, capital, premium_pp, revealed: premium_override.is_none() && rev.is_some() }
+}
+/// An owner as it reads buildings: what it brings to each of them is worked out once, however many it reads.
+pub(super) struct Reader {
+    capital: &'static str, premium_pp: f64, kx: f64,
+    /// whether repositioning is among its plans; the month it stops managing its own buildings
+    repositions: OnceLock<bool>, until: OnceLock<Option<f64>>,
+}
+/// A building as its owners read it: what is the same for each of them is worked out once, however many read it.
+pub(super) struct Read<'a> { rec: &'a ParcelRecord, view: &'a DealView, bare: OnceCell<DealView>, mgmt: OnceCell<f64> }
+impl Read<'_> {
+    pub fn of<'a>(rec: &'a ParcelRecord, view: &'a DealView) -> Read<'a> { Read { rec, view, bare: OnceCell::new(), mgmt: OnceCell::new() } }
+}
+impl Reader {
+    /// An owner reading buildings it does not own (holder_keep with no deed and no premium given).
+    pub fn of(s: &GameState, h: &Holder) -> Reader {
+        let capital = hl::holder_capital(s, h);
+        Reader { capital, premium_pp: hl::holder_premium_pp(s, &h.id, capital), kx: 1.0, repositions: OnceLock::new(), until: OnceLock::new() }
+    }
+    /// What keeping the building is worth to it, and the rate it reads it at.
+    pub fn keep(&self, s: &GameState, h: &Holder, on: &Read) -> (f64, f64) {
+        let (capital, view) = (self.capital, on.view);
+        let basis = TargetBasis::from_js(T::get(T::CAPITAL_BASIS, capital).unwrap()).unwrap();
+        let r_a = firmplans::asset_rate_of(s, capital, basis, self.premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0 + firmplans::off_grade(capital, None, view.k, view.short_a);
+        let eq_prem = r_a * 100.0 - dealview::equity_base(&s.econ);
+        let works = || worn(view.cond) && *self.repositions.get_or_init(|| repositions(s, h));
+        let view = if view.plant.is_none() || works() { view } else { on.bare.get_or_init(|| DealView { plant: None, ..view.clone() }) };
+        let uw = dealview::value_to(&s.econ, view, &Bidder { lean: 0.0, lease: 1.0, ltv_cap: 0.0, eq_prem, file_spread: 0.0, builds: h.kind == SellerKind::Developer }, None);
+        let mgmt = if h.kind == SellerKind::Local || h.kind == SellerKind::Partnership { *on.mgmt.get_or_init(|| value::noi_mgmt(on.rec, &s.econ, view.cond, false, Some(view.cond_idx))) } else { 0.0 };
+        let own = if mgmt > 0.0 { hl::self_management_to(s, *self.until.get_or_init(|| hl::manages_until_m(s, h)), mgmt, uw.r) } else { 0.0 };
+        (uw.v * self.kx + own, uw.r)
+    }
 }
 
 /// holderFloor.ts revealPremium: the highest premium in the row at which the keep still covers what the holder paid,

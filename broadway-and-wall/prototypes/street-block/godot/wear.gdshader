@@ -2,6 +2,8 @@
 // middle and feathered to nothing at its edges (UV.y runs 0..1 across), broken up by noise
 // so it reads as polish and oil, not paint.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
+global uniform float air_lost;         // what the air takes of a light a metre (atmosphere.gd), where a pass draws the haze before these
 render_mode blend_mix, depth_draw_never, shadows_disabled;
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -39,5 +41,6 @@ void fragment() {
 	r = mix(r, 0.08, city_wet * 0.8);
 	ALBEDO = c;
 	ROUGHNESS = r;
-	ALPHA = a;
+	ALPHA = a * exp(-air_lost * length(VERTEX));
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

@@ -1,6 +1,8 @@
 // The lit posters of bus shelters, information kiosks and bike docks: one of six designs by where the piece stands, no real brand on any.
 // UV is the sheet, (0, 0) its upper left.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
+global uniform vec4 photo_look;       // z: the measured light of day (photo_look.gd)
 
 varying flat float pick;
 varying flat float hue;
@@ -78,6 +80,7 @@ void fragment() {
 	}
 	c = pow(c, vec3(1.35));
 	ALBEDO = c * 0.55;
-	EMISSION = c * 0.8;
+	EMISSION = c * (photo_look.z > 0.5 ? 0.12 : 0.8);      // (a lit case gives about 900 cd/m2: by day that is little beside the sun)
 	ROUGHNESS = 0.12;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

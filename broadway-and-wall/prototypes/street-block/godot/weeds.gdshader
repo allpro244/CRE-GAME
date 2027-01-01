@@ -2,6 +2,7 @@
 // sided, each tuft its own green-yellow (instance colour), darker at the base, a little sway;
 // green in spring, seeding yellow late in summer, straw through autumn and winter.
 shader_type spatial;
+#include "res://city_light.gdshaderinc"
 render_mode cull_disabled;
 
 global uniform float city_season;
@@ -24,4 +25,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.9;
 	BACKLIGHT = vec3(0.1, 0.13, 0.04);
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

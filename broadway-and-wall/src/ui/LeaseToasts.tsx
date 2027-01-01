@@ -6,6 +6,7 @@ import type { NewsRow } from "@/state/monthNews";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import { Mark, tenantMark } from "@/ui/kit/Mark";
+import { cue } from "@/ui/Sounds";
 
 const SHOW_MS = { good: 7000, bad: 10_000, news: 7000 };
 /** Cards at once. The last kind waits its turn. */
@@ -45,8 +46,8 @@ export default function LeaseToasts() {
       const join = (fresh: LeaseRow[]) => (rows: LeaseRow[]) => [...fresh, ...rows.filter((r) => r.m === game.month && !fresh.some((x) => x.key === r.key))];
       const paid = leaseNote?.m === game.month ? leaseNote : null;
       const signed = news.signed.map((r) => (r.bbl === paid?.bbl && r.name === paid.name ? { ...r, why: paid.text } : r));
-      if (signed.length) setGood(join(signed));
-      if (news.left.length) setBad(join(news.left));
+      if (signed.length) { setGood(join(signed)); cue("signed"); }
+      if (news.left.length) { setBad(join(news.left)); cue("left"); }
     });
   }, [game]);
   const month = useStore((s) => s.monthNews);

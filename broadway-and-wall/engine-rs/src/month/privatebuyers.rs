@@ -7,6 +7,7 @@
 //! sell), it reads what every buyer reads (the listing, at its ask), and it buys with its own money and a lender's.
 use crate::fxhash::FxMap;
 use std::collections::HashSet;
+use std::sync::OnceLock;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -109,8 +110,16 @@ fn buys(s: &GameState, h: &Holder, late: &HashSet<&str>) -> bool {
         && hl::estate_death_m(s, h).is_none()
 }
 
-#[derive(PartialEq)]
-struct Buyer { h: Holder, money: f64, ltv: f64 }
+struct Buyer { h: Holder, money: f64, ltv: f64, reads: OnceLock<hf::Reader> }
+impl PartialEq for Buyer { fn eq(&self, o: &Buyer) -> bool { self.h == o.h && self.money == o.money && self.ltv == o.ltv } }
+impl Buyer {
+    /// The most the building is worth to it, its closing costs paid.
+    fn limit(&self, s: &GameState, on: &hf::Read, rec: &ParcelRecord, view: &DealView) -> f64 {
+        let (k, _) = self.reads.get_or_init(|| hf::Reader::of(s, &self.h)).keep(s, &self.h, on);
+        debug_assert_eq!(k.to_bits(), hf::holder_keep(s, &self.h, rec, view, None, None).k.to_bits(), "{} reads {}", self.h.id, rec.bbl);
+        closingcost::price_for(s, k)
+    }
+}
 /// This month's private buyers, by the districts they own in or last sold in.
 #[derive(PartialEq)]
 pub struct Buyers { all: Vec<Buyer>, near: FxMap<String, Vec<usize>> }
@@ -135,7 +144,7 @@ impl Buyers {
             let ltv = sl::buyer_advance(s, h, false);
             at.insert(h.id.as_str(), out.all.len());
             if let Some(d) = &v.near { out.near.entry(d.clone()).or_default().push(out.all.len()); }
-            out.all.push(Buyer { h: h.clone(), money, ltv });
+            out.all.push(Buyer { h: h.clone(), money, ltv, reads: OnceLock::new() });
         }
         for (bbl, id) in deeds.0.iter() {
             let (Some(&i), Some(rec)) = (at.get(id.as_str()), p.get(bbl)) else { continue };
@@ -152,9 +161,9 @@ impl Buyers {
     fn forced(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, sealed: Option<f64>, lent_on: Option<f64>) -> Vec<(String, f64)> {
         let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
         let seller = s.streetDeedHolder.as_ref().and_then(|h| h.get(&rec.bbl));
-        let bare = std::cell::OnceCell::new();
+        let on = hf::Read::of(rec, view);
         let mut would: Vec<(f64, &Buyer)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(&b.h.id) != seller)
-            .map(|b| (closingcost::price_for(s, hf::holder_keep_on(s, &b.h, rec, view, &bare, None, None).k), b)).filter(|x| x.0 > 0.0).collect();
+            .map(|b| (b.limit(s, &on, rec, view), b)).filter(|x| x.0 > 0.0).collect();
         would.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.h.id.cmp(&b.1.h.id)));
         let n = sealed.map(|firms| firms + would.len() as f64);
         let mut out: Vec<(String, f64)> = Vec::new();
@@ -176,14 +185,15 @@ impl Buyers {
     }
     /// The best offers on a building at its `ask`, from the owners near it that could pay that: each the most the building is
     /// worth to it, less what the `firms` bidding and the other owners leave it room to (bidround.rs shaded_bid), but not under the
-    /// `floor` where that clears it (over_floor, as a firm's), and never over the ask. `seller`: the owner selling it. `sold`: who sold it to you and for how much, where you are selling: it took that
-    /// price over the building, and is back when the building is worth as much to it (sales.rs room_on, the firms' own rule).
+    /// `floor` where that clears it (over_floor, as a firm's), and never over the ask. `seller`: the owner selling it. `sold`: who
+    /// sold it to you and for how much, where you are selling: it took that price over the building, and is back when the building
+    /// is worth as much to it (sales.rs room_on, the firms' own rule).
     pub fn offers(&self, s: &GameState, rec: &ParcelRecord, view: &DealView, ask: f64, seller: Option<&str>, sold: Option<&(String, f64)>, firms: usize, floor: f64) -> Vec<Offer> {
         let Some(near) = self.near.get(&rec.district) else { return Vec::new() };
-        let bare = std::cell::OnceCell::new();
+        let on = hf::Read::of(rec, view);
         let mut would: Vec<(f64, &Buyer)> = near.iter().map(|&i| &self.all[i]).filter(|b| Some(b.h.id.as_str()) != seller).filter_map(|b| {
             if equity(s, view, b.ltv, ask, f64::INFINITY) > b.money { return None; }
-            let limit = closingcost::price_for(s, hf::holder_keep_on(s, &b.h, rec, view, &bare, None, None).k);
+            let limit = b.limit(s, &on, rec, view);
             if sold.is_some_and(|(who, paid)| *who == b.h.name && limit < *paid) { return None; }
             (limit > 0.0).then_some((limit, b))
         }).collect();

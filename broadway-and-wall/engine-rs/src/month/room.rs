@@ -506,13 +506,13 @@ pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLoc
 /// What each lender has out, by its name: the city's loans it has not sold on, and the firms' credit lines.
 pub(super) type Lent = Vec<(String, f64)>;
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 8], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 9], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
-/// can be (ticket_over), the equity its sites still need, and the closings a year its team is staffed for.
+/// can be (ticket_over), the equity its sites still need, the closings a year its team is staffed for, and what it can put to work.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Schemes, Closes }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Schemes, Closes, Money }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {
@@ -918,7 +918,15 @@ pub fn buys_no_more(s: &GameState, r: &Rival) -> bool {
 /// Whether the firm has signed for this deed and not closed: yours under contract to it, or another owner's.
 fn signed_on(s: &GameState, r: &Rival, bbl: &str) -> bool {
     s.holdings.get(bbl).and_then(|h| h.sale.as_ref()?.offer.as_ref()).is_some_and(|o| o.contract == Some(true) && o.firmId.as_deref() == Some(r.id.as_str()))
-        || s.negs.iter().flat_map(|n| &n.0).any(|(_, n)| n.bbl == bbl && n.state == NegotiationState::Psa && n.buyer.get("id").and_then(|x| x.as_str()) == Some(r.id.as_str()))
+        || signed_talk(s, r, bbl)
+}
+/// Whether the firm's talk on this deed is a signed contract. A firm has one talk a deed, under the deed's name and its own, so it is
+/// looked up and not looked for among the town's.
+fn signed_talk(s: &GameState, r: &Rival, bbl: &str) -> bool {
+    let Some(negs) = s.negs.as_ref() else { return false };
+    let signed = negs.get(&super::tapetalk::firm_neg_id(bbl, &r.id)).is_some_and(|n| n.state == NegotiationState::Psa);
+    debug_assert_eq!(signed, negs.0.iter().any(|(_, n)| n.bbl == bbl && n.state == NegotiationState::Psa && n.buyer.get("id").and_then(|x| x.as_str()) == Some(r.id.as_str())), "{} on {bbl}: a signed talk under another name", r.id);
+    signed
 }
 
 /// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else
@@ -969,8 +977,10 @@ pub fn year_left(s: &GameState, r: &Rival) -> Option<(f64, f64)> {
 /// rivals.ts positionOf(...).deployable: cash, the line's room and the callable capital, less the cheques it
 /// holds and the reserve it keeps.
 pub fn deployable(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
-    let rows = super::firmbills::rows_of(s, &r.id);
-    Purse::of(s, recs, r, &rows).after(super::firmbills::total(&super::firmbills::gaps_of(s, lp, recs, r, &rows)))
+    memo_of(s, r, Kept::Money, || {
+        let rows = super::firmbills::rows_of(s, &r.id);
+        Purse::of(s, recs, r, &rows).on(|| super::firmbills::gaps_of(s, lp, recs, r, &rows))
+    })
 }
 
 /// What a firm can put to work, before the gaps on its balloons are read: they are the dear part, an appraisal and the
@@ -988,6 +998,14 @@ impl Purse {
     }
     /// deployable, with the gaps coming to `gaps`.
     pub fn after(&self, gaps: f64) -> f64 { max(0.0, self.money - self.bills.home - self.bills.reserve(gaps)) }
+    /// deployable, its gaps read (`gaps`) only where they can move it.
+    pub fn on(&self, gaps: impl Fn() -> Vec<f64>) -> f64 {
+        let whole = || self.after(super::firmbills::total(&gaps()));
+        let (least, most) = (self.least(), self.most());
+        if least.to_bits() != most.to_bits() { return whole(); }
+        debug_assert_eq!(most.to_bits(), whole().to_bits(), "a balloon's gap is over its balance");
+        most
+    }
     /// All it could pay today, with nothing kept back for the bills to come.
     pub fn all(&self) -> f64 { max(0.0, self.money) }
     pub fn least(&self) -> f64 { self.after(self.owed) }

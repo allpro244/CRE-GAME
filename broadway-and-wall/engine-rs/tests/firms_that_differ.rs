@@ -2,7 +2,7 @@
 //! as yours (month/manage.rs), and the first money it raises, sized on what it sets out to do (founders.rs, syndicators.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmbills, firmplans, firmreview, land, lots, manage, maturities::Town, monthclose, room, staff, streetread, syndicators, tape, with_held};
+use engine_rs::month::{dealview, firmbills, firmplans, firmreview, land, lots, manage, maturities::Town, mind, monthclose, room, staff, streetread, syndicators, tape, with_held};
 use engine_rs::state::types::*;
 use std::io::Read;
 
@@ -205,6 +205,41 @@ fn a_founder_signs_for_its_site() {
     assert!(founded >= 3 && signed > 0, "{signed} of {founded} signed");
     assert!(better * 4 <= founded, "{better} of {founded} left the site they set up on for another");
     assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
+}
+
+/// Two builders are not the same builder: each borrows what it was set up to borrow, most keep to one kind of property, and
+/// their crews' saving is on the finish they know. Two funds may put different shares of themselves into one deal, and two
+/// institutions ask different amounts more of a building under Class A.
+#[cfg_attr(test, test)]
+fn firms_of_one_kind_have_ways_of_their_own() {
+    let starts: [&[u8]; 2] = [include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
+    let (mut debts, mut finishes, mut deals, mut asks, mut jobs, mut strays) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0, Vec::new());
+    let note = |v: &mut Vec<i64>, x: f64| { let x = (1000.0 * x).round() as i64; if !v.contains(&x) { v.push(x); } };
+    for saved in starts {
+        hold(saved);
+        let from = read(|s| s.month.0);
+        for _ in 0..48 { play(); }
+        read(|s| for r in s.rivals.iter() {
+            let m = mind::mind_of(s, r);
+            if let Some(t) = r.fundTerms.filter(|t| t.0 < 1.0) { note(&mut deals, t.0); }
+            if let Some(u) = m.r#box.grade { note(&mut asks, firmplans::off_grade(m.capital.as_str(), Some(u.0), "office", 10.0)); }
+            if r.builderProf.is_none() || r.bornM.0 <= from { continue; }
+            note(&mut debts, r.targetLtv.0);
+            note(&mut finishes, m.edge.spec.expect("the finish its crews know").0);
+            for j in s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str())) {
+                jobs += 1;
+                // (the commitment is written with 12% over: groundbreak.rs)
+                let lent = j.commitment.map_or(0.0, |v| v.0) / 1.12 / j.cost.map_or(1.0, |v| v.0);
+                if lent > r.targetLtv.0 + 0.011 { strays.push(format!("{} borrowed {lent:.3} of its job, over its {:.3}", r.id, r.targetLtv.0)); }
+                let use_ = if j.r#use == "mixed" { "multifamily" } else { j.r#use.as_str() };
+                if r.classes.as_ref().is_some_and(|c| !c.iter().any(|k| k.as_str() == use_)) { strays.push(format!("{} builds {use_}, outside {:?}", r.id, r.classes)); }
+            }
+        });
+    }
+    println!("{jobs} jobs; debts {debts:?}, finishes {finishes:?}, one deal {deals:?}, over a Class A return {asks:?}");
+    assert!(strays.is_empty(), "{strays:#?}");
+    assert!(jobs >= 3 && debts.len() >= 3, "{jobs} jobs, debts {debts:?}");
+    assert!(asks.len() >= 2, "{asks:?}");
 }
 
 #[cfg(not(test))]

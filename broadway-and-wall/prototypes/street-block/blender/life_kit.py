@@ -315,7 +315,7 @@ def truck(name="car_truck", mixer=False):
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
     # the steel bumper under the cab's own front (car_body.py wraps the cab's cover above it),
     # flush with the cab's face, on the frame rails
-    p.box((0, L / 2 - 0.06, 0.56), (W * 0.96, 0.16, 0.2), GREY)
+    p.box((0, L / 2 - 0.06, 0.56), (W * 0.96, 0.16, 0.2), STEEL)
     for s in (-1, 1):
         p.box((s * 0.45, L / 2 - 0.3, 0.56), (0.12, 0.4, 0.12), BLACK)
     body_L = L - cab_L - 0.25
@@ -345,6 +345,11 @@ def truck(name="car_truck", mixer=False):
         # the livery: a broad band in the fleet colour low down each side
         for s in (-1, 1):
             p.box((s * W * 0.512, by, 1.27), (0.02, body_L * 0.98, 0.42), PAINT)
+        # under it on both sides what a truck carries there: the tank, the battery's box, and the guard that keeps people from under it
+        for s, y, l, hh in ((-1, by + body_L / 2 - 0.85, 1.05, 0.50), (1, by + body_L / 2 - 0.62, 0.62, 0.46)):
+            p.box((s * (W / 2 - 0.30), y, 0.62), (0.52, l, hh), (0.42, 0.425, 0.435, 0.0) if s < 0 else BLACK)
+            for dy in (-0.3, 0.3):
+                p.box((s * (W / 2 - 0.30), y + dy * l, 0.62), (0.535, 0.05, hh + 0.02), (0.20, 0.20, 0.205, 0.0))
         # corner posts up the box's four corners
         ry = -L / 2 - 0.02
         for sx in (-1, 1):

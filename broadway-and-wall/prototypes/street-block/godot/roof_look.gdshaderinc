@@ -58,14 +58,19 @@ float cornice_sheet(float x, float y, float f) {
 //   0 white membrane, 9 a pale gray one, 1 gravel, 2 tar, 4 pavers, 5 silver coat over tar, 6 rubber
 const int ROOF_MIX[10] = { 0, 0, 0, 5, 5, 1, 4, 6, 2, 2 };
 
+// How much a white roof gives back. New ones give back three quarters, and a picture of a town where they all did was paper white in
+// 23 places of a thousand, photographs in 2 to 5: a year of city air takes half, and there they lie at 190 to 225 of 255 in the sun.
+// One in ten is new.
+float roof_white(float a) { return mix(0.2, 0.36, a) + 0.14 * smoothstep(0.9, 1.0, a); }
+
 // Its tone and how rough it is, before anything is drawn on it. seed: 0 to 1, this roof's own.
 void roof_base(int laid, float seed, out vec3 c, out float rough) {
 	float a = fract(seed * 17.63);
 	float b = fract(seed * 91.37);
 	float light;
-	if (laid == 0) { light = mix(0.25, 0.76, a * a); rough = 0.5; }                // (most have gone pale gray, a few are new)
-	else if (laid == 9) { light = mix(0.17, 0.32, a); rough = 0.52; }
-	else if (laid == 5) { light = mix(0.14, 0.36, a); rough = 0.42; }
+	if (laid == 0) { light = roof_white(a); rough = 0.5; }
+	else if (laid == 9) { light = mix(0.15, 0.27, a); rough = 0.52; }
+	else if (laid == 5) { light = mix(0.13, 0.27, a); rough = 0.42; }
 	else if (laid == 2) { light = mix(0.03, 0.062, a); rough = 0.84; }
 	else if (laid == 6) { light = mix(0.03, 0.05, a); rough = 0.64; }
 	else if (laid == 4) { light = mix(0.1, 0.21, a); rough = 0.8; }
@@ -226,8 +231,9 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		return ROOF_NONE;
 	}
 	// from here on what lies flat. The library has one paint for each roofing; a coat put on last year is twice as light as one of
-	// ten years ago, so each roof has its own, by the height it lies at (all its sheets share that, near enough, and neighbours don't)
-	float lot = 0.5 + 0.5 * sin(y * 2.9 + 1.3);
+	// ten years ago, so each roof has its own, by the height it lies at (all its sheets share that, near enough, and neighbours don't),
+	// and there are as many of one tone as of another
+	float lot = abs(2.0 * fract(y * 0.46 + 0.21) - 1.0);
 	if (kind.x > 0.89 && kind.x < 0.96 && abs(kind.z - 5.0) < 0.5) {
 		if (y < 0.5) return light > 0.2 ? ROOF_PAVE : ROOF_NONE;               // (the ground round a house: no house stands higher)
 		if (kind.x < 0.93 || (s.g > 0.375 && s.g < 0.47 && rg > 1.005 && rg < 1.046 && bg > 0.92 && bg < 0.97)) {
@@ -259,7 +265,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 			return ROOF_GRIT;
 		}
 		if (rg < 1.018) {
-			c = roof_gray(c, mix(0.14, 0.35, lot) * sqrt(light / 0.18), 0.3) * vec3(0.965, 1.0, 1.05);      // slag: coated silver
+			c = roof_gray(c, mix(0.13, 0.26, lot) * pow(light / 0.18, 1.3), 0.3) * vec3(0.965, 1.0, 1.05);      // slag: coated silver
 			kind = vec3(0.42, ROOF_SHINE, kind.z);
 			return ROOF_COAT;
 		}
@@ -270,7 +276,7 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		}
 		// pale gravel has been coated white, concrete pavers are gray: a hundredth of blue lies between the two
 		float coated = smoothstep(0.944, 0.972, rg * bg);
-		c = roof_gray(c, mix(0.175, mix(0.2, 0.68, lot * lot), coated) * sqrt(sqrt(light / 0.31)), 0.25);
+		c = roof_gray(c, min(mix(0.175, roof_white(lot), coated) * mix(sqrt(light / 0.31), pow(light / 0.31, 1.3), coated), 0.6), 0.25);
 		kind.x = mix(0.85, 0.6, coated);
 		return ROOF_COAT;
 	}
@@ -281,15 +287,15 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 		}
 		if (rg < bg) {
 			if (light < 0.055 || rg < 0.93 || bg > 1.05 || light > 0.52) return light > 0.3 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (black paint stays what it is)
-			light *= mix(0.32, mix(0.6, 1.3, lot), rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
+			light *= mix(0.32, mix(0.5, 0.95, lot) * sqrt(light / 0.367), rg < 0.966 ? smoothstep(0.16, 0.18, light) : smoothstep(0.19, 0.225, light));      // rubber, or a cool pale gray
 		} else if (rg > 1.04 && rg < 1.105 && bg > 0.825 && bg < 0.9 && light > 0.14 && light < 0.5) {
-			light = mix(0.26, 0.6, lot) * pow(light / 0.338, 0.6);                // tan: a white that leans to cream
+			light = mix(0.19, 0.35, lot) * pow(light / 0.338, 1.3);               // tan: a white that leans to cream
 		} else if (rg > 0.965 && rg < 1.036 && bg > 0.925) {
 			float white = smoothstep(0.33, 0.39, light);
-			light *= mix(1.0, 0.74 * sqrt(max(light, 0.16) / 0.28) * mix(mix(0.7, 1.6, lot), mix(0.7, 1.85, lot), white), smoothstep(0.11, 0.15, light));
+			light = mix(light, mix(mix(0.13, 0.27, lot) * pow(max(light, 0.16) / 0.3, 1.5), roof_white(lot) * pow(light / 0.445, 1.5), white), smoothstep(0.11, 0.15, light));
 			kind.y = light > 0.12 ? ROOF_SHINE * (1.0 - white) : 0.0;              // (silver, and white)
 		} else return light > 0.2 && y > 6.0 ? ROOF_EDGE + own : ROOF_NONE;      // (the tops of fronts painted cream and white)
-		light = min(light, 0.76);
+		light = min(light, 0.6);
 		c = roof_gray(c, light, 0.32);
 		kind.x = light > 0.15 ? 0.5 : 0.62;
 		return light > 0.15 ? ROOF_COAT : ROOF_TAR;

@@ -1,3 +1,5 @@
+import { BuildingPicture, usePictures } from "@/ui/kit/BuildingPicture";
+import { useMedia } from "@/ui/useMedia";
 import { HISTORIC, HISTORIC_STOPS } from "@/ui/kit/Historic";
 import { SearchBox } from "@/ui/kit/Icon";
 import { cityAppraisal } from "@/iface/gen/value";
@@ -858,7 +860,7 @@ interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi:
   heads: Record<string, HeadRange> }
 const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, waltMin: 0, heads: {} };
 const FILTER_KEY = "bw.market.filters";
-const ROW_H = 30;
+const ROW_H = 30, PICTURE_ROW_H = 40;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
 // convenience in this browser only; a blocked store reads as no filters.
 function loadFilters(): Filters {
@@ -1124,7 +1126,11 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
   const go = useCallback((bbl: string) => { keepOrder(useStore.getState().game!, order.current); open(bbl); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** forced sales the cap filter alone keeps off the whole list, said out loud beside the count: Distressed shows them */
   const missed = F.tab === "all" && ranges.some((x) => x.id === "cap") ? forced.filter((r) => keep(r, false) && !keep(r)).length : 0;
-  // The table's lines: the rows, and on Distressed a head over each group. Every line is ROW_H tall.
+  // each building's picture before its address, where the window has the height for it; a list of lots has none
+  const drawn3d = usePictures(), roomy = useMedia("(min-width: 1440px) and (min-height: 860px)");
+  const pics = drawn3d && roomy && !lots;
+  const rowH = pics ? PICTURE_ROW_H : ROW_H;
+  // The table's lines: the rows, and on Distressed a head over each group. Every line is `rowH` tall.
   // Yours come after everyone else's, under one line that folds shut.
   const lines: (TapeRead | { g: number; n: number } | { own: number })[] = [];
   let g = -1;
@@ -1135,8 +1141,8 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     lines.push(r);
   }
   if (own.length) { lines.push({ own: own.length }); if (ownOpen) lines.push(...own); }
-  const from = Math.max(0, Math.floor(top / ROW_H) - 4);
-  const to = Math.min(lines.length, from + Math.ceil(viewH / ROW_H) + 8);
+  const from = Math.max(0, Math.floor(top / rowH) - 4);
+  const to = Math.min(lines.length, from + Math.ceil(viewH / rowH) + 8);
   // the rows about to scroll in are asked for ahead of time, once the ones in view are drawn
   // (in the page's spare moments: with the page's own engine each question is answered on the spot, on this thread)
   useEffect(() => {
@@ -1149,13 +1155,13 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     id = requestIdleCallback(some);
     return () => cancelIdleCallback(id);
   });
-  const pad = from * ROW_H, padEnd = (lines.length - to) * ROW_H;
+  const pad = from * rowH, padEnd = (lines.length - to) * rowH;
   // side by side in the order they were starred, three at most
   const compared = useMemo(() => (game.watch ?? []).map((b) => listed.find((r) => !r.yours && r.li.bbl === b)).filter((r) => !!r).slice(0, 3), [listed, game.watch]);
   // CLICK A DOT, FIND ITS ROW: scroll the tape to it and light it
   const pick = (bbl: string) => {
     const i = lines.findIndex((r) => "li" in r && r.li.bbl === bbl);
-    if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * ROW_H - 3 * ROW_H);
+    if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * rowH - 3 * rowH);
     setHover(bbl);
   };
   const tucked = (F.reach !== "any" ? 1 : 0) + (F.hood ? 1 : 0) + (F.sfMin > 0 ? 1 : 0) + (F.waltMin > 0 ? 1 : 0);
@@ -1246,7 +1252,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
       {cmp && F.tab === "watch" && starred.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={(bbl) => { keepOrder(game, compared.map((r) => r.li.bbl)); open(bbl); }} close={() => setCmp(false)} />}
       <div className="mkt-scroll" ref={scrollRef}
         onScroll={(e) => setTop((e.target as HTMLElement).scrollTop)}>
-        <table className={"tbl mkt-tape"}>
+        <table className={"tbl mkt-tape" + (pics ? " mkt-pics" : "")}>
           <thead>
             <tr>
               {heads.map((c) => {
@@ -1263,7 +1269,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
           <tbody>
             {pad > 0 && <tr className="mkt-pad" aria-hidden style={{ height: pad }} />}
             {lines.slice(from, to).map((r) => "li" in r
-              ? <TapeRow key={r.li.bbl} r={r} game={game} go={go} cols={drawn} onHover={setHover} lit={hover === r.li.bbl} />
+              ? <TapeRow key={r.li.bbl} r={r} game={game} go={go} cols={drawn} onHover={setHover} lit={hover === r.li.bbl} pics={pics} />
               : "own" in r ? <tr key="own" className="mkt-group"><td colSpan={heads.length}><button type="button" className="pf-link" aria-expanded={ownOpen} onClick={foldOwn}>{ownOpen ? "Hide" : "Show"} your listings, {r.own}</button></td></tr>
               : <tr key={`g${r.g}`} className="mkt-group"><td colSpan={heads.length} title={GROUPS[r.g].tip}>{GROUPS[r.g].t}, {r.n}</td></tr>)}
             {padEnd > 0 && <tr className="mkt-pad" aria-hidden style={{ height: padEnd }} />}
@@ -1279,7 +1285,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
 type TapeRead = ReturnType<typeof readTape>["rows"][number];
 /** One line of the tape. Memoised on its read and the month, so a filter that
  *  keeps a row on screen does not draw it again. */
-const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; /** the columns drawn, in order */ cols: string; onHover: (bbl: string | null) => void; lit: boolean }) {
+const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit, pics }: { pics: boolean; r: TapeRead; game: GameState; go: (bbl: string) => void; /** the columns drawn, in order */ cols: string; onHover: (bbl: string | null) => void; lit: boolean }) {
         useNativeReads();
         const { li, off, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
@@ -1370,6 +1376,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
                 : `${rec.address}${reason ? `. ${reason}` : li.distress ? ". Motivated seller" : ""}${lotSays ? `. ${lotSays}` : ""}`}
               className={(yours ? "row-mine" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
+                {pics && (built || half ? <BuildingPicture bbl={li.bbl} w={56} h={38} patient /> : <span className="bld-pic" />)}
                 {!yours && <Star bbl={li.bbl} />}
                 {rec.address}
                 {/* THE ADDRESS, THEN THE TAGS: ahead of it, one tag alone pushed it out of the cell */}
@@ -1390,7 +1397,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, cols, onHover, lit }: { r: 
               {cols.split(" ").map((c) => nodes[c]?.())}
             </tr>
         );
-}, (a, b) => a.r === b.r && a.game === b.game && a.lit === b.lit && a.cols === b.cols);
+}, (a, b) => a.r === b.r && a.game === b.game && a.lit === b.lit && a.cols === b.cols && a.pics === b.pics);
 
 /**
  * WHERE THE TAPE IS (UI_IMPROVEMENTS_PLAN §1c). Every parcel as a faint dot,

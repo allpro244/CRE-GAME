@@ -99,6 +99,7 @@
 :root[data-look="new"] .app :is(.nav-back, .advance-btn):hover:not(:disabled) { background: #374459; border-color: transparent; }
 :root[data-look="new"] .app :is(.nav-back, .advance-btn):active:not(:disabled) { background: #43526a; }
 :root[data-look="new"] .app .nav-back:disabled { visibility: hidden; }
+@media (max-width: 1365px) { :root[data-look="new"] .app .nav-back { max-width: 88px; } }
 :root[data-look="new"] .app .advance-btn.advance-main { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 :root[data-look="new"] .app .advance-btn.advance-main:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 :root[data-look="new"] .app .advance-btn.advance-play-on { background: #157347; border-color: #157347; color: #ffffff; }
@@ -301,3 +302,13 @@
 :root[data-look="new"] .app .title-card .hm-table :is(th, td):last-child { padding-right: 0; }
 :root[data-look="new"] .app .title-card .hm-load { padding: 4px 12px; background: var(--surface-3); border-color: transparent; color: var(--text); }
 :root[data-look="new"] .app .title-card .hm-load:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-3) 88%, var(--text)); }
+
+/* ---------- the building itself, small (kit/BuildingPicture.tsx): beside a listing, in the Market list, on an offer ---------- */
+:root[data-look="new"] .app .bld-pic { display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; background: var(--surface-3); color: var(--text-3); border-radius: var(--radius); }
+:root[data-look="new"] .app .bld-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+:root[data-look="new"] .app .bld-pic .desk-mark { width: 16px; height: 16px; }
+:root[data-look="new"] .app .mkt-pics .bld-pic { width: 56px; height: 38px; margin-right: 12px; vertical-align: middle; border-radius: 0; }
+:root[data-look="new"] .app .tbl.mkt-pics td { height: 40px; line-height: 32px; }
+:root[data-look="new"] .app .card-pic { float: right; margin: 0 0 8px 16px; }
+:root[data-look="new"] .app .modal:has(.card-pic) .modal-sub + * { clear: both; }
+:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -12px 12px -12px auto; }

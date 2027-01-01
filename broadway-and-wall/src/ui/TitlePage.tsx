@@ -45,6 +45,8 @@ const MADE_WITH: [string, string, string][] = [
   ["Lucide, Phosphor", "Icons", "ISC, MIT"],
   ["Poly Haven", "Brick, stone and street textures", "CC0"],
   ["MakeHuman", "The people on the street", "CC0"],
+  ["Kevin MacLeod (incompetech.com)", "Music: Cool Vibes, Samba Isobel, Poppers and Prosecco, Smooth Lovin, Backed Vibes Clean, Past Sadness, I Knew a Guy, Night on the Docks", "CC BY 4.0"],
+  ["lazymonk, SpliceSound, overmedium, steaq, SoundsLikeYukon, Dominik_W, Garuda1982, Froey_, I.fekry, clubmydia+, kyles, Breviceps, Komponist, ghostwiremedia (freesound.org)", "Sounds", "CC0"],
 ];
 
 function Credits({ close }: { close: () => void }) {

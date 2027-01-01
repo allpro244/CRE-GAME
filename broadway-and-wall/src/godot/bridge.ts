@@ -204,6 +204,10 @@ export const standBeside = (bbl: string | null, left = 0, top = 0) => {
   beside = bbl ? [bbl, left, top] : null;
   if (!fronted) stand(bbl, left, top);
 };
+export const besideNow = () => !!beside;
+
+/** The town's sound, the music and the short ones (ui/Sounds.tsx, sound.gd). */
+export const sendSound = (m: { t: "sound" | "cue" } & Record<string, unknown>) => send(m);
 
 /** A building that opened (ui/FrontPage.tsx), shown before whatever page is open, which has its own back afterwards. Under a
  *  page across the top, `band` of the window's height, its outline comes back: a picture of the window, white where it is,

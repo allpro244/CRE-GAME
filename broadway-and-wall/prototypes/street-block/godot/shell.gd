@@ -52,6 +52,7 @@ var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
 var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the chosen site, white, and the lot under the pointer
+var sound: Node                  # the town's sound, the music and the short ones (sound.gd)
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 var page_watch = null            # whether the page is alive (page_watch.gd)
 var game_mark := ""              # the page's last word on its game
@@ -87,6 +88,10 @@ func _ready() -> void:
 	if _flag("--pcbench"):
 		pcb = preload("res://bench.gd").new(self)
 		add_child(pcb)
+	else:     # (the benchmark times the town, and in silence)
+		sound = preload("res://sound.gd").new()
+		sound.host = self
+		add_child(sound)
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -391,6 +396,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"pause":
 			paused = bool(m.get("on", false))
 			_apply_pause()
+		"sound":
+			if sound: sound.tell(m)
+		"cue":
+			if sound: sound.cue(str(m.get("id", "")))
 		"photo":
 			# photo frame: Godot's own captions go with the game's chrome
 			photo = bool(m.get("on", false))

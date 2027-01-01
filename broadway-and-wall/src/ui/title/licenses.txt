@@ -490,6 +490,42 @@ SOFTWARE.
 
 ========================================================================
 
+Music
+
+"Cool Vibes" Kevin MacLeod (incompetech.com)
+"Samba Isobel" Kevin MacLeod (incompetech.com)
+"Poppers and Prosecco" Kevin MacLeod (incompetech.com)
+"Smooth Lovin" Kevin MacLeod (incompetech.com)
+"Backed Vibes Clean" Kevin MacLeod (incompetech.com)
+"Past Sadness" Kevin MacLeod (incompetech.com)
+"I Knew a Guy" Kevin MacLeod (incompetech.com)
+"Night on the Docks" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+Changed: the level, and the file's format.
+
+========================================================================
+
+Sounds
+
+"New York City night evening rooftop ambience" by SpliceSound, https://freesound.org/people/SpliceSound/sounds/369891/
+"New York Street Ambience" by lazymonk, https://freesound.org/people/lazymonk/sounds/214319/
+"construction site 14th st.1" by overmedium, https://freesound.org/people/overmedium/sounds/660970/
+"spring birds loop with low cut new jersey" by steaq, https://freesound.org/people/steaq/sounds/548383/
+"Water lapping at shore on McClintock Bay" by SoundsLikeYukon, https://freesound.org/people/SoundsLikeYukon/sounds/758708/
+"Rain (strong), city, street, distant traffic" by Dominik_W, https://freesound.org/people/Dominik_W/sounds/398593/
+"Small winter storm in the city" by Garuda1982, https://freesound.org/people/Garuda1982/sounds/720976/
+"Signing a signature" by Froey_, https://freesound.org/people/Froey_/sounds/818441/
+"traditional stamp" by I.fekry, https://freesound.org/people/I.fekry/sounds/470710/
+"old cash register open and close with a bing" by clubmydia+, https://freesound.org/people/clubmydia+/sounds/584168/
+"door metal big heavy close kinda slam thud echo" by kyles, https://freesound.org/people/kyles/sounds/406197/
+"Small applause" by Breviceps, https://freesound.org/people/Breviceps/sounds/462362/
+"vibnot06 (B4 on a vibraphone, hard stick)" by Komponist, https://freesound.org/people/Komponist/sounds/33188/
+"Vibraphone Scale" by ghostwiremedia, https://freesound.org/people/ghostwiremedia/sounds/537875/
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+
+========================================================================
+
 adler2-2.0.0, glam-0.32.1, itoa-1.0.19, once_cell-1.21.4, proc-macro2-1.0.107, quote-1.0.47, rustversion-1.0.23, serde-1.0.230, serde_core-1.0.230, serde_derive-1.0.230, serde_json-1.0.157, syn-2.0.119, syn-3.0.10, unicode-ident-1.0.27, zmij-1.0.23
 
 Permission is hereby granted, free of charge, to any

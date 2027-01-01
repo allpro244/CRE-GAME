@@ -204,8 +204,7 @@ Quick wins first. Each one can be merged alone and undone alone, and none touche
 | 11 | **A building's page beside the town** | The camera stands your building in the free part of the window while its page is open. The page leads with what is new, one large figure and a short list; each line still opens its desk | art2, ui5 | Medium |
 | 12 | **The front page for a finished tower** | Your first building, and any of the five largest in town, opens on the front page of the town's paper, and the tower stands in front of the headline. Every other building of yours gets a small card at the side, with the building beside it | moments1, moments2 | Large |
 | 13 | **A mark for everyone you deal with** | Firms fly a small flag, lenders have a round seal, and a tenant has a shopfront, a door plate or a saw-tooth roof. Gold is only ever yours. Drawn by rule from the name and the kind of space, so nobody has to draw one | people1, people3, people10 | Small |
-
-Next after these: music and city sound.
+| 14 | **Music and a city you can hear** | The town sounds like what the camera is near: traffic, a building site, birds in a park, water, rain, winter wind, and a far hum from high up. Music plays with long rests, and the market picks the piece. Signing, opening, selling and losing a building each have a real sound. Volume, music, city and notices have their own sliders | sound1 to sound6, sound8 to sound10 | Large |
 
 ## What already looks great and must not be touched
 

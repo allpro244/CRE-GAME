@@ -13,7 +13,7 @@ import { useLeaveGame } from "@/ui/LeaveGame";
 import { CLOCK_LINE } from "@/ui/GameSetup";
 import { DESKS } from "@/ui/desks";
 import { LOOK_MAX, LOOK_MIN, lookSettings } from "@/godot/walk";
-import { soundOn, setSoundOn, play } from "@/ui/Sounds";
+import { cue, soundOn, setSoundOn, soundLevels, setSoundLevels, play, type Levels } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Toggle } from "@/ui/Toggle";
 import { VideoSettings } from "@/ui/VideoSettings";
@@ -145,8 +145,25 @@ export function LookSwitch() {
 }
 
 export function SoundSwitch() {
-  const [sound, setSound] = useState(soundOn());
-  return <Toggle on={sound} set={(v) => { setSoundOn(v); setSound(v); if (v) play("milestone"); }} label="Sounds" />;
+  const late = useNewLook();
+  const [sound, setSound] = useState(soundOn()), [l, setL] = useState(soundLevels());
+  const put = (x: Partial<Levels>) => { const n = { ...l, ...x }; setSoundLevels(n); setL(n); };
+  const toggle = <Toggle on={sound} set={(v) => { setSoundOn(v); setSound(v); if (v && !(late && GODOT)) play("milestone"); }} label={late ? "Sound" : "Sounds"} />;
+  if (!late || !GODOT || !sound) return toggle;
+  return (
+    <>
+      {toggle}
+      {([["all", "Volume"], ["music", "Music"], ["city", "City"], ["notices", "Notices"]] as const).map(([k, name]) => (
+        <div className="setting-row" key={k}>
+          <div className="setting-text">{name}</div>
+          <span className="slider setting-range"><input type="range" aria-label={name} min={0} max={100} step={5} value={l[k]} style={{ "--fill": `${l[k]}%` } as CSSProperties}
+            onChange={(e) => put({ [k]: Number(e.target.value) })} onPointerUp={() => { if (k === "notices") cue("needs"); }} /></span>
+          <span className="num" style={{ minWidth: 44, textAlign: "right" }}>{l[k] ? `${l[k]}%` : "Off"}</span>
+        </div>
+      ))}
+      <Toggle on={l.behind} set={(v) => put({ behind: v })} label="Play behind other windows" />
+    </>
+  );
 }
 
 /** Started for testing: `?dev=1` on the page, `--dev` on the program (shell.gd). */

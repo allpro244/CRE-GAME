@@ -4,6 +4,7 @@ import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { START_YEAR } from "@/shared/types";
 import { newsWaiting } from "@/state/newsAway";
+import { cue } from "@/ui/Sounds";
 import type { GameState } from "@/shared/engineTypes";
 import { GODOT, frontView, siteWatch } from "@/godot/bridge";
 import { usd, sf } from "@/ui/format";
@@ -66,6 +67,8 @@ export function BuildingOpened({ bbl, queue, close }: { bbl: string; queue: numb
     const card = box.current!.firstElementChild!.getBoundingClientRect(), bar = document.querySelector<HTMLElement>(".topbar")?.offsetHeight ?? 0;
     return { left: card.right / window.innerWidth, top: bar / window.innerHeight };
   });
+  const small = on && !wait && !big;
+  useEffect(() => { if (small) cue("opened"); }, [small]);
   if (!wait && big) return <FrontPage o={o} as="modal-backdrop alert-back" queue={queue} close={close} />;
   const gain = (o.value ?? 0) - (o.basis ?? 0);
   return (
@@ -121,6 +124,7 @@ export function FrontPage({ o, as, queue, close }: { o: Opened; /** the card it 
   }, [on]);
   const said = cut?.bbl === o.bbl ? cut : null, tower = said?.mask ? said : null;
   useEffect(() => { if (said) setReady(true); }, [said]);
+  useEffect(() => { if (ready && on && !o.rival) cue("front"); }, [ready, on, o.rival]);
   const parted = !!tower && tower.top < LINE;
   const l = tower?.l ?? 0.5, r = tower?.r ?? 0.5;
   // the headline as large as its narrower side lets it be

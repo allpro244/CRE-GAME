@@ -10,6 +10,7 @@
 //      ~20% of the vehicle's NOI (measured $0.490M over 24 months on 8 deeds).
 //   3. Nothing distributed on its own: proceeds sat in fund.cash for years past
 //      the investment period while the pref accrued on them.
+import { closePackage, closeSale } from "./close-now.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,7 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     g.portfolioSale.bids = [{ name: firm?.name ?? "Test Buyer", firmId: firm?.id, price, expiresM: g.month + 3, limit: 1e12 }];
     const book = E.portfolioSettlement(g, parcels, g.portfolioSale.bbls, price);
     const nw0 = E.netWorth(g, parcels);
-    const a = E.acceptPortfolioBid(g, parcels);
+    const a = closePackage(E, g, parcels);
     ok("accept closes", !a.err, a.err);
     ok("the fund's gain does not roll into the sponsor's 1031", !a.err && !(a.s.exchanges?.length), `${a.s.exchanges?.length ?? 0} exchanges open`);
     if (!a.err) {
@@ -278,7 +279,7 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
       t.holdings[b].sale.offer={price,expiresM:t.month+2,from:firm.name};
       const px = E.saleProceedsToSeller(t, parcels, t.holdings[b], price);
       const dep = E.depositsOn(t.holdings[b]);
-      const a = E.acceptSaleOffer(t, parcels, b);
+      const a = closeSale(E, t, parcels, b);
       ok("a fund deed's sale hands its deposits over from the vehicle, not the sponsor",
         !a.err && Math.abs(a.s.cash - t.cash + px.tax) < 1 && Math.abs(a.s.fund.cash - t.fund.cash - (px.toSeller - dep)) < 1,
         a.err ?? `Δcash ${M(a.s.cash - t.cash)} (its tax share ${M(px.tax)}), Δfund ${M(a.s.fund.cash - t.fund.cash)} vs ${M(px.toSeller - dep)}`);

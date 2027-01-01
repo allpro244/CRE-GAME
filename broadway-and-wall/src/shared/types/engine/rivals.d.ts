@@ -676,7 +676,7 @@ export declare function boughtLastYear(r: Rival, month: number): number;
  * firm the rounds hold to no count (no sheet).
  *
  * A DEAL SIGNED AND NOT YET CLOSED IS IN THE TEAM'S HANDS (2026-11-30). A
- * contract on one of your buildings closes two months after you take the bid
+ * contract on one of your buildings closes one to three months after you take the bid
  * (actions.ts acceptBid), and a number that beat your best and final closes
  * at the month's round: the team is working both, so each takes a place as a
  * deal it has closed would, until it closes. Without it a firm that signed
@@ -689,8 +689,8 @@ export declare function boughtLastYear(r: Rival, month: number): number;
  * THE ROOM IS READ AT THE CLOSING (2026-11-30). A team's place is taken when
  * the deed comes in, so the question for a deal on `exceptBbl` is whether
  * the team has a place in the month it would close (closesAt): on the tape,
- * this month's round; on your marketed sale, two months after you take the
- * bid. It was read this month for both, so a core firm that had used its
+ * this month's round; on your own sale, the months its bid says (closeM) after you
+ * take it. It was read this month for both, so a core firm that had used its
  * quarter would not bid on your sale although the deal closed after a deal
  * of its quarter had rolled out of it — and once you signed, the same firm
  * was asked again at the closing on the closing's own month. One rule for
@@ -863,13 +863,12 @@ export declare function ensureTeams(s: GameState): void;
 export declare function noteDeal(r: Rival, bbl: string, month: number): void;
 /** Months an acquisition takes from an accepted letter of intent to the deed: a 30-60 day due-diligence period and a ~30 day closing [S~: standard commercial PSA terms]. */
 export declare const DEAL_WORK_M = 3;
-/** Months from your taking a bid on a marketed sale to the closing (actions.ts acceptBid): the contract's due diligence and closing, inside DEAL_WORK_M [S~: standard commercial PSA terms]. */
+/** Months from a signed contract to the closing where no bid says its own (Bid.closeM, engine-rs month/closing.rs closing_months): the contract's due diligence and closing, inside DEAL_WORK_M [S~: standard commercial PSA terms]. */
 export declare const CONTRACT_CLOSE_M = 2;
 /**
  * THE MONTH A DEAL ON THIS DEED WOULD CLOSE: a signed contract on the date it
- * names; a bid on a marketed campaign of yours (a call for offers, or its bid
- * list) CONTRACT_CLOSE_M after you take it; anything else — the tape's round,
- * an offer you accept, an approach — this month.
+ * names; a bid or offer on a building of yours the months it says (closeM) after
+ * you take it; anything else, the tape's round, this month.
  */
 export declare function closesAt(s: GameState, bbl: string): number;
 /**

@@ -26,6 +26,7 @@ import { gradeOf } from "@/iface/gen/rivals";
 import { houseBrokerName, brokerLooks, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { glossFor } from "@/ui/Glossary";
+import { NO_RANGE, inRange, rangeOn, useHeadFilter, parseFigure as parseMoney, type HeadCol, type HeadRange } from "@/ui/kit/HeadFilter";
 import { ColumnsMenu, useColumns, type Choice } from "@/ui/kit/Columns";
 import { Menu, type MenuItem } from "@/ui/kit/Menu";
 import { OneWarning, type Warn } from "@/ui/kit/OneWarning";
@@ -125,18 +126,29 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
   return f;
 }
 
+/** The figure a heading's filter goes by: the one its cell prints. */
+function dbFig(game: GameState, parcels: ParcelTable, b: DbBase, id: string): number | string | null {
+  if (id === "addr") return b.addr;
+  if (id === "owner") return dbOwner(game, parcels, b.bbl);
+  if (id === "sf") return Math.round(b.sf);
+  if (id === "fl") return b.fl;
+  if (id === "yr") return b.yr || null;
+  const f = dbFull(game, parcels, b.bbl);
+  return id === "occ" ? Math.round(f.occ * 100) : id === "rent" ? Math.round(f.rent * 100) / 100 : id === "psf" ? Math.round(f.psf) : id === "noi" ? f.noi : id === "val" ? f.val : f.dmd;
+}
+
 /** Its columns: what a building is, how full, what it is worth and who to ask; the rest in the Columns menu. */
 const DB_COLS: readonly Col[] = [
   { id: "cls", label: "Type" },
   { id: "sf", label: "Size sf", num: true },
-  { id: "occ", label: "Occupancy", num: true, tip: "~ estimate, rent roll not disclosed" },
-  { id: "val", label: "Value", num: true, tip: "Appraised each January. ~ estimate, rent roll not disclosed" },
+  { id: "occ", label: "Occupancy", num: true, unit: "%", tip: "~ estimate, rent roll not disclosed" },
+  { id: "val", label: "Value", num: true, unit: "$", tip: "Appraised each January. ~ estimate, rent roll not disclosed" },
   { id: "owner", label: "Owner" },
   { id: "fl", label: "Floors", num: true, off: true },
-  { id: "yr", label: "Built", num: true, off: true },
-  { id: "rent", label: "Rent $/sf", num: true, tip: "In-place rent. ~ market estimate", off: true },
-  { id: "noi", label: "NOI/yr", num: true, tip: "NOI: Net Operating Income. Income less operating expenses, before debt service. ~ estimate, rent roll not disclosed", off: true },
-  { id: "psf", label: "$/sf", num: true, tip: "~ estimate, rent roll not disclosed", off: true },
+  { id: "yr", label: "Built", num: true, off: true, plain: true },
+  { id: "rent", label: "Rent $/sf", num: true, unit: "$", tip: "In-place rent. ~ market estimate", off: true },
+  { id: "noi", label: "NOI/yr", num: true, unit: "$", tip: "NOI: Net Operating Income. Income less operating expenses, before debt service. ~ estimate, rent roll not disclosed", off: true },
+  { id: "psf", label: "$/sf", num: true, unit: "$", tip: "~ estimate, rent roll not disclosed", off: true },
   { id: "dmd", label: "Demand", num: true, tip: "Location demand, 0 to 100", off: true },
 ];
 
@@ -149,7 +161,8 @@ export function BuildingDatabase() {
   const [dir, setDir] = useState<-1 | 1>(-1);
   const [cls, setCls] = useState<string>("all");
   const [q, setQ] = useState("");
-  const clear = () => { setCls("all"); setQ(""); setPg(0); };
+  const [heads, setHeads] = useState<Record<string, HeadRange>>({});
+  const clear = () => { setCls("all"); setQ(""); setHeads({}); setPg(0); };
   const [pg, setPg] = useState(0);
   const cols = useColumns("buildings", DB_COLS), draws = DB_COLS.filter((c) => cols.has(c.id));
   const rows = dbBase(game, parcels);
@@ -157,6 +170,10 @@ export function BuildingDatabase() {
     let r = rows;
     if (cls !== "all") r = r.filter((x) => x.cls === cls);
     if (q.trim()) { const t = q.trim().toLowerCase(); r = r.filter((x) => x.addr.toLowerCase().includes(t) || dbOwner(game, parcels, x.bbl).toLowerCase().includes(t)); }
+    // A heading's filter, as its cell prints the figure. What the record holds goes first: an appraised column is worked out for
+    // every row still in.
+    const set = Object.entries(heads).filter(([, x]) => rangeOn(x)).sort(([a], [b]) => Number(DB_COSTLY.has(a)) - Number(DB_COSTLY.has(b)));
+    for (const [id, x] of set) r = r.filter((b) => inRange(dbFig(game, parcels, b, id), x));
     // An appraised column sorts on the appraisal, which then has to be
     // worked out for every row the filter left in.
     if (DB_COSTLY.has(sortK)) {
@@ -172,13 +189,19 @@ export function BuildingDatabase() {
       const av = a[k], bv = b[k];
       return (typeof av === "string" ? (av as string).localeCompare(bv as string) : (av as number) - (bv as number)) * dir;
     });
-  }, [nativeReadsVersion(), rows, sortK, dir, cls, q, game, parcels]);
+  }, [nativeReadsVersion(), rows, sortK, dir, cls, q, heads, game, parcels]);
   const H = ({ k, label, num, title, words }: { k: string; label: string; num?: boolean; title?: string; words?: boolean }) => (
-    <th className={num ? "num" : words ? "mkt-words" : undefined} style={{ cursor: "pointer", whiteSpace: "nowrap" }} title={title}
+    <th className={num ? "num" : words ? "mkt-words" : undefined} style={{ cursor: "pointer", whiteSpace: "nowrap" }} {...hf.th(k, title)}
         onClick={() => { if (sortK === k) setDir((d) => (d === 1 ? -1 : 1)); else { setSortK(k); setDir(num ? -1 : 1); } setPg(0); }}>
       {label}{sortK === k ? (dir === -1 ? " ▼" : " ▲") : ""}
     </th>
   );
+  const byType: Record<string, number> = {};
+  for (const r of rows) byType[r.cls] = (byType[r.cls] ?? 0) + 1;
+  const hf = useHeadFilter([{ id: "addr", label: "Address", text: true }, ...DB_COLS.map((c): HeadCol => (c.id === "cls"
+    ? { id: "cls", label: c.label, pick: { all: "All types", of: TYPES.filter((x) => byType[x]), now: cls === "all" ? null : cls, set: (v) => { setCls(v ?? "all"); setPg(0); } } }
+    : { id: c.id, label: c.label, unit: c.unit, plain: c.plain, text: !c.num }))],
+    (id) => heads[id] ?? NO_RANGE, (id, r) => { setHeads({ ...heads, [id]: r }); setPg(0); });
   // PAGED, NOT CAPPED. The table used to print the first 250 rows of a
   // sort — a page ten thousand pixels tall that still could not show the
   // 251st building. Fifty a page, and the sort and filters run over all of it.
@@ -194,8 +217,6 @@ export function BuildingDatabase() {
       <button className="btn" disabled={at >= pages - 1} onClick={() => setPg(at + 1)}>Next</button>
     </div>
   );
-  const byType: Record<string, number> = {};
-  for (const r of rows) byType[r.cls] = (byType[r.cls] ?? 0) + 1;
   return (
     <div>
       <div className="mkt-bar">
@@ -207,10 +228,11 @@ export function BuildingDatabase() {
           ))}
         </select>
         <span className="controls-end mkt-end">
-          {q.trim() !== "" && <span className="mkt-fcount"><b className="mono">{shown.length}</b> match</span>}
+          {(q.trim() !== "" || hf.n > 0) && <span className="mkt-fcount"><b className="mono">{shown.length.toLocaleString()}</b> match</span>}
           <ColumnsMenu of={cols} />
         </span>
       </div>
+      {hf.tags}{hf.card}
       <table className="tbl mkt-all">
         <thead>
           <tr>
@@ -246,7 +268,7 @@ export function BuildingDatabase() {
             );
           })}
           {shown.length === 0 && (
-            <tr><td colSpan={draws.length + 1} className="dim mkt-none">None match. <button type="button" className="pf-link" onClick={clear}>Clear search</button></td></tr>
+            <tr><td colSpan={draws.length + 1} className="dim mkt-none">None match. <button type="button" className="pf-link" onClick={clear}>Clear</button></td></tr>
           )}
         </tbody>
       </table>
@@ -309,32 +331,32 @@ const TIP = {
   noi: "NOI: Net Operating Income. Income less operating expenses, before debt service.",
   dmd: "Location demand, 0 to 100",
 };
-interface Col extends Choice { tip?: string; num?: boolean; desc?: boolean }
+interface Col extends Choice { tip?: string; num?: boolean; desc?: boolean; /** what its filter's figures wear */ unit?: "$" | "%"; plain?: boolean }
 const MARKET_COLS: readonly Col[] = [
   { id: "cls", label: "Type" },
   { id: "area", label: "Size sf", tip: "GSF, or lot area for land", num: true, desc: true },
-  { id: "ask", label: "Asking", tip: "Asking price", num: true, desc: true },
-  { id: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value", num: true },
+  { id: "ask", label: "Asking", tip: "Asking price", num: true, desc: true, unit: "$" },
+  { id: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value", num: true, unit: "%" },
   // the in-place NOI over the ASK, not over any offer (playtest 2026-12-07)
-  { id: "cap", label: "Cap rate", tip: "NOI / asking price. * repairs or lease expirations will lower it", num: true, desc: true },
+  { id: "cap", label: "Cap rate", tip: "NOI / asking price. * repairs or lease expirations will lower it", num: true, desc: true, unit: "%" },
   // What the tenants in place pay, and how long their leases have to run:
   // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
-  { id: "rent", label: "Rent $/sf", tip: "Average in-place rent, $/sf a year", num: true, desc: true },
+  { id: "rent", label: "Rent $/sf", tip: "Average in-place rent, $/sf a year", num: true, desc: true, unit: "$" },
   { id: "walt", label: "WALT", tip: "Weighted Average Lease Term. Years left on the leases, weighted by area", num: true, desc: true },
-  { id: "psf", label: "$/sf", tip: "Asking price per GSF, or per lot sf for land", num: true, off: true },
-  { id: "noi", label: "NOI/yr", tip: TIP.noi, num: true, desc: true, off: true },
-  { id: "occ", label: "Occupancy", tip: "Leased share of rentable area", num: true, desc: true, off: true },
-  { id: "yr", label: "Built", num: true, desc: true, off: true },
+  { id: "psf", label: "$/sf", tip: "Asking price per GSF, or per lot sf for land", num: true, off: true, unit: "$" },
+  { id: "noi", label: "NOI/yr", tip: TIP.noi, num: true, desc: true, off: true, unit: "$" },
+  { id: "occ", label: "Occupancy", tip: "Leased share of rentable area", num: true, desc: true, off: true, unit: "%" },
+  { id: "yr", label: "Built", num: true, desc: true, off: true, plain: true },
   { id: "dmd", label: "Demand", tip: "Location demand, 0 to 100", num: true, desc: true, off: true },
   { id: "score", label: "Score", tip: "Location and building, 0 to 100. Location only for land. Letter is building class", num: true, desc: true, off: true },
 ];
 /** A list of lots alone: no income to show, and what a builder could pay for the land beside what is asked. */
 const LOT_COLS: readonly Col[] = [
   { id: "area", label: "Lot sf", num: true, desc: true },
-  { id: "ask", label: "Asking", tip: "Asking price", num: true, desc: true },
-  { id: "psf", label: "Asking/sf", tip: "Asking price per lot sf", num: true },
-  { id: "gain", label: "Gain", tip: "Residual land value less asking price", num: true, desc: true },
-  { id: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value", num: true },
+  { id: "ask", label: "Asking", tip: "Asking price", num: true, desc: true, unit: "$" },
+  { id: "psf", label: "Asking/sf", tip: "Asking price per lot sf", num: true, unit: "$" },
+  { id: "gain", label: "Gain", tip: "Residual land value less asking price", num: true, desc: true, unit: "$" },
+  { id: "vs", label: "vs appraisal", tip: "Asking price against January's appraised value", num: true, unit: "%" },
   { id: "dmd", label: "Demand", tip: "Location demand, 0 to 100", num: true, desc: true, off: true },
   { id: "score", label: "Score", tip: "Location, 0 to 100", num: true, desc: true, off: true },
 ];
@@ -833,8 +855,10 @@ type Unlisted = { bbl: string; ask: number; distress: false; reason: undefined; 
 type Li = GameState["listings"][number] | Mine | Unlisted;
 type Tab = "all" | "distress" | "watch";
 type Reach = "any" | "loan" | "bridge" | "cash";
-interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; waltMin: number }
-const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, waltMin: 0 };
+interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; waltMin: number;
+  /** What a right click on a heading set (ui/kit/HeadFilter.tsx), by column. The ends the controls over the table hold are kept there. */
+  heads: Record<string, HeadRange> }
+const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, waltMin: 0, heads: {} };
 const FILTER_KEY = "bw.market.filters";
 const ROW_H = 30, PICTURE_ROW_H = 40;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
@@ -852,13 +876,6 @@ function loadFilters(): Filters {
 let asked: Filters | null = null;
 function showFilters(f: Filters) { saveFilters(f); asked = f; }
 function saveFilters(f: Filters) { try { localStorage.setItem(FILTER_KEY, JSON.stringify(f)); } catch { /* private mode */ } }
-/** "2.5M", "750k", "$1,200,000" → dollars; blank → null. */
-function parseMoney(t: string): number | null {
-  const m = t.trim().replace(/[$,\s]/g, "").match(/^([0-9]*\.?[0-9]+)([kmb])?$/i);
-  if (!m) return null;
-  const k = (m[2] ?? "").toLowerCase();
-  return parseFloat(m[1]) * (k === "b" ? 1e9 : k === "m" ? 1e6 : k === "k" ? 1e3 : 1);
-}
 const short = (v: number) => (v >= 1e6 ? `${+(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : `${v}`);
 
 function MoneyBox({ v, set, place, label }: { v: number | null; set: (n: number | null) => void; place: string; label: string }) {
@@ -876,6 +893,18 @@ export const buildGain = (rec: ParcelRecord, lr: LandRead | undefined, ask: numb
   const pay = lr ? payNow(lr) * rec.lotArea : 0;
   return pay > 0 && ask > 0 ? pay - ask : null;
 };
+/** A heading's range on For sale. The price, the lowest cap rate, size and WALT each have a control over the table: one figure, one
+ *  setting, whichever of the two the player used. */
+const headOf = (f: Filters, id: string): HeadRange => {
+  const r = f.heads[id] ?? NO_RANGE;
+  return id === "ask" ? { lo: f.lo, hi: f.hi } : id === "cap" ? { ...r, lo: f.cap || null } : id === "area" ? { ...r, lo: f.sfMin || null } : id === "walt" ? { ...r, lo: f.waltMin || null } : r;
+};
+const withHead = (f: Filters, id: string, r: HeadRange): Partial<Filters> => {
+  const heads = { ...f.heads, [id]: { ...r, lo: null } }, lo = Math.max(0, r.lo ?? 0);
+  return id === "ask" ? { lo: r.lo, hi: r.hi } : id === "cap" ? { cap: lo, heads } : id === "area" ? { sfMin: lo, heads } : id === "walt" ? { waltMin: lo, heads } : { heads: { ...f.heads, [id]: r } };
+};
+/** A list's steps with the figure a heading's filter set between two of them. */
+const steps = (of: number[], now: number): number[] => (of.includes(now) ? of : [...of, now].sort((a, b) => a - b));
 const OWN_KEY = "bw.market.own";
 
 /** Worked out the first time it is asked for, then kept. */
@@ -939,8 +968,28 @@ function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
         default: return sp().value?.score ?? -1;
       }
     };
+    /** the figure a heading's filter goes by: the one its cell prints, rounded as it prints it, and none where the cell is empty */
+    const fig = (key: string): number | string | null => {
+      const r = (x: number | null | undefined, dp: number) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10 ** dp) / 10 ** dp);
+      switch (key) {
+        case "addr": return rec.address;
+        case "ask": return li.ask;
+        case "area": return r(built ? rec.bldgArea : rec.lotArea, 0);
+        case "psf": return off ? null : r(psf, psf < 100 && !built ? 2 : 0);
+        case "vs": return off || !(worth().value > 0) ? null : r((li.ask / worth().value - 1) * 100, 0);
+        case "cap": return built && !off && noi > 0 ? r(goingIn, 2) : null;
+        case "noi": return built ? r(noi, 0) : null;
+        case "occ": return built ? r((ip?.occ ?? 0) * 100, 0) : null;
+        case "rent": return r(rr().value?.rent, 2);
+        case "walt": return r(rr().value?.walt, 1);
+        case "yr": return built && rec.yearBuilt ? rec.yearBuilt : null;
+        case "gain": return buildGain(rec, land()?.lr, li.ask);
+        case "dmd": return dmd().value;
+        default: return sp().value?.score ?? null;
+      }
+    };
     return {
-      li, off, rec, cls, built, ip, noi, goingIn, cap, psf, yours, v,
+      li, off, rec, cls, built, ip, noi, goingIn, cap, psf, yours, v, fig,
       get worth() { return worth().value; }, get noWorth() { return worth().placeholder; },
       get rr() { return rr().value; }, get sp() { return sp().value; },
       noRoll: noRoll || noOwn, get noRent() { return noRoll || rr().placeholder; }, get noScore() { return sp().placeholder; },
@@ -1046,15 +1095,16 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.cls] = (counts[r.cls] ?? 0) + (r.yours ? 0 : 1);
   // THE CAP FILTER LEAVES DISTRESS ALONE: an empty building has no cap rate, and most of what banks sell is half empty
-  const keep = (r: TapeRead, cap: number) =>
+  // (Distressed keeps a cap rate of its own: the one set by a right click on its heading there.) A list of lots goes by its own columns.
+  const lots = F.only === CLASS_LABEL.land;
+  const all = lots ? LOT_COLS : MARKET_COLS, own0 = (id: string) => (id === "cap" && distressTab ? "capForced" : id);
+  const ranges = [{ id: "addr" }, ...all].filter((c) => c.id !== "cls").map((c) => ({ id: c.id, r: headOf(F, own0(c.id)) })).filter((x) => rangeOn(x.r));
+  const keep = (r: TapeRead, cap = true) =>
     (F.only === "all" || r.cls === F.only)
     && (!reach || reach.m.get(r.li.bbl) === true)
-    && (F.lo === null || r.li.ask >= F.lo) && (F.hi === null || r.li.ask <= F.hi)
-    && (cap <= 0 || (r.built && r.cap * 100 >= cap))
     && (!F.hood || r.hood === F.hood)
-    && (F.sfMin <= 0 || (r.built ? r.rec.bldgArea : 0) >= F.sfMin)
-    && (F.waltMin <= 0 || (r.v("walt") as number) >= F.waltMin);
-  const shown = rows.filter((r) => keep(r, distressTab ? 0 : F.cap)).sort((a, b) => {
+    && ranges.every((x) => (x.id === "cap" && !cap) || inRange(r.fig(x.id), x.r));
+  const shown = rows.filter((r) => keep(r)).sort((a, b) => {
     if (distressTab && groupOf(a.li) !== groupOf(b.li)) return groupOf(a.li) - groupOf(b.li);
     if (sort) {
       const x = a.v(sort.key), y = b.v(sort.key);
@@ -1075,10 +1125,10 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
   order.current = shown.filter((r) => !r.yours).map((r) => r.li.bbl);
   const go = useCallback((bbl: string) => { keepOrder(useStore.getState().game!, order.current); open(bbl); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** forced sales the cap filter alone keeps off the whole list, said out loud beside the count: Distressed shows them */
-  const missed = F.tab === "all" && F.cap > 0 ? forced.filter((r) => keep(r, 0) && !keep(r, F.cap)).length : 0;
+  const missed = F.tab === "all" && ranges.some((x) => x.id === "cap") ? forced.filter((r) => keep(r, false) && !keep(r)).length : 0;
   // each building's picture before its address, where the window has the height for it; a list of lots has none
   const drawn3d = usePictures(), roomy = useMedia("(min-width: 1440px) and (min-height: 860px)");
-  const pics = drawn3d && roomy && F.only !== CLASS_LABEL.land;
+  const pics = drawn3d && roomy && !lots;
   const rowH = pics ? PICTURE_ROW_H : ROW_H;
   // The table's lines: the rows, and on Distressed a head over each group. Every line is `rowH` tall.
   // Yours come after everyone else's, under one line that folds shut.
@@ -1114,16 +1164,20 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     if (i >= 0 && scrollRef.current) scrollRef.current.scrollTop = Math.max(0, i * rowH - 3 * rowH);
     setHover(bbl);
   };
-  const capOn = F.cap > 0 && !distressTab;
   const tucked = (F.reach !== "any" ? 1 : 0) + (F.hood ? 1 : 0) + (F.sfMin > 0 ? 1 : 0) + (F.waltMin > 0 ? 1 : 0);
-  const filtered = F.only !== "all" || F.lo !== null || F.hi !== null || capOn || tucked > 0;
-  const opts = ["all", ...TYPES, CLASS_LABEL.land];
-  const lots = F.only === CLASS_LABEL.land;
+  const filtered = F.only !== "all" || ranges.length > 0 || tucked > 0;
   const cols = useColumns("market", MARKET_COLS), lotCols = useColumns("market-lots", LOT_COLS);
   const of = lots ? lotCols : cols;
   const draws = (lots ? LOT_COLS : MARKET_COLS).filter((c) => of.has(c.id));
   const drawn = draws.map((c) => c.id).join(" ");   // a string: a row is drawn again only when it changes
   const heads: Col[] = [{ id: "addr", label: "Property" }, ...draws];
+  const opts = ["all", ...TYPES, CLASS_LABEL.land].filter((k) => k === "all" || k in counts || F.only === k);
+  // a right click on any heading filters by it; a range the controls above the table do not show is a tag under them
+  const headCols: HeadCol[] = [{ id: "addr", label: "Property" }, ...all].map((c: Col): HeadCol => (c.id === "cls"
+    ? { id: "cls", label: c.label, pick: { all: "All types", of: opts.slice(1), now: F.only === "all" ? null : F.only, set: (v) => setF({ only: v ?? "all" }) } }
+    : { id: c.id, label: c.label, unit: c.unit, plain: c.plain, text: !c.num }));
+  const hf = useHeadFilter(headCols, (id) => headOf(F, own0(id)), (id, r) => { setF(withHead(F, own0(id), r)); setTop(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; },
+    (id) => { const r = headOf(F, own0(id)); return id === "ask" ? NO_RANGE : (id === "cap" && !distressTab && !lots) || (more && (id === "area" || id === "walt")) ? { ...r, lo: null } : r; });
   const tabs: [Tab, string, number, string][] = [
     ["all", "For sale", listed.length - mine.length, "All listings but yours"],
     ["distress", "Distressed", forced.length, "Forced sales and troubled loans"],
@@ -1141,7 +1195,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
           ))}
         </div>
         <select aria-label="Type" className={"mkt-type" + (F.only !== "all" ? " mkt-set" : "")} value={F.only} onChange={(e) => setF({ only: e.target.value })}>
-          {opts.filter((k) => k === "all" || k in counts || F.only === k).map((k) => (
+          {opts.map((k) => (
             <option key={k} value={k}>{k === "all" ? "All types" : `${k}, ${counts[k] ?? 0}`}</option>
           ))}
         </select>
@@ -1150,7 +1204,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
           <MoneyBox key={`hi${F.hi}`} v={F.hi} set={(n) => setF({ hi: n })} place="Max $" label="Max price" />
         </span>
         {!distressTab && !lots && <select aria-label="Min cap rate" className={F.cap ? "mkt-set" : undefined} value={F.cap} onChange={(e) => setF({ cap: +e.target.value })}>
-          {[0, 5, 6, 7, 8, 9, 10].map((c) => <option key={c} value={c}>{c ? `Cap rate ${c}% and up` : "Any cap rate"}</option>)}
+          {steps([0, 5, 6, 7, 8, 9, 10], F.cap).map((c) => <option key={c} value={c}>{c ? `Cap rate ${c}% and up` : "Any cap rate"}</option>)}
         </select>}
         <button type="button" className={"btn btn-sm" + (more || tucked ? " btn-on" : "")} aria-expanded={more} onClick={() => setMore(!more)}
           >{more ? "Fewer filters" : "More filters"}{tucked ? ` (${tucked})` : ""}</button>
@@ -1185,13 +1239,15 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
           <option value="">Any area</option>
           {hoods.map((h) => <option key={h} value={h}>{h}</option>)}
         </select>
-        <select aria-label="Min GSF" className={F.sfMin ? "mkt-set" : undefined} value={F.sfMin} onChange={(e) => setF({ sfMin: +e.target.value })}>
-          {[0, 5000, 10000, 25000, 50000, 100000].map((v) => <option key={v} value={v}>{v ? `${sf(v)} and up` : "Any size"}</option>)}
+        <select aria-label="Min size" className={F.sfMin ? "mkt-set" : undefined} value={F.sfMin} onChange={(e) => setF({ sfMin: +e.target.value })}>
+          {steps([0, 5000, 10000, 25000, 50000, 100000], F.sfMin).map((v) => <option key={v} value={v}>{v ? `${sf(v)} and up` : "Any size"}</option>)}
         </select>
         <select aria-label="Min WALT" title={glossFor("WALT")} className={F.waltMin ? "mkt-set" : undefined} value={F.waltMin} onChange={(e) => setF({ waltMin: +e.target.value })}>
-          {[0, 1, 2, 3, 5, 7].map((v) => <option key={v} value={v}>{v ? `WALT ${v} yr and up` : "Any WALT"}</option>)}
+          {steps([0, 1, 2, 3, 5, 7], F.waltMin).map((v) => <option key={v} value={v}>{v ? `WALT ${v} yr and up` : "Any WALT"}</option>)}
         </select>
+        <span className="dim mkt-legend">Right click a heading to filter its column</span>
       </div>}
+      {hf.tags}{hf.card}
       {lens === "listings" && <MiniMap parcels={parcels} shown={shown} hover={hover} onHover={setHover} onPick={pick} />}
       {cmp && F.tab === "watch" && starred.length >= 2 && <Compare game={game} parcels={parcels} rows={compared} go={(bbl) => { keepOrder(game, compared.map((r) => r.li.bbl)); open(bbl); }} close={() => setCmp(false)} />}
       <div className="mkt-scroll" ref={scrollRef}
@@ -1202,7 +1258,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
               {heads.map((c) => {
                 const on = sort?.key === c.id;
                 return (
-                  <th key={c.id} className={(c.num ? "num" : "") + " th-sort" + (on ? " th-sort-on" : "")} title={c.tip}
+                  <th key={c.id} className={(c.num ? "num" : "") + " th-sort" + (on ? " th-sort-on" : "")} {...hf.th(c.id, c.tip)}
                     onClick={() => setSort(on ? { key: c.id, dir: sort!.dir === 1 ? -1 : 1 } : { key: c.id, dir: c.desc ? -1 : 1 })}>
                     {c.label}{on ? (sort!.dir === 1 ? " ▲" : " ▼") : ""}
                   </th>

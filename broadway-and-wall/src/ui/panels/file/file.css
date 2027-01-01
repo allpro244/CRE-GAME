@@ -165,7 +165,7 @@
 .pf-who-name { font-family: var(--font-ui); font-size: var(--fs-title); font-weight: var(--fw-strong); line-height: 1.2; }
 .pf-who-name .biz-link { font: inherit; }
 .pf-who-sub { font-size: var(--fs-small); color: var(--text-3); margin: 2px 0 8px; text-transform: none; }
-.pf-credit { font-family: var(--font-ui); font-weight: var(--fw-strong); font-size: var(--fs-body); width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.pf-credit { font-family: var(--font-ui); font-weight: var(--fw-strong); font-size: var(--fs-small); height: 24px; padding: 0 8px; border-radius: var(--radius); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .pf-credit-0 { background: #cfe0dc; color: #2b251a; }
 .pf-credit-1 { background: #7fb0a6; color: #2b251a; }
 .pf-credit-2 { background: #2f7a72; color: #fff; }
@@ -235,6 +235,12 @@
 
 /* ---- the three ledgers */
 .pf-ledgers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.pf-ledgers.pf-ledgers-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* a building for sale, under the offer: the cards a page of your own has (PropertyFile.tsx ListedBuilding) */
+.pf-listed { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.pf-listed .pf-main { align-items: stretch; }
+.pf-listed-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pf-main.pf-main-one { grid-template-columns: minmax(0, 1fr); }
 .pf-fall { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .pf-fall-row { display: grid; grid-template-columns: 116px minmax(0, 1fr) 64px 54px; align-items: center; gap: 8px; font-size: var(--fs-body); }
 .pf-fall-head .pf-fall-v { font-family: inherit; font-size: var(--fs-small); color: var(--text-3);}
@@ -304,7 +310,7 @@
 }
 @container pf (max-width: 720px) {
   .pf-main { grid-template-columns: minmax(0, 1fr); }
-  .pf-ledgers { grid-template-columns: minmax(0, 1fr); }
+  .pf-ledgers, .pf-ledgers.pf-ledgers-two { grid-template-columns: minmax(0, 1fr); }
   .pf-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1053,6 +1059,11 @@
 .pf-scorecard { margin-top: 8px; padding: 8px 2px 2px; border-top: 1px solid var(--pf-soft); display: grid; gap: 4px; font-size: var(--fs-body); }
 .pf-lever-body .pf-scorecard, .pf-sc-top { margin: 0; padding: 0; border: 0; }
 .pf-sc-top { margin-bottom: 8px; }
+.buy-score { gap: 12px; }
+.buy-score .pf-scorecard { margin: 0; padding: 0; border: 0; gap: 8px; }
+.buy-score .pf-sc-line { grid-template-columns: 84px minmax(0, 1fr) 30px 84px; }
+.buy-score-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: var(--fw-strong); }
+.buy-score-h b { font-size: var(--fs-head); }
 .pf-sc-hint { margin-left: auto; font-size: var(--fs-small); color: var(--text-3); }
 .pf-sc-line { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px 52px; gap: 8px; align-items: center; }
 .pf-sc-line.pf-sc-sub .pf-sc-k { padding-left: 12px; }
@@ -1139,6 +1150,7 @@
 .pf-ruler-under .pf-ruler-name { bottom: auto; top: 0; }
 .pf-ruler-name.r { transform: translateX(-8px); align-items: flex-start; }
 .pf-ruler-name.l { transform: translateX(calc(-100% + 8px)); align-items: flex-end; }
+.pf-ruler-name .say { color: var(--text); white-space: nowrap; }
 .pf-ruler-name b { font-size: var(--fs-body); color: var(--text); }
 button.pf-ruler-name { cursor: pointer; }
 button.pf-ruler-name span { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
@@ -1183,6 +1195,7 @@ button.pf-ruler-name.on span { color: var(--text); text-decoration-color: curren
 .pf-ans-note { font-size: var(--fs-small); line-height: 1.45; color: var(--text-2); }
 .pf-ans-note.pf-warn { color: var(--warn); }
 .pf-bid-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 48px; gap: 8px; align-items: baseline; padding: 8px; border: 0; border-bottom: 1px solid var(--pf-line); background: none; font: inherit; font-size: var(--fs-body); color: inherit; text-align: left; cursor: pointer; }
+.pf-bid-row em { margin-left: 8px; font-style: normal; font-size: var(--fs-small); color: var(--text-2); }
 .pf-bid-row:hover { background: var(--pf-soft); }
 .pf-bid-row span:last-child { text-align: right; font-size: var(--fs-small); color: var(--text-2); }
 .pf-lever-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); cursor: pointer; }

@@ -92,11 +92,24 @@ fn what_it_takes(price: f64, reserve: f64) -> String {
     if price * 2.0 < ask { format!("Nowhere near. It would take something like {near}.") } else { format!("Not at that. It would take closer to {near}.") }
 }
 
+/// You end the talks with an owner off the market. Nothing is owed and nobody is put out. The record stays as it stood, so a
+/// call back finds the same price, with the counter and the bids you used still used: leaving is no way to a second answer.
+pub(super) fn leave_owner(s: &mut GameState, p: &P, bbl: &str) -> Option<Outcome> {
+    let month = s.month;
+    if !brokercalls::approach_live(s.approaches.get(bbl), month.0) { return None; }
+    let a = s.approaches.get_mut(bbl)?;
+    if a.ask.is_none() && a.reserve.is_none() { return None; }   // (papers only, kept for a contract)
+    (a.refused, a.left, a.endM) = (true, Some(true), Some(month));
+    news(s, NewsItemKind::Info, format!("{}: you ended talks with the owner.", addr(p, bbl)));
+    Some(msg("Talks ended."))
+}
+
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid, or who said it was not selling.
 pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let Some(a) = s.approaches.get(bbl).cloned() else { return Outcome::err("That owner has not asked you for an offer.") };
+    if a.left == Some(true) { return Outcome::err("You ended these talks. Approach the owner to reopen them."); }
     let unasked = a.refused && a.no.is_some();
     if (a.refused && !unasked) || a.ask.is_some() || a.reserve.is_none() { return Outcome::err("That owner has not asked you for an offer."); }
     if !unasked && !brokercalls::approach_live(Some(&a), s.month.0) { return Outcome::err("That offer request has expired."); }
@@ -275,6 +288,15 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let month = s.month.0;
+    // you left, and its price still stands: the talks open again as you left them
+    if let Some(a) = s.approaches.get(bbl).filter(|a| a.left == Some(true)).cloned() {
+        // (a price past its date, or the price of an owner that has since sold, is nobody's: this is a first call)
+        let sold = s.lastTradeM.as_ref().and_then(|t| t.get(bbl)).is_some_and(|m| a.endM.is_some_and(|e| m.0 > e.0));
+        if sold || month > brokercalls::approach_last_m(&a) { s.approaches.remove(bbl); return approach_owner(s, p, bbl); }
+        s.approaches.set(bbl, Approach { refused: false, left: None, endM: None, ..a.clone() });
+        let ret = match a.ask { Some(x) => serde_json::json!({ "ask": x.0 }), None => serde_json::json!({ "blind": true }) };
+        return Outcome { ret: Some(ret), ..Outcome::default() };
+    }
     // (in a save from before, an owner that isn't looking to sell had said no and kept its price back: it answers today)
     if let Some(prior) = s.approaches.get(bbl).filter(|a| !(a.refused && stance::Why::was_flat_no(a.no.as_deref()))) {
         // (an owner that named a day is held to it: saves from before had the day twice)

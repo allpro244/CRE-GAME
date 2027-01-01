@@ -110,7 +110,7 @@ w.exchangeTaxAtRisk = (ex) => ex.t;
 assert.equal(M.debtAhead(g({ exchanges: [{ deadlineM: 14, t: 374_000 }, { deadlineM: 15, t: 333_000 }] }), parcels).years[0].tax, 707_000);
 
 // A BUILDING IN THE PORTFOLIO FACILITY COSTS ITS RELEASE PRICE, and the part over its share is a cost
-Object.assign(w, { releaseCost: 2.1e6, allocatedAmount: 2.1e6 / 1.15 });
+Object.assign(w, { releaseCost: 2.1e6, allocatedAmount: 2.1e6 / 1.15, facilityMetrics: () => ({ penalty: 0 }) });
 const pool = (n) => g({ facility: { balance: 9e6, bbls: [a, b, c].slice(0, n) } });
 assert.equal(M.releaseOf(pool(3), parcels, a).cash, 2.1e6); assert.equal(Math.round(M.releaseOf(pool(3), parcels, a).over), Math.round(2.1e6 - 2.1e6 / 1.15));
 assert.deepEqual(M.releaseOf(pool(2), parcels, a), { cash: 9e6, over: 0 }, "the last two go only when all of it is repaid");

@@ -108,9 +108,12 @@ pub struct Leg { pub bbl: String, pub mark: f64, pub price: f64, pub p: Proceeds
 pub struct Settlement { pub legs: Vec<Leg>, pub total_mark: f64, pub release: f64, pub tax: f64, pub facility_due: f64 }
 
 /// A deed as the package's brokerage reads it (sale.rs sale_fee_rate goes by the deed's own listing, which a package takes down).
-/// Either way a package pays the quiet rate: that is what every package sold so far has paid, and a quiet one pays what a quiet
-/// building does.
-fn by_mode(h: &Holding, _mode: Option<HoldingSaleMode>) -> Holding { Holding { sale: None, ..h.clone() } }
+/// Listed marketed it pays what one marketed building does, off market what one quiet building does. With no mode, the quiet rate: a
+/// bid you never asked for, and a package listed before packages said how they were sold, which keeps the rate it was listed at.
+fn by_mode(h: &Holding, mode: Option<HoldingSaleMode>) -> Holding {
+    let sale = mode.filter(|m| *m == HoldingSaleMode::Marketed).map(|m| HoldingSale { mode: Some(m), unsolicited: None, ..crate::month::sales::new_sale(0.0, 0.0) });
+    Holding { sale, ..h.clone() }
+}
 
 /// portfolio.ts portfolioSettlement: the bundle price allocated over the live deeds by their marks, each deed settled
 /// at its share (saleProceedsToSeller), the facility walked in the close's order on a copy of it, and what is left of
@@ -152,6 +155,7 @@ pub fn portfolio_settlement(s: &mut GameState, p: &P, bbls: &[String], price: f6
 /// portfolio.ts listPortfolio(s, parcels, bbls, ask), shown to every buyer or off market to one at a time (`quiet`), with your
 /// broker's limits where you give any.
 fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64, quiet: bool, ins: &Value) -> Outcome {
+    let mode = Some(if quiet { HoldingSaleMode::Quiet } else { HoldingSaleMode::Marketed });
     let instructions = match super::sell::read_instructions(ins) { Ok(x) => x, Err(e) => return Outcome::err(e) };
     if let Some(why) = signed_bar(s) { return Outcome::err(why); }
     if s.portfolioSale.as_ref().is_some_and(|ps| ps.unsolicited != Some(true)) { return Outcome::err("You already have a package for sale. One at a time."); }
@@ -180,10 +184,10 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64, quiet: bo
     let m = s.month;
     for b in &clean { if let Some(h) = s.holdings.get_mut(b) { crate::month::sales::pull(h, m); } }
     s.portfolioSale = Some(PortfolioSale { bbls: clean.clone(), ask: JsNum(round(ask)), listedM: s.month, sumOfParts: JsNum(sum_parts), bids: Vec::new(), unsolicited: None, passed: None,
-        mode: if quiet { Some(HoldingSaleMode::Quiet) } else { None }, instructions, round: None, declined: None });
+        mode, instructions, round: None, declined: None });
     let eager = min(1.0, indicative / max(1.0, ask));
     let rich_ask = ask > indicative * 1.05;
-    let book = portfolio_settlement(s, p, &clean, round(ask), if quiet { Some(HoldingSaleMode::Quiet) } else { None });
+    let book = portfolio_settlement(s, p, &clean, round(ask), mode);
     let pledged = book.release + book.facility_due;
     let n = clean.len();
     let text = format!("{} · {n} buildings · asking {}, individual appraisals {}: {}. {} {}{}",
@@ -885,7 +889,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             }
         }
         "portfolioQuote" => { let (b, k) = (bbls(a), arg(a, 1).as_f64()); ans(lots::with_parcels(|p| portfolio_quote_json(s, p, &b, k))) }
-        "portfolioSettlement" => { let (b, px) = (bbls(a), num(a, 1)); let mode = arg(a, 2).as_str().and_then(HoldingSaleMode::from_js).or(s.portfolioSale.as_ref().and_then(|ps| ps.mode)); ans(lots::with_parcels(|p| portfolio_settlement_json(s, p, &b, px, mode))) }
+        "portfolioSettlement" => { let (b, px) = (bbls(a), num(a, 1)); let mode = arg(a, 2).as_str().and_then(HoldingSaleMode::from_js).or_else(|| match &s.portfolioSale { Some(ps) => ps.mode, None => Some(HoldingSaleMode::Marketed) }); ans(lots::with_parcels(|p| portfolio_settlement_json(s, p, &b, px, mode))) }
         // the listing passed whole, as the screen holds it (null: not a listing)
         "streetBookStats" => match serde_json::from_value::<PortfolioListing>(arg(a, 0).clone()) {
             Ok(pf) => ans(lots::with_parcels(|p| street_book_stats(s, p, &pf))),

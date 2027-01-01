@@ -70,7 +70,6 @@ fn the_best_bid_at_or_over_your_limit_is_signed() {
     let (bbls, likely) = two();
     let limit = (likely * 0.95).round();
     act("listPortfolio", json!([bbls, (likely * 1.12).round(), "marketed", { "acceptAtOrAbove": limit }])).unwrap();
-    assert!(sale().mode.is_none(), "a package shown to every buyer is saved as it always was");
     let seen = cards();
     for _ in 0..12 {
         month();
@@ -199,19 +198,40 @@ fn off_market_has_one_buyer_at_a_time() {
     assert!(act("portfolioBestAndFinal", json!([])).is_err());
 }
 
-// (what a package paid before it could be sold off market, and what one quiet building pays: a building's own listing is down by the time
-// its package closes, so the card does not read the 2.5% of that listing either)
+// (owner's rule, one for everyone: a package pays the brokerage one building does, marketed or off market. One from an older save keeps its rate)
 #[cfg_attr(test, test)]
-fn a_package_pays_the_quiet_rate_either_way() {
+fn a_package_pays_the_fee_one_building_does() {
     let (bbls, likely) = two();
-    let read = |mode: Value| { let out = actions::act_held("portfolioSettlement", &json!([bbls, likely, mode]).to_string()).unwrap(); serde_json::from_str::<Value>(out.split('\u{1}').nth(1).unwrap()).unwrap() };
-    let (none, quiet, marketed) = (read(Value::Null), read(json!("quiet")), read(json!("marketed")));
-    assert!(none["toSeller"].as_f64().is_some_and(|x| x > 0.0) && none == quiet && none == marketed, "{none}");
-    act("listForSale", json!([bbls[0], likely, "marketed"])).unwrap();
-    assert_eq!(read(Value::Null), none, "a building listed by itself changed what its package would net");
-    let (px, one) = (none["legs"][0]["price"].as_f64().unwrap(), none["legs"][0]["net"].as_f64().unwrap());
-    let quiet_net = look(|s| { let mut h = s.holdings.get(&bbls[0]).unwrap().clone(); h.sale = None; engine_rs::month::sale::sale_tax_quote(&h, px, s).0 });
-    assert_eq!(one, quiet_net);
+    let read = |mode: Value| -> Value { let out = actions::act_held("portfolioSettlement", &json!([bbls, likely, mode]).to_string()).unwrap(); serde_json::from_str(out.split('\u{1}').nth(1).unwrap()).unwrap() };
+    let net = |v: &Value| v["legs"].as_array().unwrap().iter().map(|l| l["net"].as_f64().unwrap()).sum::<f64>();
+    let (quiet, marketed) = (read(json!("quiet")), read(json!("marketed")));
+    let rate = look(|s| engine_rs::month::sale::quiet_fee_rate(s));
+    let less = (net(&quiet) - net(&marketed)) / likely;
+    assert!(rate < 0.025 && (less - (0.025 - rate)).abs() < 1e-6, "{less} less off market, at {rate}");
+    assert_eq!(read(Value::Null), marketed, "nothing for sale: as it would be listed");
+    // each package reads its own, which its bids and its closing go by
+    for (mode, want) in [("quiet", &quiet), ("marketed", &marketed)] {
+        act("listPortfolio", json!([bbls, likely, mode])).unwrap();
+        assert_eq!(sale().mode.map(|m| m.as_str()), Some(mode));
+        assert_eq!(&read(Value::Null), want);
+        act("delistPortfolio", json!([])).unwrap();
+    }
+    act("listPortfolio", json!([bbls, likely])).unwrap();
+    assert_eq!(sale().mode.map(|m| m.as_str()), Some("marketed"));
+    look(|s| s.portfolioSale.as_mut().unwrap().mode = None);
+    assert_eq!(read(Value::Null), quiet, "one listed before packages had a mode");
+    // and the closing pays it: the same bid taken, both ways
+    let (bbls, _, was) = three_bids(1.12);
+    let kept = look(|s| s.clone());
+    let got = |mode: &str| {
+        look(|s| { *s = kept.clone(); s.portfolioSale.as_mut().unwrap().mode = engine_rs::state::types::HoldingSaleMode::from_js(mode); });
+        act("acceptPortfolioBid", json!([was[0].name])).unwrap();
+        look(|s| { let m = s.month; s.portfolioSale.as_mut().unwrap().bids[0].signedM = Some(m); });
+        act("acceptPortfolioBid", json!([was[0].name])).unwrap();
+        look(|s| { assert!(bbls.iter().all(|b| s.holdings.get(b).is_none())); let n = s.exits.len(); s.exits[n - 2..].iter().map(|e| e.gain.0).sum::<f64>() })
+    };
+    let (q, m) = (got("quiet"), got("marketed"));
+    assert!(((q - m) / was[0].price.0 - (0.025 - rate)).abs() < 1e-6, "gain {q} off market, {m} marketed");
 }
 
 #[cfg_attr(test, test)]
@@ -252,6 +272,6 @@ fn best_and_final_is_called_once_and_is_their_last_word() {
 #[cfg(not(test))]
 fn main() {
     the_best_bid_at_or_over_your_limit_is_signed(); a_bid_under_your_lower_limit_goes_and_stays_away(); a_package_sale_that_leaves_you_short_waits_for_you();
-    your_broker_counters_each_package_bid_once_and_shows_you_the_near_ones(); off_market_has_one_buyer_at_a_time(); a_package_pays_the_quiet_rate_either_way();
+    your_broker_counters_each_package_bid_once_and_shows_you_the_near_ones(); off_market_has_one_buyer_at_a_time(); a_package_pays_the_fee_one_building_does();
     one_counter_to_every_bidder_for_the_package(); best_and_final_is_called_once_and_is_their_last_word();
 }

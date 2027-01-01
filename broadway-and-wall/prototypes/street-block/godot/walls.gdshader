@@ -53,6 +53,7 @@ const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trade
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 global uniform vec4 photo_look;   // y: glass as it looks by day (photo_look.gd, glass_look.gdshaderinc)
+global uniform float city_season; // the leaves' year: 0 in May .. 1 bare (atmosphere.gd LEAF_SEASON)
 #include "res://wall_look.gdshaderinc"
 // The photographic look's buildings are clean: a third of the stains that every wall has whatever its state. What the facade's
 // own condition adds (wear) stays whole: it tells the player something.
@@ -2191,6 +2192,33 @@ Surf storey(Ctx c, Surf S) {
 	bool homey = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_STUCCO || c.kind == K_CLAP || c.kind == K_ROMAN || c.kind == K_TUDOR || c.kind == K_MODERNE;
 	if (homey && !c.walkout && !(c.fitted && c.kind == K_STONE) && c.fl >= 1.0 && hash(vec2(c.cell * 1.3 + c.seed * 11.0, c.fl * 3.7)) < 0.09 && abs(c.px - c.jit) < c.hw + 0.06 && c.py > y0 - 0.12 && c.py < y0 + 0.36) {
 		float bk = hash(vec2(c.cell, c.fl + c.seed));
+		if (photo_look.x > 0.5) {
+			// As they stand on sills: troughs of some 0.9 m side by side, leaves over their front, flowers in clumps and only from April to October.
+			// (One trough as wide as the window, with pink in every third square of a lawn's green, was a plank with a zigzag on it.)
+			float wide = 2.0 * c.hw + 0.12;
+			float each = wide / max(floor(wide / 0.95 + 0.5), 1.0);
+			float at = c.px - c.jit + 0.5 * wide;
+			float nth = floor(at / each);
+			float x = at - (nth + 0.5) * each;      // from the trough's middle
+			float one = nth + c.cell * 7.0 + c.fl * 3.0;
+			float y = c.py - y0;
+			float fine = 1.0 - smoothstep(0.012, 0.045, max(c.pixel.x, c.pixel.y));
+			vec2 m = vec2(c.m.x, c.py);
+			float heap = wall_noise(vec2(c.m.x * 6.0, one));
+			float lv = mix(0.5, wall_noise(m * 27.0), fine);
+			bool leafy = y < 0.14 + 0.2 * heap - 0.1 * smoothstep(0.3, 0.5, abs(x) / each) && y > 0.1 - 0.17 * wall_noise(vec2(c.m.x * 9.0, one + 4.0));
+			if (leafy && lv > 0.2) {
+				vec3 leaf = mix(vec3(0.012, 0.021, 0.007), vec3(0.060, 0.088, 0.030), lv) * mix(0.55, 1.0, smoothstep(0.0, 0.2, y));
+				vec3 petal = bk < 0.5 ? vec3(0.42, 0.035, 0.04) : (bk < 0.75 ? vec3(0.50, 0.19, 0.28) : vec3(0.60, 0.58, 0.53));
+				float flower = step(0.72, hash(floor(m * 25.0) + one)) * step(0.45, wall_noise(m * 5.0 + 9.0));
+				if (bk > 0.25) leaf = mix(leaf, petal, mix(0.12, flower, fine) * (1.0 - step(0.65, city_season)));
+				return flat_surf(leaf, 0.8);
+			}
+			if (abs(x) < 0.5 * each - 0.03 && y < 0.1) {
+				vec3 bc = bk < 0.35 ? vec3(0.27, 0.115, 0.07) : (bk < 0.6 ? vec3(0.022, 0.036, 0.027) : (bk < 0.8 ? vec3(0.03, 0.03, 0.032) : vec3(0.46, 0.45, 0.42)));
+				return flat_surf(bc * (y > 0.075 ? 1.15 : mix(0.6, 1.0, smoothstep(-0.12, -0.06, y)) * mix(0.72, 1.0, smoothstep(0.07, 0.0, y))), 0.7);
+			}
+		} else {
 		if (c.py < y0 + 0.12) {
 			vec3 bc = bk < 0.4 ? vec3(0.42, 0.18, 0.1) : (bk < 0.7 ? vec3(0.025, 0.06, 0.035) : vec3(0.16, 0.16, 0.15));
 			Surf s = flat_surf(bc * (c.py > y0 + 0.09 ? 1.2 : (c.py < y0 - 0.09 ? 0.6 : 1.0)), 0.7);
@@ -2202,6 +2230,7 @@ Surf storey(Ctx c, Surf S) {
 			vec3 leaf = mix(vec3(0.05, 0.14, 0.04), vec3(0.12, 0.25, 0.06), lv);
 			if (bk > 0.3 && hash(floor(vec2(c.m.x, c.py) * 18.0)) > 0.7) leaf = bk > 0.65 ? vec3(0.6, 0.06, 0.05) : vec3(0.75, 0.35, 0.5);   // the flowers
 			return flat_surf(leaf, 0.8);
+		}
 		}
 	}
 	if (!in_open) {
@@ -2624,7 +2653,6 @@ uniform sampler2D city_ground : filter_linear_mipmap, repeat_disable;
 uniform bool has_city_ground = false;
 uniform sampler2D city_canopy : filter_linear_mipmap, repeat_disable;
 uniform bool has_city_canopy = false;
-global uniform float city_season;
 uniform vec4 field_bounds = vec4(0.0);
 uniform vec2 field_texel = vec2(2.0);
 uniform vec3 district_horizon : source_color = vec3(0.75,0.8,0.9);

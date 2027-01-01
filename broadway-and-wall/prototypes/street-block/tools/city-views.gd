@@ -19,7 +19,7 @@ func wait(n: int) -> void:
 
 # what is not asked for, in one plain shader (so that all of it is a handful of pipelines)
 const TONES := {"walls.gdshader": Vector3(0.36, 0.33, 0.28), "trim.gdshader": Vector3(0.4, 0.37, 0.32), "roofs.gdshader": Vector3(0.28, 0.27, 0.25),
-	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "street.gdshader": Vector3(0.12, 0.118, 0.112), "paving.gdshader": Vector3(0.22, 0.215, 0.2),
+	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "street.gdshader": Vector3(0.12, 0.118, 0.112), "paving.gdshader": Vector3(0.22, 0.215, 0.2), "open_lot.gdshader": Vector3(0.13, 0.124, 0.112),
 	"foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
 	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "sea.gdshader": Vector3(0.042, 0.0435, 0.033),
 	"boat.gdshader": Vector3(0.4, 0.38, 0.35), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
@@ -263,6 +263,9 @@ func run() -> void:
 	root.add_child(s)
 	await wait(2)
 	RenderingServer.render_loop_enabled = false
+	# (the setting first, as the game's page does: a town is laid out for the one it will have, its empty lots and rows of parked cars too)
+	s.graphics = arg.get("graphics", "max")
+	s.tier = int(s.GRAPHICS[s.graphics][0])
 	await s._apply_city(JSON.parse_string(FileAccess.get_file_as_string(arg.city)))
 	s.apply_graphics(arg.get("graphics", "max"))
 	s.status.visible = false

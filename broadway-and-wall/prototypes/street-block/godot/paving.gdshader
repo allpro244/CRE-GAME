@@ -58,15 +58,15 @@ void fragment() {
 		float lot = floor(at.x / 12.0);
 		lot += step((lot + 0.2 + 0.6 * pick(lot, 1.0, seed)) * 12.0, at.x);
 		float h = pick(lot, 2.0, seed);
-		col *= 0.90 + 0.20 * h;
+		col *= 0.84 + 0.32 * h;
 		col *= mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pick(lot, 3.0, seed));
 		photo = 0.45;      // (poured concrete: the photograph is of a stone with twice its speckle)
 		if (kind > 0.5 && kind < 1.5) {
 			even = 16.0;
 			photo = 0.8;
 		} else {
-			// Flags of five feet, or four, or three by five. One in fourteen was poured again and is still pale, one in
-			// twelve is stained. Bluestone was sawn to no one length, and each row of it begins somewhere else.
+			// Flags of five feet, or four, or three by five. One in twelve was poured again and is still pale, one in
+			// ten is stained. Bluestone was sawn to no one length, and each row of it begins somewhere else.
 			bool blue = kind > 1.5;
 			vec2 flag = h < 0.55 ? vec2(1.52) : (h < 0.8 ? vec2(1.22) : vec2(0.92, 1.52));
 			vec2 on = at;
@@ -76,8 +76,8 @@ void fragment() {
 			}
 			vec2 id = floor(on / flag);
 			float g = pick(id.x, id.y + 9.0, seed);
-			float own = 0.95 + 0.10 * fract(g * 17.0);
-			own *= blue ? 0.94 + 0.12 * g : (g > 0.93 ? 1.14 : (g < 0.08 ? 0.86 : 1.0));
+			float own = 0.94 + 0.12 * fract(g * 17.0);
+			own *= blue ? 0.94 + 0.12 * g : (g > 0.92 ? 1.20 : (g < 0.10 ? 0.82 : 1.0));
 			col *= mix(own, 1.0, smoothstep(0.35 * flag.x, 1.1 * flag.x, pixel));
 			vec2 joint = vec2(bars(on.x + 0.009, flag.x, 0.018, px.x), bars(on.y + 0.009, flag.y, 0.018, px.y));
 			col *= 1.0 - 0.55 * max(joint.x, joint.y);
@@ -88,7 +88,7 @@ void fragment() {
 		}
 		// The feet of the houses, the edge of the kerb and the lines people take are darker; old gum, as black spots a thumb wide.
 		col *= 1.0 - 0.14 * smoothstep(1.0, 0.0, walk.x - at.y) - 0.10 * smoothstep(0.9, 0.0, at.y);
-		col *= 1.0 + n1 * 0.16 + n2 * 0.22 + n3 * 0.12;
+		col *= 1.0 + n1 * 0.24 + n2 * 0.34 + n3 * 0.20;
 		if (pixel < 0.06) {
 			vec2 spot = at / 0.34;
 			vec2 c = floor(spot);

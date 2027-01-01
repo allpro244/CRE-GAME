@@ -54,10 +54,10 @@ void as_photographed(float tuft, float bough, vec2 place, out vec3 col, out vec3
 	float full = mix(0.5,smoothstep(0.30,0.70,bough),1.0-smoothstep(0.25,0.9,px/(fir ? 0.75 : 0.25)));
 	light = vec2((0.34+0.78*open)*(0.62+0.72*full),(0.40+0.50*open)*(0.70+0.45*full));
 	float of_it = 0.016+0.62*dot(green.rgb,vec3(0.25,0.62,0.13));      // (a fir's new shoots are lighter than its old needles, but not by three times)
-	col = of_it*(fir ? vec3(0.92,1.25,0.78) : vec3(0.86,1.14,0.44))*(0.82+0.36*full);
+	col = of_it*(fir ? vec3(0.98,1.20,0.68) : vec3(0.86,1.14,0.44))*(0.82+0.36*full);
 	if (fir) {
 		float pigment = fract(dot(place,vec2(0.31,0.147)));
-		col *= mix(vec3(0.86,0.98,1.22),vec3(1.12,1.06,0.74),pigment);
+		col *= mix(vec3(0.90,0.99,1.12),vec3(1.10,1.05,0.78),pigment);
 		light *= exposure*exposure;
 	} else {
 		col = mix(col,col*vec3(1.30,1.02,0.66),0.5*smoothstep(0.5,0.8,city_season));
@@ -111,4 +111,6 @@ void fragment() {
 	}
 	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 	IRRADIANCE.rgb *= sky;
+	// (Low and Medium have no light grid to multiply: what Godot's own even light falls short of it, as tree_form.gdshaderinc sky_short)
+	if (photo && IRRADIANCE.a == 0.0) EMISSION = ALBEDO*max(sky-1.0,-0.4)*(0.275*day_dome.rgb+0.36*day_beam.rgb*max(day_sun.y,0.2));
 }

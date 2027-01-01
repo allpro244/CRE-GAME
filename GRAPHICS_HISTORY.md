@@ -1754,3 +1754,19 @@ Looks only: no price, floor area, zoning, save or month changes.
 (About 70 of the water's points went to bare ground at the edge of a cropped town: the picture's fault, not the game's.) They found the asphalt in the shade, the step from sun to shade near the ground, the sharpness of edges, the cars, the tree shade on the roads, the depth of windows, the brick's color, the water tanks and the worn lane paint right. The next round takes the list from the top.
 
 Looks only: no price, floor area, zoning, save or month changes.
+
+## Haze, stone and shade after the three reviewers, 1 January 2027
+
+Part of the photograph's look (City look, New). The reviewers named a veil over the nearest blocks, chalk white trim on every house and shade too light for its sun.
+
+- **Haze** begins at the nearest ground in the picture, not at the lens, as a photographer sets the black by the blocks in front. The darkest twentieth of a strip of city, as a code of 255, beside six photos: from 0.9 to 1.6 km off ours was 13 too light and is 1 too light now; from 4 to 10 km it was 25 too light and is 16, inside what the photos differ among themselves. Low and Medium get the same from the engine's depth fog (`city_air.gd` CLEARED, `atmosphere.gd` `_look_fog`).
+- **Stone and trim.** In eight photos 29 to 67% of all that is lit is tan or buff; ours was 5 to 17%, and 15 to 34% white. The paints keep their yellow now and get a little red, greys lean warm, and what gave back more than 16% of the light is brought together: limestone from 0.37 to 0.24, trim from 0.44 to 0.25, white paint from 0.80 to 0.45 (`wall_look.gdshaderinc` `wall_paint`).
+- **Brick, cut stone and plain stone** vary half as much again from patch to patch.
+- **Shade from the air** (Max up) was lifted too far: the same wall stood 3.8 times as bright in the sun as in the shade, in the photos 4.4 to 23 times, in the middle 6.7. An open place now has the light it gets and only deep streets are lifted (`photo_look.gd` HOLD). The darkest 1, 5 and 25% of the small town come to codes 8, 21 and 61; the middle of 11 photos has 10, 18 and 58.
+- **Shade down in a street** was too dark and too blue: a photographer there opens for the shade and the camera's white balance follows. The lift goes to 1.9 as the eye comes down from 250 to 60 m (HOLD_NEAR), and red and blue are weighed 1.05 to 0.88 in the curve's own table (WARM). In the middle of 16 street photos the road lies at L* 65 and b* +3 in the sun, 20 and -5 in the shade, and half of the picture is darker than the code 104. Ours had 70 and -2, 14 and -10, and 81; now 68 and +3, 20 and -8, and 99.
+
+**What it costs.** No textures, triangles, draw calls or memory; a few steps of arithmetic on a wall, at every setting. The balance is free: the picture goes through that table already.
+
+**Left out:** thicker air (one reviewer's photo asked for it; in the middle of six, ours is already thicker than theirs), a warmer picture from the air (the photos there are as white as ours), high thin clouds (4 of 16 street photos have them, hardly one from the air), soot and streaks (the owner wants no ageing).
+
+Looks only: no price, floor area, zoning, save or month changes.

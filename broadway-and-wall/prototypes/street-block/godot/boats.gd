@@ -37,6 +37,7 @@ var _middle := Vector2.ZERO       # of the town, metres east and south
 # corner to the next, how far beyond it the outermost runs, and how much that grows], [metres travelled along the innermost up to
 # here, what the outermost has more, and both at the next corner]
 var _lanes := PackedVector4Array()
+var _banks := PackedVector4Array()      # by corner too, four to an entry: how far out the far bank is
 var _fits := true                 # is there water for the lanes all the way round? (A town on a river has land at its back)
 var _apart := INF                 # metres between the innermost lane and the outermost where they come closest
 
@@ -66,6 +67,7 @@ func begin(land: Array, water: ShaderMaterial, far: Node) -> void:
 	sea.set_shader_parameter("lanes_mid", _middle)
 	sea.set_shader_parameter("lanes", _lanes)
 	sea.set_shader_parameter("boat_is", what)
+	sea.set_shader_parameter("banks", _banks)
 	_process(0.0)
 
 
@@ -144,6 +146,10 @@ func _survey(land: Array, far: Node) -> void:
 		bank.append(minf(own[k] + OPEN + FAR, far.bank_at(atan2(cos(to), -sin(to))) if far else INF))
 	var coast := own.duplicate()
 	var shore := bank.duplicate()
+	for k in range(0, LANES, 4):
+		var four := Vector4.ONE * 1e6
+		for i in 4: if far: four[i] = far.bank_at(atan2(cos(TAU * (k + i) / LANES), -sin(TAU * (k + i) / LANES)))
+		_banks.append(four)
 	own = _even(own, 1.0)
 	bank = _even(bank, -1.0)
 	# (where that leaves too little between the two, the innermost moves in, as near as the town's real coast lets it)

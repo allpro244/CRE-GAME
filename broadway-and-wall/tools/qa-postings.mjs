@@ -205,6 +205,8 @@ export const POSTINGS=[
   `crate::journal::name_buyer(if s.merged.as_ref().and_then(|m|m.get(&bbl)).is_some_and(|v|!v.is_empty()) {"x:assembly"} else if s.civicLand.as_ref().is_some_and(|m|m.get(&bbl).is_some()) {"x:city"}
      else if s.holdings.get(&bbl).is_some() {"x:unrecorded:player"} else if s.rivals.iter().any(|r|r.bbls.iter().any(|b|*b==bbl)) {"x:unrecorded:firm"} else {"x:unrecorded"},&bbl);`],
  ["streetloans","owner_closes(s, p, &mut snap, &lp, &id, Some(x), &bbl, px);",[],"before",'crate::journal::name_buyer("x:assembly",&bbl);'],
+ // a loan nobody lends on again, repaid by an owner that has the money
+ ["streetloans","super::privatebuyers::spend(s, &x.holderId, x.balance.0);",[[holder("x.holderId"),"cash","repay",bank("x.lender"),"-x.balance.0","&x.bbl"]]],
  // more time from the lender: what it wants repaid, and its fee, from the owner's cash or onto the loan
  ["streetloans","super::privatebuyers::spend(s, &x.holderId, paid);",[
    [holder("x.holderId"),"cash","repay",bank("x.lender"),"-down","&x.bbl"],[holder("x.holderId"),"cash","loanFee",bank("x.lender"),"down-paid","&x.bbl"],

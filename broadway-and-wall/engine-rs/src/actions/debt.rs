@@ -573,7 +573,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let charges = refi_charges(&h, penalty);
     let cap_premium = crate::month::ratecap::on_new(&s.econ, &product, principal);
     if principal < 100_000.0 { return Outcome::err("Loan sizes under the $100K minimum."); }
-    if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
+    if principal < qt::loan_min(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
     if let Some(why) = refi::no_op_refi_why(s, &h, release.is_some(), &product, principal, rate_pct) { return Outcome::err(why); }
     let release_price = release.map_or(0.0, |r| r.total());
     let need = max(0.0, old_bal + release_price + fee - principal);

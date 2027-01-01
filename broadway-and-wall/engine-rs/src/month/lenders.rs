@@ -478,8 +478,18 @@ pub fn tick_lenders(s: &mut GameState) {
     for i in 0..n {
         let mut l = s.lenders.as_ref().unwrap()[i].clone();
         let t = desks.iter().find(|(k, _)| *k == l.name).map(|(_, t)| t);
+        let opening = l.namedOnly != Some(true);
         lender_month(s, &mut l, i, t, panic, price_level, month);
+        let (name, set) = (l.name.clone(), opening && l.namedOnly == Some(true));
         s.lenders.as_mut().unwrap()[i] = l;
+        if set {
+            let sold = rivaldebt::opening_shares(s, &name);
+            if sold > 0.0 {
+                let l = &mut s.lenders.as_mut().unwrap()[i];
+                l.book = JsNum(round(l.book.0 - sold));
+                l.namedBook = Some(l.book);
+            }
+        }
     }
     if month % 3.0 == 0.0 {
         for l in s.lenders.as_mut().unwrap().iter_mut() {

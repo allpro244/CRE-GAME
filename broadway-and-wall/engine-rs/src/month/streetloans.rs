@@ -53,6 +53,7 @@ pub fn opening_note(s: &GameState, h: &Holder, d: &OpenDeed) -> Option<(f64, f64
     let into = age % term_m;
     let rolled_at = age - into;
     let first = min(aim * d.v, q.principal);
+    if first < super::balloon::MIN_NEW_LOAN { return None; }
     let rolled = if rolled_at > 0.0 { amortised(first, q.rate_pct, n, rolled_at) } else { first };
     let mut amount = rolled;
     let take = first - rolled;
@@ -730,8 +731,17 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let mut by_most = qs.clone();
         by_most.sort_by(|&a, &b| { let d = all[b].principal - all[a].principal; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
         let most = by_most.first().copied();
-        let gap = most.map_or(f64::INFINITY, |i| x.balance.0 - all[i].principal);
-        let take = full.or(most.filter(|_| cash_of(s, &x.holderId) >= gap));
+        let gap = most.map_or(x.balance.0, |i| x.balance.0 - all[i].principal);
+        let able = cash_of(s, &x.holderId) >= gap;
+        // nobody lends on it, and its owner has the money: repaid, as a firm repays one (maturities.rs)
+        // (It defaulted, with the money in its account.)
+        if qs.is_empty() && able {
+            if x.dflt == Some(true) { let ead = x.balance.0 * share(&x); rivaldebt::note_resolved(s, None, &mut x.dflt, ead, 0.0, true); }
+            super::privatebuyers::spend(s, &x.holderId, x.balance.0);
+            s.streetLoans.as_mut().unwrap().remove(&x.bbl);
+            return;
+        }
+        let take = full.or(most.filter(|_| able));
         let regular = x.balloonM.is_none();
         if let Some(t) = take {
             let take = all[t];

@@ -73,7 +73,10 @@ pub fn kept(v: f64, share: Option<JsNum>) -> f64 { v * share.map_or(1.0, |x| x.0
 /// lender, on one rate. A lender with a parent behind it asks the parent instead (quote.rs note_shut_out).
 /// https://www.law.cornell.edu/cfr/text/12/32.2 (q)(2)(vi)
 /// https://www.occ.gov/news-issuances/bulletins/1997/bulletin-1997-21a.pdf
-pub(super) fn sells_shares(l: &Lender) -> bool { l.kind == LenderKind::Bank && T::get(T::LENDER_PARENT, &l.name).is_none() }
+/// Not before its capital has been set from the loans the town opens with (lenders.rs lender_month): until then it is a
+/// placeholder. (The loans the town opens with were sold on it: First Harbor kept $1.6M of its $122M to private owners,
+/// and its capital was set from that.)
+pub(super) fn sells_shares(l: &Lender) -> bool { l.kind == LenderKind::Bank && T::get(T::LENDER_PARENT, &l.name).is_none() && l.namedOnly == Some(true) }
 /// What a lender will write for a borrower it has `room` of its own for. A bank that sells parts writes any amount while its
 /// capital (`of_capital`), and its limit on the borrower less what it could not sell of theirs (`of_name`: their line and
 /// their loans in trouble stay with it), leave it room for the smallest loan there is.
@@ -96,9 +99,16 @@ pub enum Borrower<'a> { You, Firm(&'a str), Owner(&'a str) }
 /// A loan of `amount` by `lender` on `bbl` is being signed: the part it keeps (None: all of it). Where that takes it to its
 /// limit on the borrower it sells down what else it holds of theirs too. `back`: what it gets back of a loan this one pays off.
 pub fn lead(s: &mut GameState, lender: &str, who: Borrower, bbl: &str, amount: f64, back: f64) -> Option<JsNum> {
-    if s.month.0 <= 0.0 { return None; }
     let l = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == lender && l.failedM.is_none())?.clone();
     if !sells_shares(&l) { return None; }
+    let (sellable, stuck) = sells_or_stuck(s, lender, who, bbl);
+    let (share, others) = split(&l, name_limit(s, &l), amount, sellable, stuck, back);
+    if others < 1.0 { sell_down(s, lender, who, bbl, others); }
+    share
+}
+/// What a lender has lent a borrower on all but `bbl`: what it could sell, and what stays with it (their line and their
+/// loans in trouble).
+fn sells_or_stuck(s: &mut GameState, lender: &str, who: Borrower, bbl: &str) -> (f64, f64) {
     let (mut sellable, mut stuck) = (0.0, 0.0);
     held_of(s, lender, who, &mut |b, v, share, sound| { if b != bbl { if sound { sellable += kept(v, *share); } else { stuck += kept(v, *share); } } });
     stuck += match who {
@@ -106,11 +116,26 @@ pub fn lead(s: &mut GameState, lender: &str, who: Borrower, bbl: &str, amount: f
         Borrower::Firm(id) => s.rivals.iter().filter(|r| r.id == id && r.lineBank.as_deref() == Some(lender)).fold(0.0, |a, r| a + max(0.0, r.lineBal.map_or(0.0, |v| v.0))),
         _ => 0.0,
     };
-    let (share, others) = split(&l, name_limit(s, &l), amount, sellable, stuck, back);
-    if others < 1.0 {
-        held_of(s, lender, who, &mut |b, _, share, sound| if b != bbl && sound { *share = Some(JsNum((kept(1.0, *share) * others * 1e4).floor() / 1e4)); });
+    (sellable, stuck)
+}
+/// It keeps `of` its part of each of a borrower's sound loans but the one on `bbl`.
+fn sell_down(s: &mut GameState, lender: &str, who: Borrower, bbl: &str, of: f64) {
+    held_of(s, lender, who, &mut |b, _, share, sound| if b != bbl && sound { *share = Some(JsNum((kept(1.0, *share) * of * 1e4).floor() / 1e4)); });
+}
+/// The day a bank's capital is set from the loans the town opens with: what it holds over its limit on any borrower is sold
+/// to other banks, as it would have been when each was made. What it sold.
+pub(super) fn opening_shares(s: &mut GameState, lender: &str) -> f64 {
+    let Some(l) = s.lenders.iter().flatten().find(|l| l.name == lender).filter(|l| sells_shares(l)).cloned() else { return 0.0 };
+    let limit = name_limit(s, &l);
+    let firms: std::collections::BTreeSet<String> = s.rivals.iter().map(|r| r.id.clone()).collect();
+    let owners: std::collections::BTreeSet<String> = s.streetLoans.iter().flat_map(|x| &x.0).filter(|(_, x)| x.lender == lender).map(|(_, x)| x.holderId.clone()).collect();
+    let mut sold = 0.0;
+    for who in [Borrower::You].into_iter().chain(firms.iter().map(|x| Borrower::Firm(x))).chain(owners.iter().map(|x| Borrower::Owner(x))) {
+        let (sellable, stuck) = sells_or_stuck(s, lender, who, "");
+        let may = max(0.0, limit - stuck);
+        if sellable > may { sell_down(s, lender, who, "", may / sellable); sold += sellable - may; }
     }
-    share
+    sold
 }
 /// `lead` on the loan you are signing on `bbl`, in place of the one there now.
 pub fn lead_yours(s: &mut GameState, bbl: &str, loan: &mut Loan) {

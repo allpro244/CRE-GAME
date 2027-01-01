@@ -42,10 +42,10 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let raw = pq::quote_over(s, &pr, basis, noi, klass, coll.stab, cond, Some(nw), Some(coll.value), old);
         // (under the least it lends, it lends nothing)
         let sheet_pct = raw.rate_pct;
-        let sized = Some(round(raw.principal * hair)).filter(|x| *x >= balloon::least_loan(s, &pr)).unwrap_or(0.0);
+        let sized = Some(round(raw.principal * hair)).filter(|x| *x >= qt::loan_min(s, &pr)).unwrap_or(0.0);
         let purse = Some(refi::purse(s, &h, release.map_or(0.0, |r| r.total()), held, &pr, sized, f64::INFINITY));
         let (principal, cash_short) = liquid::writes(&s.econ, &pr, sized, sheet_pct, purse);
-        let principal = if principal >= balloon::least_loan(s, &pr) { principal } else { 0.0 };
+        let principal = if principal >= qt::loan_min(s, &pr) { principal } else { 0.0 };
         let mut rate = sheet_pct;
         if principal > 0.0 { rate = crate::month::buy::player_rate(s, &pr, sheet_pct, principal, basis, noi, read, klass, coll.stab, Some(nw), purse, Some(coll.value), old).0; }
         let noop = if principal > 0.0 { refi::no_op_refi_why(s, &h, release.is_some(), &pr, principal, rate) } else { None };

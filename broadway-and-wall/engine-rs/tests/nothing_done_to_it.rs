@@ -2,7 +2,7 @@
 //! (appraisals_hold_still.rs), and four figures beside it that were wrong in the same games (TODO.md, "Every screen looked at").
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{appraise, balloon, dealview, firmend, holding, land, lots, orphans, playerloans, streetmonth::DeskViews, value, with_held};
+use engine_rs::month::{appraise, balloon, dealview, firmend, holding, land, lots, orphans, playerloans, quote, streetmonth::DeskViews, value, with_held};
 use engine_rs::state::types::{AssetClass, GameState, ParcelRecord};
 use engine_rs::state::{JsMap, JsNum};
 use serde_json::json;
@@ -155,7 +155,7 @@ fn a_small_balance_renews_at_the_least_a_lender_writes() {
             let h = s.holdings.get(DEED).unwrap().clone();
             // what each lender's least is, and the most any would write here
             let open = balloon::balloon_ladder(s, &mut dv, p, &mut snap, &h, &rec, 1e12);
-            let least = balloon::least_loan(s, &open.product);
+            let least = quote::loan_min(s, &open.product);
             assert!(open.principal > least, "{} would write {:.0} here and nothing under {least:.0}", open.product.lender, open.principal);
             let bal = 60_000.0;
             {

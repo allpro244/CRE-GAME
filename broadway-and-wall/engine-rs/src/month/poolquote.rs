@@ -84,7 +84,7 @@ impl FQuote {
     /// The part of the loan its closing costs.
     pub fn fee_share(&self) -> f64 { T::REFI_FEE + self.points + self.hedge }
     /// The smallest loan this lender writes.
-    pub fn least(&self, s: &GameState) -> f64 { qt::product_by_id(self.product_id).map_or(0.0, |pr| balloon::least_loan(s, &pr)) }
+    pub fn least(&self, s: &GameState) -> f64 { qt::product_by_id(self.product_id).map_or(0.0, |pr| qt::loan_min(s, &pr)) }
     /// What closing a loan of `draw` costs: the 1% of a refinance, the lender's points, and a floating loan's rate cap.
     pub fn closing_fees(&self, draw: f64) -> f64 {
         round(draw * T::REFI_FEE) + round(draw * self.points) + round(draw * self.hedge)
@@ -137,7 +137,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let back = owed.iter().filter(|o| o.0 == pr.lender).fold(0.0, |a, o| a + o.1);
         let q = pq::quote_on(s, &pr, pool.lend, pool.noi, &of, None, Some(guarantor), Some(pool.value), Some((pr.lender, back)));
         let base = round(q.principal * pool.hair).floor();
-        let base = if base >= balloon::least_loan(s, &pr) { base } else { 0.0 };
+        let base = if base >= qt::loan_min(s, &pr) { base } else { 0.0 };
         let why = no_offer(s, &pr, &pool, &q, base);
         (pr, q, base, why)
     }).collect();
@@ -189,7 +189,7 @@ fn no_offer(s: &GameState, pr: &Product, pool: &Pool, q: &pq::PlayerQuote, base:
     }
     if base > 0.0 { return None; }
     if q.room_capped { if let Some(w) = pq::concentration_room_why(s, pr, None, None).3 { return Some(format!("{}.", w.1)); } }
-    let least = balloon::least_loan(s, pr);
+    let least = qt::loan_min(s, pr);
     if q.principal > 0.0 || q.none_why == Some("minloan") { return Some(format!("Loan sizes below {} {} minimum.", super::takeprivate::poss(pr.lender), super::demand::money(least))); }
     Some("NOI does not support a loan.".into())
 }

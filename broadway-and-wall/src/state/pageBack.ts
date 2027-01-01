@@ -12,6 +12,7 @@ import { monthLabel } from "@/shared/types";
 import { backFromShell, engineLog, nativeEngine, tellWrites } from "@/godot/engineClient";
 import { decodeNativeState } from "@/iface/runtime";
 import { nativeHeld } from "@/state/nativeMonth";
+import { withoutNewsAway } from "@/state/newsAway";
 import { listSaves, type SaveMeta } from "@/state/saves";
 import { bootMenu, resumeOf, useStore } from "@/state/store";
 
@@ -29,6 +30,8 @@ export interface Mark {
   ahead?: boolean;
   /** Good only if it is at this month: a state was on its way there, this game's or a save being opened. */
   only?: number;
+  /** The news put away since: the engine's state still has it (state/newsAway.ts). */
+  away?: readonly number[];
 }
 
 let out = 0;
@@ -38,10 +41,10 @@ let base: GameState | null = null;
 let at = 0;
 let said = "";
 function tell(): void {
-  const { game, phase } = useStore.getState(), playing = phase === "playing" && !!game;
+  const { game, phase, newsAway: away } = useStore.getState(), playing = phase === "playing" && !!game;
   const whole = playing && !out && nativeHeld.get() === game;
   if (whole) { base = game; lane = { good: true }; }
-  const mark: Mark = playing ? { month: game.month, seed: game.seed, at, whole, ...lane } : {}, text = JSON.stringify(mark);
+  const mark: Mark = playing ? { month: game.month, seed: game.seed, at, whole, ...lane, away } : {}, text = JSON.stringify(mark);
   if (text !== said) engineLog({ t: "game", ...mark });
   said = text;
 }
@@ -49,7 +52,7 @@ function tell(): void {
 function noteGame(): void {
   useStore.subscribe((s, p) => {
     if (s.game !== p.game) at = Date.now();
-    if (s.game !== p.game || s.phase !== p.phase) tell();
+    if (s.game !== p.game || s.phase !== p.phase || s.newsAway !== p.newsAway) tell();
   });
   tellWrites((call) => {
     const { game } = useStore.getState();
@@ -103,12 +106,13 @@ async function gameBack(m: Mark): Promise<{ text: string; lost: boolean } | null
   const saves = m.month === undefined ? [] : (await listSaves().catch(() => [])).filter((x) => x.seed === m.seed);
   const save = saves.sort((a, b) => b.savedAt - a.savedAt)[0] as SaveMeta | undefined;
   // (the engine answers in turn: whatever was out when the page died is finished first)
-  const s = m.good ? await nativeEngine.call("state_held").then((t) => (t.startsWith("error") ? null : decodeNativeState(t))).catch(() => null) : null;
+  const held = m.good ? await nativeEngine.call("state_held").then((t) => (t.startsWith("error") ? null : decodeNativeState(t))).catch(() => null) : null;
+  const s = held && withoutNewsAway(held, m.away ?? []);
   const run = s && engineIsNewest(m, s, save) ? resumeOf(s, "auto") : null;
   if (s && run) {
     await getState().continueRun({ ...run, state: s });
     if (back()) {
-      if (getState().game === s) nativeHeld.set(s);   // (it never left lane 0)
+      if (getState().game === held) nativeHeld.set(held);   // (it never left lane 0)
       noteGame();
       return m.whole ? { text: `The game is at ${monthLabel(s.month)} and nothing was lost.`, lost: false }
         : { text: `The game goes on from ${monthLabel(s.month)}. If your last click is not there, make it again.`, lost: true };

@@ -75,6 +75,40 @@ var rng := RandomNumberGenerator.new()
 var busy := 1.0                     # the market (life.set_market): share of people at work
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
+# THE PLAYER'S CAR (DRIVING.md, drive.gd). Whoever a car comes at leaps aside, stands a moment, and walks back to the pavement;
+# a driver whose car is taken gets out and walks off.
+const Thing := preload("res://flow_live.gd").Thing
+const WARN_S := 1.15                # seconds before a car would be there that they see it coming
+const LEAP_S := 0.5
+const DRIVERS := 590                # the pool's last ten are the drivers: nobody else uses them
+const WIDE_M := 110.0               # the crowd's circle round somebody driving, and how far ahead its middle is
+const WIDE_ON := 55.0
+var dangers: Array = []             # the cars to keep clear of: [flow_live.gd Thing], drive.gd sets it
+var blocks: Array = []              # and the player's car, standing or not, to walk round
+var walls = null                    # car_walls.gd
+var leaps := {}                     # person -> Leap
+var broken := {}                    # the groups that jumped apart, by their first member
+var legs := {}                      # person -> the places he walks to after the one he is on his way to (XING)
+var extras: Array = []              # the drivers out of their cars
+var ahead := Vector3.ZERO           # the middle of that circle
+var wide := false                   # somebody drives: the circle is wider, and nobody turns up in front of their eyes
+var _thin := false
+var _walked := false
+var leapt := 0                      # (checks)
+var spent := 0                      # microseconds this frame (checks)
+var spawned := 0
+
+
+class Leap:
+	var from := Vector2.ZERO
+	var to := Vector2.ZERO
+	var t := 0.0
+	var way := Vector2.RIGHT        # he faces this way
+	var look := Vector2.RIGHT       # and turns this way once he stands
+	var exit := false               # a driver getting out: he comes into sight
+	var takes := LEAP_S
+	var stay := 1.3                 # seconds he stands there
+
 # the tint each person's clothes lean to: a real wardrobe's colours (charcoal, navy, black,
 # grey, camel, olive, burgundy, cream, white, brown, a few brighter)
 const SHIRTS := [
@@ -247,14 +281,29 @@ func _pick_path() -> int:
 	return id
 
 
+# (`_thin`: somebody drives, or has just left the car: nobody turns up in view, and never in a car that stands there)
 func _spawn(i: int) -> void:
+	spawned += 1
+	leaps.erase(i)
+	legs.erase(i)
+	if i >= DRIVERS:
+		extras.erase(i)                  # (gone for good)
+		p_at[i] = Vector2(1e6, 1e6)
+		return
 	p_dodge[i] = 0.0
 	var slot := i % 10
 	if p_seat[i] >= 0:
 		seat_owner[p_seat[i]] = -1
 		p_seat[i] = -1
 	# group members are placed with their group's first member (slot 0)
-	if slot == 1 or slot == 2:
+	if slot == 0 and broken.has(i) and (i + 1 >= live or _unseen(p_at[i + 1])) and (i + 2 >= live or _unseen(p_at[i + 2])):
+		# (one that broke up is one again)
+		broken.erase(i)
+		for j in [i + 1, i + 2]:
+			leaps.erase(j); legs.erase(j)
+			p_mode[j] = GROUP
+			_standing(j, true)
+	if (slot == 1 or slot == 2) and not broken.has(i - slot):
 		p_mode[i] = GROUP
 		_dress(i, true)
 		return
@@ -262,14 +311,21 @@ func _spawn(i: int) -> void:
 	var path: Array = paths[id]
 	var cum: PackedFloat32Array = path[1]
 	var L := cum[cum.size() - 1]
-	p_path[i] = id
 	# somewhere on this kerb inside the camera's circle (a kerb round a block runs far past it)
 	p_s[i] = rng.randf() * L
-	for attempt in 8:
+	for attempt in (24 if _thin else 8):
 		var q0: Vector2 = _pos_at(path, p_s[i])
-		if q0.distance_squared_to(centre) < radius * radius * 0.8 and (clear_r <= 0.0 or Vector2(eye.x, -eye.z).distance_to(q0) > clear_r):
+		if q0.distance_squared_to(centre) < radius * radius * (0.98 if _thin else 0.8) and (clear_r <= 0.0 or Vector2(eye.x, -eye.z).distance_to(q0) > clear_r) \
+				and _may_turn_up(q0, 1.5):
 			break
+		if attempt % 8 == 7 and _thin:       # (another street, then)
+			id = _pick_path()
+			path = paths[id]
+			cum = path[1]
+			L = cum[cum.size() - 1]
 		p_s[i] = rng.randf() * L
+	p_path[i] = id
+	var s0 := p_s[i]
 	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
 	p_v[i] = rng.randf_range(1.1, 1.55)
 	p_off[i] = rng.randf_range(0.9, 1.9)
@@ -277,7 +333,7 @@ func _spawn(i: int) -> void:
 	p_mode[i] = WALK
 	var doors: Array = path[6]
 	var corners: PackedFloat32Array = path[5]
-	if slot == 0:
+	if slot == 0 and not broken.has(i):
 		# a group of two or three, chatting on the pavement
 		p_mode[i] = GROUP
 		p_t[i] = rng.randf_range(25.0, 90.0)
@@ -315,9 +371,18 @@ func _spawn(i: int) -> void:
 		p_goal[i] = d[0]
 		p_depth[i] = d[1]
 		p_dir[i] = 1.0 if d[0] > p_s[i] else -1.0
+	if (_thin or not blocks.is_empty()) and p_s[i] != s0 and not _may_turn_up(_pos_at(path, clampf(p_s[i], 0.0, L), p_off[i]), 0.5, p_mode[i] == LEAVE):
+		# (not at that door or corner now: he walks where there is room)
+		p_mode[i] = WALK
+		p_s[i] = s0
+		p_off[i] = clampf(p_off[i], 0.9, 1.9)
 	p_s[i] = clampf(p_s[i], 0.0, L)
 	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
 	_dress(i, p_mode[i] != WALK and p_mode[i] != ENTER and p_mode[i] != LEAVE)
+
+
+func _may_turn_up(q: Vector2, more: float, in_view := false) -> bool:
+	return (in_view or not _thin or _unseen(q)) and (blocks.is_empty() or _in_block(q, more) == null)
 
 
 # stopped alone on the pavement for t seconds (a call, a message, waiting for someone), facing
@@ -409,11 +474,12 @@ func _sitting(i: int) -> void:
 	p_custom[i] = c
 
 
-func _pos_at(path: Array, s: float) -> Vector2:
+func _pos_at(path: Array, s: float, off := 0.0) -> Vector2:
 	var pts: PackedVector2Array = path[0]
 	var cum: PackedFloat32Array = path[1]
 	var g := clampi(cum.bsearch(s) - 1, 0, pts.size() - 2)
-	return pts[g].lerp(pts[g + 1], clampf((s - cum[g]) / maxf(0.001, cum[g + 1] - cum[g]), 0.0, 1.0))
+	var t := (pts[g + 1] - pts[g]).normalized()
+	return pts[g].lerp(pts[g + 1], clampf((s - cum[g]) / maxf(0.001, cum[g + 1] - cum[g]), 0.0, 1.0)) + Vector2(-t.y, t.x) * float(path[2]) * off
 
 
 func _dress(i: int, standing: bool) -> void:
@@ -676,12 +742,19 @@ func _nearest_path(q: Vector2) -> Array:
 				seen[id] = true
 				var pts2: PackedVector2Array = paths[id][0]
 				var cum: PackedFloat32Array = paths[id][1]
-				for g in pts2.size() - 1:
+				var g := 0
+				while g < pts2.size() - 1:
 					var a := pts2[g]; var ab := pts2[g + 1] - a
+					# (what lies nearer along the kerb than a is too far by cannot be the nearest: a shore has thousands)
+					var skip := a.distance_to(q) - bd
+					if skip > cum[g + 1] - cum[g]:
+						g = maxi(g + 1, cum.bsearch(cum[g] + skip) - 1)
+						continue
 					var t := clampf((q - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
 					var d := q.distance_to(a + ab * t)
 					if d < bd:
 						bd = d; best = id; bs = cum[g] + ab.length() * t
+					g += 1
 	return [] if best < 0 else [best, bs, bd]
 
 
@@ -692,7 +765,7 @@ func _place_near(list: Array, owners: PackedInt32Array) -> int:
 	for attempt in 10:
 		var k := rng.randi() % list.size()
 		var q: Vector2 = list[k][3]
-		if q.distance_squared_to(centre) < radius * radius * 0.6 and (owners.is_empty() or owners[k] < 0):
+		if q.distance_squared_to(centre) < radius * radius * 0.6 and (owners.is_empty() or owners[k] < 0) and _may_turn_up(q, 1.0):
 			return k
 	return -1
 
@@ -700,9 +773,10 @@ func _place_near(list: Array, owners: PackedInt32Array) -> int:
 var dealt := 0                      # how many of the pool stand round the present spot (set_view)
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# at walking height the pool gathers round the walker
-	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
+	radius = maxf(clampf(cam_h * 1.5 + 40.0, 45.0, 320.0), WIDE_M if wide else 0.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
 	var on := cam_h < 420.0
+	if not wide: dangers = []
 	if on != active:
 		active = on
 		visible = on
@@ -719,16 +793,43 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# Keep four per former batch of ten. The even remainder leaves at least
 	# two people in a chatting group when a partial batch is visible.
 	live = (live - live % 10) * 4 / 10
+	# (while somebody drives, and until all is as it was after, those too many go one by one, each while nobody looks)
+	if wide and not _thin:
+		_thin = true
+		while dealt > live:                     # (those out of it already stay out)
+			dealt -= 1
+			if p_seat[dealt] >= 0: seat_owner[p_seat[dealt]] = -1; p_seat[dealt] = -1
+	if _thin:
+		if dealt > live:
+			# (the last two of a group go together)
+			var k := dealt - 1
+			if k % 10 == 1 and p_mode[k] == GROUP: k -= 1
+			if _unseen(p_at[k]) and _unseen(p_at[dealt - 1]):
+				for j in range(k, dealt):
+					if p_seat[j] >= 0: seat_owner[p_seat[j]] = -1; p_seat[j] = -1
+				dealt = k
+			live = dealt
+		elif not wide: _thin = false
 	# a jump (a fly-to, the first frame): everyone is dealt out again round the new spot. Only those who are
 	# out: the pool holds many more, and placing them all took 22 to 28 ms, over and over in a pan
+	# (while somebody drives, those left behind are dealt out again one by one, out of sight: _step)
+	if _thin and placed_at.distance_to(centre) < WIDE_M * 1.5: placed_at = centre
 	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
 		placed_at = centre
 		dealt = 0
 		seat_owner.fill(-1)
 		p_seat.fill(-1)
-	while dealt < live:
+		for i in leaps.keys(): if i < DRIVERS: leaps.erase(i)       # (a driver getting out stays)
+		for i in legs.keys(): if i < DRIVERS: legs.erase(i)
+		broken.clear()
+	var at_once := 4 if _thin else n
+	while dealt < live and at_once > 0:
+		# (nobody joins a group in view)
+		if _thin and dealt % 10 in [1, 2] and p_mode[dealt - dealt % 10] == GROUP and not _unseen(p_at[dealt - dealt % 10]): break
 		_spawn(dealt)
 		dealt += 1
+		at_once -= 1
+	live = mini(live, dealt)
 
 
 func _demand_near(p: Vector2) -> float:
@@ -755,9 +856,10 @@ func _frame_work(delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	_step(delta)
+	spent = Time.get_ticks_usec() - t0
 	var lf := get_parent()
 	if lf and lf.prof:
-		lf.prof_us[1] += Time.get_ticks_usec() - t0
+		lf.prof_us[1] += spent
 
 
 func _step(delta: float) -> void:
@@ -768,18 +870,24 @@ func _step(delta: float) -> void:
 		cnt[b] = [0, 0, 0]
 	# where everybody stood last frame (2 m cells): a walker steps round people too
 	pgrid = {}
-	for j in live:
+	for j: int in (live if extras.is_empty() else range(live) + extras):
 		var q := p_at[j]
 		var key := Vector2i(floori(q.x / 2.0), floori(q.y / 2.0))
 		if not pgrid.has(key):
 			pgrid[key] = []
 		pgrid[key].append(j)
-	for i in live:
+	_walked = false
+	if not dangers.is_empty(): _look_out()
+	var who = live if extras.is_empty() else range(live) + extras
+	for i: int in who:
+		if leaps.has(i):
+			_leap(i, leaps[i], delta)
+			continue
 		var mode := p_mode[i]
 		var slot := i % 10
 		if mode == GROUP and slot != 0:
 			# stand round the group's first member, facing in
-			_place_member(i, i - slot, slot)
+			_place_member(i, i - slot, slot, delta)
 			continue
 		if mode == SIT:
 			# on the bench: its seat and the way it faces; then up and off along the kerb (a
@@ -807,10 +915,29 @@ func _step(delta: float) -> void:
 			p_t[i] += p_v[i] * delta / maxf(0.5, dd.length())
 			if p_t[i] < 1.0:
 				var q := x0.lerp(x1, p_t[i])
+				if not blocks.is_empty() and _in_block(q + dd.normalized() * 0.5, 0.25) and blocks.any(func(o): return _cuts(o, q, x1)):
+					# (a car stands in the way since he set off)
+					var to: Vector2 = legs[i][-1] if legs.has(i) else x1
+					if not _walked:
+						_walked = true
+						var way := [] if _in_block(to, 0.3) else _round_cars(p_at[i], to)
+						if way.is_empty(): _walk_back(i, p_at[i])
+						else: _go_by(i, way)
+						if leaps.has(i): continue
+						q = p_at[i].move_toward(p_x1[i], p_v[i] * delta)
+					else: q = p_at[i]; p_t[i] -= p_v[i] * delta / maxf(0.5, dd.length())
 				p_at[i] = q
-				_write(i, q, dd.normalized())
+				_write(i, q, dd.normalized(), false, _ground(q))
 				continue
 			# over: on along the far kerb
+			if legs.has(i):
+				p_x0[i] = x1
+				p_x1[i] = legs[i].pop_front()
+				p_t[i] = 0.0
+				if legs[i].is_empty(): legs.erase(i)
+				p_at[i] = x1
+				_write(i, x1, (p_x1[i] - x1).normalized(), false, _ground(x1))
+				continue
 			var near := _nearest_path(x1)
 			if near.is_empty():
 				respawns += 1
@@ -818,7 +945,7 @@ func _step(delta: float) -> void:
 				continue
 			p_path[i] = near[0]
 			p_s[i] = near[1]
-			p_off[i] = rng.randf_range(0.9, 1.6)
+			p_off[i] = clampf(near[2], 0.9, 1.6)
 			p_mode[i] = WALK
 			var cm: PackedFloat32Array = paths[near[0]][1]
 			p_seg[i] = maxi(0, cm.bsearch(p_s[i]) - 1)
@@ -863,7 +990,7 @@ func _step(delta: float) -> void:
 			SHOP, GROUP, WAIT, STAND:
 				p_t[i] -= delta
 				if p_t[i] <= 0.0:
-					if mode == GROUP:
+					if mode == GROUP and not broken.has(i):
 						_spawn(i)
 						_spawn(i + 1)
 						_spawn(i + 2)
@@ -902,6 +1029,23 @@ func _step(delta: float) -> void:
 		var t := (b - a) / seg
 		var nrm := Vector2(-t.y, t.x) * float(path[2])
 		var p := a + t * (s - cum[g]) + nrm * p_off[i]
+		if not blocks.is_empty():
+			# a car stands on the pavement: he goes round it, or not in at that door, nor out of it
+			if p_mode[i] == ENTER or p_mode[i] == LEAVE:
+				if _in_block(p + nrm * (0.5 if p_mode[i] == ENTER else -0.5), 0.3):
+					if walls != null and not walls.room(Vector2(p.x, -p.y), 0.1): _spawn(i); continue      # (still indoors)
+					p_mode[i] = WALK
+					p_goal[i] = -1.0
+					p_off[i] = clampf(p_off[i], 0.9, 1.9)
+			elif p_mode[i] == WALK and (_in_block(p + t * p_dir[i] * 1.2, 0.45) or _in_block(p, 0.3)):
+				p = p_at[i]
+				p_s[i] = s - p_dir[i] * p_v[i] * delta
+				if not _walked:
+					_walked = true
+					_past_it(i, t * p_dir[i])
+					if leaps.has(i): continue
+				_write(i, p, t * p_dir[i], false, _ground(p))
+				continue
 		if avoid and not obs.is_empty() and (p - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
 			# round what stands ahead: step aside, to whichever side of it is nearer, and back
 			var want := 0.0
@@ -917,10 +1061,10 @@ func _step(delta: float) -> void:
 						want = lat + need          # (no room on the kerb side: by the buildings)
 			p_dodge[i] = move_toward(p_dodge[i], want, delta * 1.3)
 			p = _clear_of(p + nrm * p_dodge[i], a + t * (s - cum[g]), nrm, i, i - i % 10 if p_mode[i] == GROUP else -1)
-		if (p - centre).length_squared() > r2 and respawns < 8:
+		if (p - centre).length_squared() > r2 and respawns < (2 if _thin else 8) and (not _thin or _unseen(p)):
 			respawns += 1
 			_spawn(i)
-			if slot == 0:
+			if slot == 0 and p_mode[i + 1] == GROUP:
 				_spawn(i + 1); _spawn(i + 2)
 			continue
 		var d := t * p_dir[i]
@@ -932,6 +1076,7 @@ func _step(delta: float) -> void:
 			CROSS: d = -nrm
 			WAIT: d = -nrm
 			GROUP: d = -t
+		p = _on_foot(i, p, delta)
 		p_at[i] = p
 		_write(i, p, d)
 	_flush()
@@ -947,7 +1092,12 @@ func _step(delta: float) -> void:
 
 
 # a group member: on a little circle with the group's first member, facing its middle
-func _place_member(i: int, lead: int, slot: int) -> void:
+# A step aside or a way back that puts him somewhere else at once is walked, not hopped. (One put down afresh is further off.)
+func _on_foot(i: int, to: Vector2, delta: float) -> Vector2:
+	return to if p_at[i].distance_squared_to(to) > 9.0 else p_at[i].move_toward(to, (p_v[i] + 1.6) * delta)
+
+
+func _place_member(i: int, lead: int, slot: int, delta: float) -> void:
 	var c: Vector2 = p_at[lead]
 	var path: Array = paths[p_path[lead]]
 	var pts: PackedVector2Array = path[0]
@@ -956,8 +1106,8 @@ func _place_member(i: int, lead: int, slot: int) -> void:
 	var nrm := Vector2(-t.y, t.x) * float(path[2])
 	var size := 3 if fmod(float(p_custom[lead].a), 1.0) < 0.5 else 2
 	if slot == 2 and size == 2:
-		# a pair this time: the third is not drawn
-		_write(i, c, Vector2.RIGHT, true)
+		# a pair this time: the third is not there
+		p_at[i] = Vector2(1e6, 1e6)
 		return
 	# the first member stands at angle 0 on the circle; the others round it
 	var mid := c - t * 0.55
@@ -966,14 +1116,327 @@ func _place_member(i: int, lead: int, slot: int) -> void:
 	if avoid and not obs.is_empty() and (pos - Vector2(eye.x, -eye.z)).length_squared() < AVOID_M * AVOID_M:
 		# off the furniture and out of anyone else's way (not their own group's: it stands round)
 		pos = _clear_of(pos, Vector2.INF, nrm, i, lead)
+	pos = _on_foot(i, pos, delta)
 	p_at[i] = pos
 	_write(i, pos, (mid - pos).normalized())
 
 
-func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
+func _write(i: int, p: Vector2, d: Vector2, hidden := false, up := 0.15, shown := 1.0) -> void:
 	if hidden:
 		return
-	pend.append([eye.distance_squared_to(Vector3(p.x, 1.0, -p.y)), i, p, d])
+	pend.append([eye.distance_squared_to(Vector3(p.x, 1.0, -p.y)), i, p, d, up, shown])
+
+
+# ------------------------------------------------------------------ out of the way of a car
+
+# may somebody turn up at q without being seen to? (well off, or behind the eye)
+func _unseen(q: Vector2) -> bool:
+	var g := Vector3(q.x, 1.0, -q.y)
+	if g.distance_squared_to(eye) > 75.0 * 75.0: return true
+	var cam := get_viewport().get_camera_3d()
+	return cam == null or not (cam.is_position_in_frustum(g) or cam.is_position_in_frustum(g + Vector3.UP) or cam.is_position_in_frustum(g - Vector3.UP))
+
+
+# where q is for car o `t` seconds on: [metres ahead of its middle, metres to its left]
+static func _from_car(o: Thing, q: Vector2, t: float) -> Vector2:
+	var turn := o.w * t
+	var v := o.v.rotated(turn * 0.5) * t
+	var d := q - o.p - v
+	var f := o.f.rotated(turn)
+	return Vector2(d.dot(f), f.cross(d))
+
+
+# seconds until car o is at q, `room` metres round it counted in; INF: it goes by
+static func comes_at(o: Thing, q: Vector2, room: float) -> float:
+	for k in 6:
+		var t := k * WARN_S / 5.0
+		var e := _from_car(o, q, t)
+		if absf(e.x) < o.hl + room + o.fast * 0.12 and absf(e.y) < o.hw + room: return t
+		if o.fast < 1.0: break
+	return INF
+
+
+# who has to jump?
+func _look_out() -> void:
+	for o: Thing in dangers:
+		if o.fast < 0.4: continue
+		var far := o.hl + 4.0 + o.fast * WARN_S
+		for i: int in (live if extras.is_empty() else range(live) + extras):
+			var q := p_at[i]
+			if q.distance_squared_to(o.p) > far * far: continue
+			if leaps.has(i):
+				# (in the air, or standing: again only if it still comes at him)
+				if leaps[i].t < leaps[i].takes or comes_at(o, q, 0.2) > 0.6: continue
+			elif comes_at(o, q, 0.7) == INF: continue
+			if p_mode[i] == GROUP:
+				# (the others too, and each goes his own way after)
+				var lead := i - i % 10
+				broken[lead] = true
+				for j in [lead, lead + 1, lead + 2]:
+					if j != i and j < live and p_mode[j] == GROUP and p_at[j].x < 1e5: _jump(j, o)
+			_jump(i, o)
+
+
+# i leaps out of the way of o: to the side he is on if there is room, else whichever way is free
+func _jump(i: int, o: Thing) -> void:
+	var q := p_at[i]
+	var t := minf(comes_at(o, q, 0.7), WARN_S)
+	var side := signf(_from_car(o, q, t).y + 1e-4)
+	var way := o.v.normalized() if o.fast > 0.5 else o.f
+	var left := Vector2(-way.y, way.x)
+	var best := Vector2.INF
+	for w: Array in [[side, 0.0], [side, 0.5], [side, -0.5], [-side, 0.0], [-side, 0.5], [side, 1.6], [-side, -0.5], [0.0, 1.0], [0.0, -1.0]]:
+		var d: Vector2 = (left * w[0] + way * w[1]).normalized()
+		for far: float in [1.2, 1.7, 2.3, 3.0, 3.8]:
+			var to := q + d * far
+			if comes_at(o, to, 0.55) < INF or leaps.values().any(func(b): return b.to.distance_squared_to(to) < 0.5): continue
+			if walls == null or (walls.room(Vector2(to.x, -to.y), 0.3) and walls.open(Vector2(q.x, -q.y), Vector2(to.x, -to.y))): best = to
+			break
+		if best != Vector2.INF: break
+	if best == Vector2.INF: best = q + left * side * 1.2      # (nowhere: _leap keeps him out of it)
+	if p_seat[i] >= 0:
+		seat_owner[p_seat[i]] = -1
+		p_seat[i] = -1
+	var l := Leap.new()
+	l.from = q
+	l.to = best
+	l.takes = clampf(best.distance_to(q) / 5.5, LEAP_S, 0.8)
+	l.way = (best - q).normalized()
+	l.look = (o.p - best).normalized()
+	l.stay = 0.9 + 1.2 * fmod(float(p_custom[i].a) * 31.0, 1.0)
+	leaps[i] = l
+	leapt += 1
+	p_mode[i] = STAND
+	p_goal[i] = -1.0
+	p_dodge[i] = 0.0
+	legs.erase(i)
+	_leaping(i)
+
+
+# (the shader's own pose for it: life_people.gdshader)
+func _leaping(i: int) -> void:
+	var c: Color = p_custom[i]
+	c.a = fmod(c.a, 1.0) + 16.0
+	p_custom[i] = c
+
+
+func _leap(i: int, l: Leap, delta: float) -> void:
+	l.t += delta
+	var u := clampf(l.t / l.takes, 0.0, 1.0)
+	var q := l.from.lerp(l.to, 1.0 - pow(1.0 - u, 1.5))
+	var g := _ground(q)
+	# never inside a car, whatever it does
+	for o: Thing in dangers:
+		var e := _from_car(o, q, 0.0)
+		if absf(e.x) >= o.hl + 0.3 or absf(e.y) >= o.hw + 0.3: continue
+		var out := o.f * (signf(e.x) * (o.hl + 0.32) - e.x) if o.hl - absf(e.x) < o.hw - absf(e.y) else Vector2(-o.f.y, o.f.x) * (signf(e.y + 1e-4) * (o.hw + 0.32) - e.y)
+		q += out
+		l.from += out; l.to += out
+	if l.t >= l.takes:
+		if p_custom[i].a >= 16.0: _standing(i, true)
+		l.way = l.way.slerp(l.look, 1.0 - exp(-6.0 * delta)) if l.way.dot(l.look) > -0.99 else l.way.rotated(0.1)
+	p_at[i] = q
+	_write(i, q, l.way, false, g + (0.0 if l.exit else 0.3 * sin(PI * u)), smoothstep(0.1, 0.9, u) if l.exit else 1.0)
+	if l.t < l.takes + l.stay or _walked: return      # (one a frame looks for his way back)
+	_walked = true
+	leaps.erase(i)
+	_walk_back(i, q)
+
+
+func _ground(q: Vector2) -> float:
+	return walls.height(q.x, -q.y) if walls != null and walls.streets != null else 0.15
+
+
+# from wherever he stands back to the pavement, between what is in the way, and on along it
+func _walk_back(i: int, q: Vector2) -> void:
+	var near := _nearest_path(q)
+	_standing(i, false)
+	if p_v[i] < 1.0: p_v[i] = 1.3       # (one of a group has never walked)
+	if p_dir[i] == 0.0: p_dir[i] = 1.0
+	if near.is_empty():
+		# (far from any street: he walks off over the grass, and is gone once nobody looks)
+		p_x0[i] = q
+		p_x1[i] = q + Vector2.RIGHT.rotated(rng.randf() * TAU) * 30.0
+		p_t[i] = 0.0
+		p_mode[i] = XING
+		return
+	var path: Array = paths[near[0]]
+	var cum: PackedFloat32Array = path[1]
+	var to := []
+	var first := Vector2.INF
+	for k in 7:
+		var s := clampf(near[1] + (k + 1) / 2 * (5.0 if k % 2 == 0 else -5.0), 0.0, cum[cum.size() - 1])
+		var at := _pos_at(path, s)
+		var ahead := _pos_at(path, minf(s + 0.5, cum[cum.size() - 1])) - _pos_at(path, maxf(s - 0.5, 0.0))
+		var inward := Vector2(-ahead.y, ahead.x).normalized() * float(path[2])
+		var goal := at + inward * 1.2
+		if _in_block(goal, 0.4) or (walls != null and not walls.room(Vector2(goal.x, -goal.y), 0.25)): continue
+		to = _round_cars(q, goal)
+		if not to.is_empty(): break
+		if first == Vector2.INF and not blocks.any(func(o): return _cuts(o, q, goal)): first = goal
+	if to.is_empty() and first != Vector2.INF: to = [q, first]       # (between what is parked there)
+	if to.is_empty(): _hemmed_in(i, q)
+	else: _go_by(i, to)
+
+
+# no way out of here for now: he waits a little and looks again
+func _hemmed_in(i: int, q: Vector2) -> void:
+	if _thin and _unseen(q) and i < DRIVERS: _spawn(i); return
+	var l := Leap.new()
+	l.from = q; l.to = q
+	l.t = LEAP_S; l.stay = 2.0
+	l.look = Vector2.RIGHT.rotated(rng.randf() * TAU); l.way = l.look
+	p_mode[i] = STAND
+	leaps[i] = l
+	_standing(i, true)
+
+
+# A walker with a car before him goes to the first free place beyond it, round the car by whichever side is open, or else
+# back the way he came. `way`: where he is going.
+func _past_it(i: int, way: Vector2) -> void:
+	var path: Array = paths[p_path[i]]
+	var cum: PackedFloat32Array = path[1]
+	var L := cum[cum.size() - 1]
+	var off := clampf(p_off[i], 0.9, 1.9)
+	for k in range(2, 16):
+		var s := p_s[i] + p_dir[i] * k
+		if path[4]: s = fposmod(s, L)
+		elif s < 0.0 or s > L: break
+		var goal := _pos_at(path, s, off)
+		if _in_block(goal, 0.6) or (walls != null and not walls.room(Vector2(goal.x, -goal.y), 0.25)): continue
+		var to := _round_cars(p_at[i], goal)
+		if to.is_empty() or _far(to) > 30.0: break
+		_go_by(i, to)
+		return
+	if _in_block(p_at[i] - way * 1.2, 0.45): _hemmed_in(i, p_at[i]); return
+	p_dir[i] = -p_dir[i]
+	p_goal[i] = -1.0
+
+
+# on foot by way of these places, and then along the pavement there
+func _go_by(i: int, way: Array) -> void:
+	legs.erase(i)
+	if way.size() > 2: legs[i] = way.slice(2)
+	p_x0[i] = way[0]
+	p_x1[i] = way[1]
+	p_t[i] = 0.0
+	p_mode[i] = XING
+
+
+# the car of `blocks` that q is in, or within `more` metres of
+func _in_block(q: Vector2, more: float) -> Thing:
+	for o: Thing in blocks:
+		var d := q - o.p
+		if absf(d.dot(o.f)) < o.hl + more and absf(d.cross(o.f)) < o.hw + more: return o
+	return null
+
+
+# does the way from a to b go through o, or within `more` metres of it?
+static func _cuts(o: Thing, a: Vector2, b: Vector2, more := 0.28) -> bool:
+	var half := Vector2(o.hl + more, o.hw + more)
+	var p := Vector2((a - o.p).dot(o.f), (a - o.p).cross(o.f)); var d := Vector2((b - o.p).dot(o.f), (b - o.p).cross(o.f)) - p
+	var lo := 0.0; var hi := 1.0
+	for k in 2:
+		if absf(d[k]) < 1e-6:
+			if absf(p[k]) >= half[k]: return false
+			continue
+		var u := (-half[k] - p[k]) / d[k]; var w := (half[k] - p[k]) / d[k]
+		lo = maxf(lo, minf(u, w)); hi = minf(hi, maxf(u, w))
+	return lo < hi
+
+
+# The shortest way on foot from a to b, round the cars that stand between them, by their corners, and through no wall:
+# [a, ..., b], or [] if there is none.
+func _round_cars(a: Vector2, b: Vector2) -> Array:
+	var cars := []
+	var mid := (a + b) * 0.5
+	var reach := a.distance_to(b) * 0.5 + 7.0
+	for o: Thing in blocks:
+		# (one that came to stand on his toes does not hold him)
+		var d := a - o.p
+		if o.p.distance_to(mid) < reach + o.hl and (absf(d.dot(o.f)) > o.hl + 0.05 or absf(d.cross(o.f)) > o.hw + 0.05): cars.append(o)
+	if _open(cars, a, b): return [a, b]
+	var at := [a, b]
+	for o: Thing in cars:
+		var x := o.f * (o.hl + 0.45); var y := Vector2(-o.f.y, o.f.x) * (o.hw + 0.45)
+		for c: Vector2 in [o.p + x + y, o.p + x - y, o.p - x - y, o.p - x + y]:
+			if (walls == null or walls.room(Vector2(c.x, -c.y), 0.2)) and not cars.any(func(p): return p != o and _cuts(p, c, c + Vector2(0.01, 0.01))): at.append(c)
+	var far := []
+	var from := []
+	for k in at.size(): far.append(INF); from.append(-1)
+	far[0] = 0.0
+	var done := {}
+	while true:
+		var k := -1
+		for j in at.size():
+			if not done.has(j) and far[j] < INF and (k < 0 or far[j] < far[k]): k = j
+		if k < 0: return []
+		if k == 1: break
+		done[k] = true
+		for j in at.size():
+			if done.has(j): continue
+			var d: float = far[k] + at[k].distance_to(at[j])
+			if d < far[j] and _open(cars, at[k], at[j]): far[j] = d; from[j] = k
+	var way := [b]
+	var k: int = from[1]
+	while k >= 0: way.push_front(at[k]); k = from[k]
+	return way
+
+
+func _open(cars: Array, a: Vector2, b: Vector2) -> bool:
+	for o: Thing in cars:
+		# (he may stand nearer to it than he walks by)
+		if _cuts(o, a, b, minf(0.28, maxf(absf((a - o.p).dot(o.f)) - o.hl, absf((a - o.p).cross(o.f)) - o.hw) - 0.01)): return false
+	return walls == null or walls.open(Vector2(a.x, -a.y), Vector2(b.x, -b.y))
+
+
+static func _far(way: Array) -> float:
+	var l := 0.0
+	for k in way.size() - 1: l += way[k].distance_to(way[k + 1])
+	return l
+
+
+# A driver gets out of the car at `seat` by the door at `door` (payload) and walks off. Returns who he is, or -1.
+func get_out(seat: Vector2, door: Vector2, f: Vector2) -> int:
+	if n == 0 or not active: return -1
+	for i in range(DRIVERS, n):
+		if i in extras: continue
+		extras.append(i)
+		p_seat[i] = -1
+		p_dodge[i] = 0.0
+		p_goal[i] = -1.0
+		p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
+		p_path[i] = 0
+		p_mode[i] = STAND
+		p_at[i] = door
+		_dress(i, true)
+		var l := Leap.new()
+		l.from = seat
+		l.to = door
+		l.way = (door - seat).normalized()
+		l.look = l.way.rotated(0.6)
+		l.exit = true
+		l.stay = 0.35
+		leaps[i] = l
+		return i
+	return -1
+
+
+# those on the road or on their way over it, as the traffic sees them (flow_live.gd)
+func on_road(now: float) -> Array:
+	var out := []
+	if not active: return out
+	for i: int in (live if extras.is_empty() else range(live) + extras):
+		if p_mode[i] != XING and not leaps.has(i): continue
+		if leaps.has(i) and walls and walls.height(p_at[i].x, -p_at[i].y) > 0.1: continue
+		var o := Thing.new()
+		o.p = p_at[i]
+		o.t = now
+		o.off_clock = true
+		if p_mode[i] == XING: o.v = (p_x1[i] - p_x0[i]).normalized() * p_v[i]
+		o.fast = o.v.length()
+		out.append(o)
+	return out
 
 
 # the frame's figures, nearest first: full detail for the nearest NEAR_MAX (and only they
@@ -1003,9 +1466,9 @@ func _flush() -> void:
 		cnt[b][l] += 1
 		var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
 		buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
-		buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
+		buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = e[4]
 		buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
-		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
+		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = e[5]
 		buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
 	pend.clear()
 

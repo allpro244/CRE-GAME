@@ -135,6 +135,11 @@ void fragment() {
 		alb *= mix(1.0, 0.82 + 0.36 * csn_noise(u * 21.0), near);
 	} else if (grain == 6) {   // a lamp, a lit window
 		EMISSION = COLOR.rgb * lamp_gain * (v_roof > 0.5 ? 2.0 : 1.0);      // (roof_paint halves the panes' paint)
+		if (photo_look.x > 0.5 && v_roof < 0.5) {      // off by day: grey glass, a little of the ceilings' light left
+			float off = 1.0 - smoothstep(0.15, 0.4, lamp_gain);
+			alb = mix(alb, vec3(0.145, 0.14, 0.125), off);
+			EMISSION *= 1.0 - 0.8 * off;
+		}
 	}
 	if (floor(v_roof) == ROOF_PATINA) {
 		vec2 eave = normalize(vec2(-n.z, n.x) + vec2(1e-4, 0.0));

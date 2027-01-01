@@ -55,7 +55,7 @@ reeled in until the bottom of its arc clears the street by 6 m.
 | still on a roof edge | | perch (turns to face the drop) |
 | V | right stick click | first person and back |
 | M | | the big map; click it to go there |
-| F | | into the car he faces, and out again (`DRIVING.md`) |
+| F | | into the car he faces, parked or stopped out of the traffic, and out again (`DRIVING.md`) |
 | E | Y | open the building in the middle of the picture |
 | wheel | | nearer, further |
 | Esc | | free the cursor; again to go back to the map. A click on the city takes the cursor again |

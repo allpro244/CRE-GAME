@@ -22,6 +22,12 @@ Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
 - [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
 
+## Driving (2027-01-01, `broadway-and-wall/prototypes/street-block/DRIVING.md`)
+- [ ] Past 200 m from the eye the traffic keeps to the clock, so it drives through a car the player left in a lane there.
+- [ ] A jam behind a car left across both lanes stays as long as it is watched: nobody turns round or takes another street.
+- [ ] Two people who leap to the same side can stand in each other until they walk on.
+- [ ] Frame rate, a real pad and the cursor in the desktop window are not tried on a PC.
+
 ## Found by the nightly tests (2027-01-01)
 
 - [ ] Better shop addresses stand emptier than poor ones, so an anchor can lower what its small shops are read as let (`node test/products.mjs`, red for this). At the opening the poorest addresses are 96 to 99% let and better ones 93 to 97% in 7 of 8 towns; after 60 months, in two towns, the best had 7 to 67% empty and the poor 0 to 5%. Real streets run the other way. The readings are the leases themselves (`month/streetmonth.rs`, `byBand`), so the cause is in where shops choose to go (`worth`, `budget`) and what landlords there ask, not in the reading. Recorded before in `docs/many-players/KNOWN.md`, and red in the full suite since December.

@@ -504,7 +504,7 @@ fn digits_kept_in_plain_arithmetic() {
         if let Some(v) = prec_plain(x, p) { some += 1; assert_eq!(v.to_bits(), js_num(&to_precision(x, p)).to_bits(), "{x} to {p} digits"); }
     }
     assert!(some > 300_000, "{some} of 400000 in plain arithmetic");
-    for e in -9..9 { for x in [10f64.powi(e), 10f64.powi(e).next_down(), 10f64.powi(e).next_up(), 0.0, -0.0] { for p in [4, 6] {
+    for e in -9..9 { let ten: f64 = format!("1e{e}").parse().unwrap(); for x in [ten, ten.next_down(), ten.next_up(), 0.0, -0.0] { for p in [4, 6] {
         assert_eq!(prec(x, p).to_bits(), js_num(&to_precision(x, p)).to_bits(), "{x} to {p} digits");
     } } }
 }

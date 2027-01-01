@@ -46,8 +46,8 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         match kids.iter_mut().find(|x| x.0 == par) { Some(x) => x.1.push(c), None => kids.push((par, vec![c])) }
     }
     let kids_of = |kids: &Vec<(String, Vec<String>)>, b: &str| kids.iter().find(|x| x.0 == b).map(|x| x.1.clone()).unwrap_or_default();
-    let busy: Vec<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).chain(s.cityPlans.iter().flatten().map(|pl| pl.bbl.clone())).collect();
-    let listed: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let busy: std::collections::HashSet<String, crate::fxhash::FxBuild> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).chain(s.cityPlans.iter().flatten().map(|pl| pl.bbl.clone())).collect();
+    let listed: std::collections::HashSet<String, crate::fxhash::FxBuild> = s.listings.iter().map(|l| l.bbl.clone()).collect();
     for i in 0..s.rivals.len() {
         let r = &s.rivals[i];
         if r.failedM.is_some() { continue; }
@@ -55,7 +55,7 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let dirt: Vec<String> = {
             let town = Town::new(s, p);
             r.bbls.iter().filter(|b| {
-                if busy.contains(b) || listed.contains(b) || s.holdings.get(b).is_some() || s.developments.get(b).is_some()
+                if busy.contains(*b) || listed.contains(*b) || s.holdings.get(b).is_some() || s.developments.get(b).is_some()
                     || s.merged.as_ref().is_some_and(|m| m.get(b).is_some()) || s.cityLoans.as_ref().is_some_and(|m| m.get(b).is_some()) { return false; }
                 town.rec(s, b).is_some_and(|rec| rec.class == AssetClass::Land && rec.lotArea.0 > 0.0)
             }).cloned().collect()

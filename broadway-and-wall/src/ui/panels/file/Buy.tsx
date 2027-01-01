@@ -23,9 +23,8 @@
  * is never shown in any form (types.ts Approach.reserve).
  */
 import { createPortal } from "react-dom";
-import { BuildingPicture } from "@/ui/kit/BuildingPicture";
+import { BuildingPicture, hasBuilding } from "@/ui/kit/BuildingPicture";
 import { useNewLook } from "@/ui/look";
-import { useMedia } from "@/ui/useMedia";
 import { askAgain, finalRefused, reopensM } from "@/shared/acquire";
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import Slider from "@/ui/Slider";
@@ -118,6 +117,7 @@ import { AssetHistory } from "@/ui/panels/PropertyDesks";
 import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { Mark } from "@/ui/kit/Mark";
 
 const pc = (x: number, d = 2) => `${fixed(x * 100, d)}%`;
 const signedPc = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`;
@@ -236,19 +236,14 @@ export function BuyFile({ bbl }: { bbl: string }) {
   );
 }
 
-/** Room for the building's picture over the offer; narrower, it is a small one beside the title. */
-const WIDE = "(min-width: 1440px)";
-
 function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   rec: ParcelRecord; bbl: string; game: GameState; phase: Phase; listed: boolean; onDrawer: (t: "memo" | "history") => void;
 }) {
   useNativeReads();
-  const late = useNewLook(), wide = useMedia(WIDE);
-  const stands = rec.class !== "land" && rec.bldgArea > 0;
-  // the small picture stands in the page's head, which is not there yet when this draws first
+  const late = useNewLook();
+  // the building's picture stands in the page's head, which is not there yet when this draws first
   const [head, setHead] = useState<HTMLElement | null>(null);
   useEffect(() => setHead(document.getElementById("page-tools")), []);
-  const small = !wide && stands ? head : null;
   const watching = !!game.watch?.includes(bbl);
   const facts: string[] = [];
   const job = (game.cityJobs ?? []).find((j) => j.bbl === bbl);
@@ -266,7 +261,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
         {historicWord(game, bbl) && <span className="pf-fact pf-warn pf-strong">{historicWord(game, bbl)}</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
       </div>
-      {small && createPortal(<BuildingPicture bbl={bbl} w={96} h={64} />, small)}
+      {(hasBuilding(rec) || listing?.halfBuilt) && head && createPortal(<BuildingPicture bbl={bbl} w={108} h={72} />, head)}
       <div className="pf-id-btns">
         <Beside game={game} bbl={bbl} />
         {late && <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>}
@@ -295,7 +290,7 @@ function anchorOf(phase: Phase, listingAsk: number | undefined, apMidV: number):
 function OwnerName({ seller, game, bbl, privateId }: { seller: Seller; game: GameState; bbl: string; privateId?: boolean }) {
   useNativeReads();
   const firm = ownerOf(game, bbl);
-  if (firm && firm.failedM === undefined) return <button type="button" className="pf-owner-link" onClick={() => useStore.getState().openFirm(firm.id)}>{seller.name}</button>;
+  if (firm && firm.failedM === undefined) return <button type="button" className="pf-owner-link" onClick={() => useStore.getState().openFirm(firm.id)}><Mark kind="firm" name={seller.name} />{seller.name}</button>;
   if (privateId) return <button type="button" className="pf-owner-link" onClick={() => { openViewOn("players", "owners"); useStore.getState().setPage("players"); }}>{capFirst(seller.name)}</button>;
   return <>{capFirst(seller.name)}</>;
 }
@@ -375,7 +370,6 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const open = built && !!listing && ip.disclosed, settled = useSettled(px);
   const shown = useMemo(() => (open ? inPlace(rec, game, bbl, settled).h : null), [nativeReadsVersion(), open, rec, game, bbl, settled]);
   const score = built && <BuyScore rec={rec} game={game} condIdx={memo.condIdx} h={memo.disclosed ? ip.h : null} />;
-  const wide = useMedia(WIDE);
   // beside the offer; under the figures where the closing, with its lenders, already fills that side
   const closing = phase.k === "contract" || phase.k === "named";
   const risks = built && <BuiltTable memo={memo} ip={ip} rec={rec} px={px} resaleAt={ap.mid} contract={phase.k === "contract"} blank={blank} />;
@@ -425,7 +419,6 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
       </div>
       <div className="pf-side-col">
         <div className="pf-card pf-buy-col">
-          {wide && (built || half) && <BuildingPicture bbl={bbl} w={240} h={160} className="buy-pic" />}
           <Notices bbl={bbl} game={game} parcels={parcels} listing={listing} phase={phase} />
           <div className="pf-buy-act">
             <Act bbl={bbl} game={game} parcels={parcels} phase={phase} px={px} listing={listing} adjacency={adjacency} ap={ap} blank={blank} isFinal={!!mine?.isFinal} setIsFinal={setIsFinal} dial={dial} />
@@ -1406,7 +1399,7 @@ function Finance({ bbl, price, at, off, heading = "Closing" }: { bbl: string; pr
             const no = refusalReason(q, rec);
             return (
               <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
-                <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
+                <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} /><Mark kind="lender" name={p.lender} />{p.lender}
                   {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</span>}</label></td>
                 <td>{loanTerm(p)}{twin(p) && <div className="pf-dim">{p.amortYears} yr amort</div>}</td>
                 {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}

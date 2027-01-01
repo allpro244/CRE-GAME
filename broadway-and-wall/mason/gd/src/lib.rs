@@ -69,6 +69,75 @@ fn arrays(s: &Surface, glass: bool) -> VarArray {
     a
 }
 
+/// See `measure`: every upright face by its size, but for planting.
+fn walls(m: &mason::mesh::Mesh, s: &Spec) -> Color {
+    let light = |v: u8, k: usize| { let c = v as f64 * s.at.tone[k] / 255.0; if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) } };
+    let (mut paint, mut sum, mut glass) = ([0.0f64; 3], 0.0f64, 0.0f64);
+    for p in &m.polys {
+        let q = &m.pts[p.first as usize..(p.first + p.n) as usize];
+        let name = &m.mats[p.mat as usize];
+        if m.soft.contains(name) { continue }
+        let (mut nx, mut ny, mut nz) = (0.0f64, 0.0f64, 0.0f64);      // (twice the face's size along each axis)
+        for i in 0..q.len() {
+            let (a, b) = (q[i], q[(i + 1) % q.len()]);
+            nx += (a[1] - b[1]) * (a[2] + b[2]);
+            ny += (a[2] - b[2]) * (a[0] + b[0]);
+            nz += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        let size = nx.hypot(ny);
+        if size <= nz.abs() { continue }
+        match mason::mats::find(&s.key, s.finish as usize, name) {
+            Some(mason::mats::Mat::Paint(c, _)) => { sum += size; for k in 0..3 { paint[k] += light(c[k], k) * size } }
+            Some(mason::mats::Mat::Wall(..)) => glass += size,
+            None => {}
+        }
+    }
+    let n = sum.max(1e-6);
+    Color::from_rgba((paint[0] / n) as f32, (paint[1] / n) as f32, (paint[2] / n) as f32, (glass / (glass + sum).max(1e-6)) as f32)
+}
+
+/// See `measure`: how far the walls reach at half the height of each storey, runs of storeys alike put together. Planting and
+/// what is thinner than a room (masts, a parapet's end) are left out.
+fn masses(m: &mason::mesh::Mesh, s: &Spec, top: f64) -> VarArray {
+    const ROW: f64 = 4.0;
+    const NONE: [f64; 4] = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    let mut rows = vec![NONE; (top / ROW).ceil().max(1.0) as usize];
+    let hard: Vec<bool> = m.mats.iter().map(|n| !m.soft.contains(n)).collect();
+    for p in m.polys.iter().filter(|p| hard[p.mat as usize]) {
+        let q = &m.pts[p.first as usize..(p.first + p.n) as usize];
+        let (lo, hi) = q.iter().fold((f64::MAX, f64::MIN), |z, v| (z.0.min(v[2]), z.1.max(v[2])));
+        for f in (lo / ROW - 0.5).ceil().max(0.0) as usize..rows.len() {
+            let z = (f as f64 + 0.5) * ROW;
+            if z > hi { break }
+            let mut hit = NONE;
+            for i in 0..q.len() {
+                let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                if (a[2] <= z) == (b[2] <= z) { continue }
+                let t = (z - a[2]) / (b[2] - a[2]);
+                let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+                hit = [hit[0].min(x), hit[1].min(y), hit[2].max(x), hit[3].max(y)];
+            }
+            if (hit[2] - hit[0]).max(hit[3] - hit[1]) > 0.35 {
+                let r = &mut rows[f];
+                *r = [r[0].min(hit[0]), r[1].min(hit[1]), r[2].max(hit[2]), r[3].max(hit[3])];
+            }
+        }
+    }
+    let mut out: Vec<([f64; 4], f64)> = vec![];
+    for (f, r) in rows.iter().enumerate() {
+        if r[2] - r[0] < 4.0 || r[3] - r[1] < 4.0 { continue }
+        let z = ((f + 1) as f64 * ROW).min(top);
+        match out.last_mut() {
+            Some(l) if (0..4).all(|k| (l.0[k] - r[k]).abs() < 1.5) => l.1 = z,
+            _ => out.push((*r, z)),
+        }
+    }
+    out.into_iter().map(|(r, z)| {
+        let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| { let q = s.at.stand([p[0], p[1], 0.0]); Vector2::new(q[0] as f32, q[1] as f32) });
+        varray![&PackedVector2Array::from(c), z].to_variant()
+    }).collect()
+}
+
 fn seated(s: &mason::fit::Seat) -> VarDictionary {
     vdict! { "w" => s.w, "d" => s.d, "x" => s.x, "y" => s.y, "rot" => s.rot, "fill" => s.fill, "corner" => s.street[1] > 4.0,
         "quad" => &PackedVector2Array::from(s.quad.map(|p| Vector2::new(p[0] as f32, p[1] as f32))) }
@@ -173,7 +242,9 @@ impl BwMason {
     }
     /// What a building measures: its floor area (m2), its height, how high its own paving lies, and in its own metres its
     /// free roofs [x0, y0, x1, y1, z], its doors, the main one first, its boards [x, y, z, the way it looks, w, h],
-    /// and how high each of its legs is (0: none can stand there).
+    /// and how high each of its legs is (0: none can stand there). A building with a `stepped` of 1 also gets
+    /// `walls`: the mean colour of its painted walls in linear light, and in alpha the share of its walls that is glass;
+    /// `masses`: how its main block steps back, from the ground up: [the corners of that part in the town, the height it reaches].
     #[func]
     fn measure(building: VarDictionary) -> VarDictionary {
         let s = spec(&building);
@@ -182,7 +253,12 @@ impl BwMason {
         let roofs: VarArray = info.trays.iter().map(|t| PackedFloat32Array::from([t.x0 as f32, t.y0 as f32, t.x1 as f32, t.y1 as f32, t.z as f32]).to_variant()).collect();
         let doors: Vec<Vector2> = info.doors.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();
         let boards: VarArray = info.boards.iter().map(|b| PackedFloat32Array::from([b.x as f32, b.y as f32, b.z as f32, b.face as f32, b.w as f32, b.h as f32]).to_variant()).collect();
-        vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards, "eaves" => info.eaves,
-            "wings" => &{ let mut top = vec![0.0f32; s.wings.len()]; for l in s.legs(2) { top[l.of] = l.top as f32 } PackedFloat32Array::from(top) } }
+        let mut all = vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards, "eaves" => info.eaves,
+            "wings" => &{ let mut top = vec![0.0f32; s.wings.len()]; for l in s.legs(2) { top[l.of] = l.top as f32 } PackedFloat32Array::from(top) } };
+        if num(&building, "stepped", 0.0) > 0.0 {
+            all.set("walls", walls(&m, &s));
+            all.set("masses", &masses(&m, &s, top));
+        }
+        all
     }
 }

@@ -153,6 +153,8 @@ func _ready() -> void:
 	cam.near = 0.1
 	cam.far = 9000.0
 	cam.cull_mask = preload("res://layers.gd").CAMERA
+	cam.compositor = atmo.compositor
+	atmo.lens = cam
 	add_child(cam)
 
 	sel_mi = MeshInstance3D.new()
@@ -515,6 +517,12 @@ func apply_tier(t: int) -> void:
 	if percent in [85, 100, 125, 150, 200]:
 		scale_3d = float(percent) / 100.0
 	var disabled: Array = overrides.get("disabled", [])
+	# the city's look, New or Before, holds for every tier however it was chosen
+	atmo.PhotoLook.lean = t == 0 or (selected and graphics == "medium")
+	atmo.PhotoLook.apply()
+	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
+	var people = get("life")
+	if is_instance_valid(people) and people.signs: people.signs.dirty = true      # (letters take the light of their street in the one look only)
 	var aa := str(overrides.get("aa", "auto"))
 	# Native FSR2 is opt-in. A change to supersampling restores automatic AA.
 	var native_fsr := aa=="fsr2" and is_equal_approx(scale_3d,1.0)
@@ -555,10 +563,7 @@ func apply_tier(t: int) -> void:
 	# Meter only the 3D camera. Constrain adaptation so snow stays bright
 	# and a turn into a shaded street cannot wash out the sky.
 	if forward and t == 2 and "exposure" not in disabled and not OS.get_cmdline_user_args().has("--fixed-exposure"):
-		daylight_meter.auto_exposure_min_sensitivity = 120.0
-		daylight_meter.auto_exposure_max_sensitivity = 164.0
-		daylight_meter.auto_exposure_scale = 0.18
-		daylight_meter.auto_exposure_speed = 1.6
+		atmo.meter = daylight_meter      # (it has the numbers: they go with the hour)
 		daylight_meter.auto_exposure_enabled = true
 		cam.attributes = daylight_meter
 	elif cam.attributes == daylight_meter:
@@ -572,8 +577,11 @@ func apply_tier(t: int) -> void:
 	atmo.set_tier(t, disabled)
 	atmo.sun.shadow_enabled = t > 0 and "shadows" not in disabled
 	# Pick filter cost from the actual draw scale, including custom overrides.
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	# (Only when it changes: the engine throws every compiled shader away on this call, even for the value it has, and a town
+	# sets its graphics right after it has loaded.)
+	var soft := RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+	if soft != _shadow_filter: RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	_shadow_filter = soft
 	frame_ms.clear()
 
 
@@ -707,6 +715,7 @@ func _nearby_roof(_eye: Vector3) -> float:
 # A fixed review camera and an orbit camera must share shadow and fog ranges.
 # Which small mouldings still cast into the sun's shadow map (world.gd step_thin_shadows).
 var shadow_atlas := 4096
+static var _shadow_filter := int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"))      # (one for all cities)
 func _shadow_step() -> void:
 	var w = get("world")
 	if w != null and "sites" in w and w.sites != null: w.sites.sun = sun
@@ -718,9 +727,12 @@ func _set_map_lighting_range(distance_m: float) -> void:
 	if not walking and RenderingServer.get_current_rendering_method()=="gl_compatibility":
 		var eye := cam.global_position
 		cam.near = _map_near(eye.y,_nearby_roof(eye) if eye.y>48.0 else 0.0)
-	sun.directional_shadow_max_distance = clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
+	var reach := clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
 	if atmo:
+		atmo.sun_reach(distance_m, reach)
 		atmo.set_view_dist(distance_m)
+	else:
+		sun.directional_shadow_max_distance = reach
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1131,8 +1143,9 @@ func walk_skip() -> void:
 func _walk_landed() -> void:
 	walk_flying = false
 	if walking:
-		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
-		if atmo: atmo.set_view_dist(0.0)
+		if atmo:
+			atmo.sun_reach(0.0, [120.0, 200.0, 300.0][tier])
+			atmo.set_view_dist(0.0)
 
 
 # after the camera has been put where it belongs: held back on its way there

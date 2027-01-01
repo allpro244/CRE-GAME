@@ -13,7 +13,7 @@ import { useLeaveGame } from "@/ui/LeaveGame";
 import { CLOCK_LINE } from "@/ui/GameSetup";
 import { DESKS } from "@/ui/desks";
 import { LOOK_MAX, LOOK_MIN, lookSettings } from "@/godot/walk";
-import { soundOn, setSoundOn, play } from "@/ui/Sounds";
+import { cue, soundOn, setSoundOn, soundLevels, setSoundLevels, play, type Levels } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Toggle } from "@/ui/Toggle";
 import { VideoSettings } from "@/ui/VideoSettings";
@@ -145,8 +145,25 @@ export function LookSwitch() {
 }
 
 export function SoundSwitch() {
-  const [sound, setSound] = useState(soundOn());
-  return <Toggle on={sound} set={(v) => { setSoundOn(v); setSound(v); if (v) play("milestone"); }} label="Sounds" />;
+  const late = useNewLook();
+  const [sound, setSound] = useState(soundOn()), [l, setL] = useState(soundLevels());
+  const put = (x: Partial<Levels>) => { const n = { ...l, ...x }; setSoundLevels(n); setL(n); };
+  const toggle = <Toggle on={sound} set={(v) => { setSoundOn(v); setSound(v); if (v && !(late && GODOT)) play("milestone"); }} label={late ? "Sound" : "Sounds"} />;
+  if (!late || !GODOT || !sound) return toggle;
+  return (
+    <>
+      {toggle}
+      {([["all", "Volume"], ["music", "Music"], ["city", "City"], ["notices", "Notices"]] as const).map(([k, name]) => (
+        <div className="setting-row" key={k}>
+          <div className="setting-text">{name}</div>
+          <span className="slider setting-range"><input type="range" aria-label={name} min={0} max={100} step={5} value={l[k]} style={{ "--fill": `${l[k]}%` } as CSSProperties}
+            onChange={(e) => put({ [k]: Number(e.target.value) })} onPointerUp={() => { if (k === "notices") cue("needs"); }} /></span>
+          <span className="num" style={{ minWidth: 44, textAlign: "right" }}>{l[k] ? `${l[k]}%` : "Off"}</span>
+        </div>
+      ))}
+      <Toggle on={l.behind} set={(v) => put({ behind: v })} label="Play behind other windows" />
+    </>
+  );
 }
 
 /** Started for testing: `?dev=1` on the page, `--dev` on the program (shell.gd). */
@@ -173,6 +190,7 @@ function WalkSettings() {
 
 export function SettingsPage() {
   useNativeReads();
+  const late = useNewLook();
   const game = useStore((s) => s.game)!;
   const popupsOff = useStore((s) => s.popupsOff);
   const hoverCard = useStore((s) => s.hoverCard);
@@ -236,9 +254,15 @@ export function SettingsPage() {
         label="Alert cards"
         detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new central bank chair always stop the game."
       />
-      {mutedAlerts.length > 0 && (
+      {late && !alertsOff && <Toggle
+        on={!mutedAlerts.includes("delivered")}
+        set={(v) => muteAlertKind("delivered", !v)}
+        label="Cards for finished buildings"
+        detail="Off: each passes as a green line in the corner."
+      />}
+      {mutedAlerts.some((k) => !late || k !== "delivered") && (
         <div className="dim" style={{ margin: "4px 0 12px" }}>
-          Alerts turned off: {mutedAlerts.map((k, i) => (
+          Alerts turned off: {mutedAlerts.filter((k) => !late || k !== "delivered").map((k, i) => (
             <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "central bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
               <button type="button" className="linkish" onClick={() => muteAlertKind(k, false)}>Turn on</button></span>
           ))}

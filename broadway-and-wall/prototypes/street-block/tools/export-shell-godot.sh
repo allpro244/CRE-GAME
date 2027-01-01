@@ -18,6 +18,8 @@ G="$HERE/godot"
 cp -L "$G/city_view.json" "$G/shell.tscn" "$G/inter.woff2" "$P/"
 # the icon and the opening picture (tools/brand.mjs)
 mkdir -p "$P/brand" && cp "$G/brand/icon.png" "$G/brand/icon.ico" "$G/brand/splash.png" "$P/brand/"
+# the sounds (tools/make-sounds.py), and the list of who made them
+mkdir -p "$P/sound" && rm -f "$P"/sound/*.ogg && cp "$G"/sound/*.ogg "$G/sound/sources.json" "$P/sound/"
 # every script and shader except the old baked-city/bench mains (steps add their own: landmarks.gd, atmosphere.gd, life.gd...)
 for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
@@ -69,6 +71,9 @@ done
 godot --headless --path . --import >/dev/null 2>&1 || true
 # a full editor scan so class_name scripts (LifeMeshes, ...) are in the global class cache the export carries
 godot --headless --editor --path . --quit >/dev/null 2>&1 || true
+# a shader that does not compile leaves no other trace than a part of the city drawn flat grey: no build with one
+godot --headless --path . --script "$HERE/tools/check-shaders.gd" > ../export-shaders.log 2>&1 || true
+if grep -q "SHADER ERROR" ../export-shaders.log || ! grep -q "^SHADERS " ../export-shaders.log; then echo "export-shell-godot: FAIL: a shader does not compile (see export-shaders.log)"; exit 1; fi
 godot --headless --path . --export-release "Windows" "../windows/$NAME.exe" > ../export-win.log 2>&1 || true
 [ -n "${QUICK:-}" ] || godot --headless --path . --export-release "Linux" ../linux/BroadwayAndWall.x86_64 > ../export-linux.log 2>&1 || true
 # Godot copies both Rust libraries beside the program. Without one the game still opens (no months, or only the old

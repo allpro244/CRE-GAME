@@ -844,6 +844,7 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 		else: out[part] = int(picks[part]) if picks.has(part) else _finish(key, bbl) if part == "finish" else 1 + int(world._h(bbl + ":" + part) * 3.0)
 	out["roof"] = str(picks.get("roof", "")).replace("none", "")
 	if not steps.is_empty(): out["steps"] = steps
+	if stepped: out["stepped"] = 1
 	var size: Dictionary = lib.measure(out)
 	out["z"] = PAVED - float(size.get("pave", 0.0))              # its own paving just over the block's
 	out["h"] = float(size.get("top", float(out.floors) * 3.6))   # its highest point
@@ -852,6 +853,25 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 	out["eaves"] = float(size.get("eaves", 0.0))                 # or the height of the one it finishes itself
 	out["doors"] = size.get("doors", PackedVector2Array())       # and its doors, the main one first,
 	out["boards"] = size.get("boards", [])                       # and the boards over its shops [x, y, z, face, w, h]
+	if size.has("masses"):
+		out["masses"] = size.masses                              # how it steps back [corners in the town, height],
+		out["walls"] = size.walls                                # and the colour of its walls, with the share of them that is glass
+	return out
+
+
+# What it adds to the reflections' map (world.gd ReflectionField): its plan from above, [ring, height]. The light in the streets
+# (atmosphere.gd, Max and up) wants more: how it steps back, and the colour its walls have from afar, which is their paint and
+# the dark of their windows by their share.
+static var stepped := false
+func field(b: Dictionary) -> Array:
+	if not stepped: return parts(b)
+	var seen: Dictionary = b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
+	if seen.get("masses", []).is_empty(): return parts(b)
+	var c: Color = seen.walls
+	c = Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)
+	var out := []
+	for m in seen.masses: out.append([m[0], float(m[1]), c])
+	for w in b.get("wings", []): out.append([w.quad, float(w.h), c])
 	return out
 
 
@@ -972,7 +992,7 @@ func stock(b: Dictionary, whole: Array, plates) -> bool:
 	if of.has(bbl):
 		if float(b.base) < 0.5 and not whole.has(of[bbl]):
 			whole.append(of[bbl])
-			if plates is Array: plates.append_array(parts(of[bbl]))
+			if plates is Array: plates.append(of[bbl])
 		return true
 	for r in roofs.get(bbl, []):
 		var off := absf(float(r.z) - float(b.height))

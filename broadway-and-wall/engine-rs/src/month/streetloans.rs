@@ -246,8 +246,7 @@ fn loss_who(x: &StreetLoan, how: &str, why: Option<f64>) -> rivaldebt::Who {
 pub fn owner_closes(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &LandPx, seller_id: &str, x: Option<StreetLoan>, bbl: &str, price: f64) {
     s.holderCash.get_or_insert_with(JsMap::new);
     let tax = owner_tax(s, p, snap, lp, seller_id, bbl, price);
-    let near = p.get(bbl).map(|r| r.district.as_str());
-    owner_paid(s, seller_id, x, bbl, price, tax, near);
+    owner_paid(s, p, seller_id, x, bbl, price, tax);
 }
 /// owner_closes' read: the tax the seller pays, the only thing that asks the land's price.
 pub(super) fn owner_tax(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, lp: &LandPx, seller_id: &str, bbl: &str, price: f64) -> f64 {
@@ -256,7 +255,7 @@ pub(super) fn owner_tax(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     hf::holder_sale_tax(s, p, snap, lp, &h, &rec, bbl, max(0.0, round(price))).tax
 }
 /// owner_closes' writes, on the tax already read.
-pub(super) fn owner_paid(s: &mut GameState, seller_id: &str, x: Option<StreetLoan>, bbl: &str, price: f64, tax: f64, near: Option<&str>) {
+pub(super) fn owner_paid(s: &mut GameState, p: &JsMap<ParcelRecord>, seller_id: &str, x: Option<StreetLoan>, bbl: &str, price: f64, tax: f64) {
     let px = max(0.0, round(price));
     let costs = firmplans::street_sale_cost(px, s);
     let (mut payoff, mut penalty) = (0.0, 0.0);
@@ -272,11 +271,49 @@ pub(super) fn owner_paid(s: &mut GameState, seller_id: &str, x: Option<StreetLoa
         }
         if let Some(l) = s.streetLoans.as_mut() { l.remove(&x.bbl); }
     }
+    // (the tax comes out of what the sale leaves, then out of all the owner has, as far as that goes: the gain is on what it
+    // paid, whatever it owes, and one that sold for less than its loan once paid it out of an account with nothing in it)
+    let (left, had) = (px - costs - payoff - penalty, super::privatebuyers::purse(s, seller_id));
+    let tax = min(tax, max(0.0, left) + had);
+    let mut was = s.holderCash.as_ref().and_then(|c| c.get(seller_id)).map_or(0.0, |v| v.0);
+    was += super::privatebuyers::from_saved(s, seller_id, tax - left - max(0.0, was));
     let cash = s.holderCash.as_mut().unwrap();
-    let was = cash.get(seller_id).map_or(0.0, |v| v.0);
     cash.set(seller_id, JsNum(round(was + px - costs - payoff - penalty - tax)));
     if let Some(m) = s.streetDeedHolder.as_mut() { m.remove(bbl); }
-    super::privatebuyers::bank(s, seller_id, near);
+    read_again(s, p, seller_id);
+    super::privatebuyers::bank(s, seller_id, p.get(bbl).map(|r| r.district.as_str()));
+}
+
+/// ONE OWNER'S BOOK, READ AGAIN THE DAY IT BUYS OR SELLS: what its buildings pay it and the reserve they need, as the quarterly
+/// read strikes everybody's (read_holders). Until that read an owner went on being paid the rent of a building it had sold,
+/// and its last sale's money was held back as a reserve for buildings it no longer had, then dropped with its account.
+pub fn read_again(s: &mut GameState, p: &JsMap<ParcelRecord>, id: &str) {
+    if s.holderCfads.is_none() { return; }
+    let Some(h) = owners::holder_by_id(s, p, id) else { return };
+    let deeds: Vec<hb::CfadsDeed> = {
+        let m = land::market_kept(&s.econ);
+        let lp = LandPx::new(&s.econ, m.as_deref());
+        let mut snap = lots::TownSnap::new(s, p);
+        s.streetDeedHolder.iter().flat_map(|d| d.0.iter()).filter(|(_, who)| who == id).filter_map(|(bbl, _)| {
+            let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
+            let v = s.streetDeedValue.as_ref()?.get(bbl)?.0;
+            let (grade, dirt) = (flats::grade_of(s, &rec), rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0));
+            Some(hb::CfadsDeed { v, noi: dealview::lot_noi_after_tax_yr(s, &lp, &rec, grade, v), dirt, up: Some(hb::deed_upkeep(s, &rec, v, dirt, grade)) })
+        }).collect()
+    };
+    if deeds.is_empty() { s.holderCfads.as_mut().unwrap().remove(id); return; }
+    let (mut svc, mut maturing) = (0.0, Vec::new());
+    for (_, x) in s.streetLoans.iter().flat_map(|l| l.0.iter()).filter(|(_, x)| x.holderId == id) {
+        let (i, a) = street_debt_service(s, x);
+        svc += 12.0 * (i + a);
+        if let Some(row) = falls_due(s, x) { maturing.push(row); }
+    }
+    let (cfads, _, cap) = hb::holder_cfads(s, &deeds, svc, hl::dated_needs(s, &h, 12.0, Some(&maturing)));
+    s.holderCfads.as_mut().unwrap().set(id, GameStateHolderCfadsEntry { cfads: JsNum(cfads), cap: JsNum(cap) });
+}
+/// A loan that falls due inside the year, as its owner's dated needs count it.
+pub(super) fn falls_due(s: &GameState, x: &StreetLoan) -> Option<hl::Maturing> {
+    (x.maturityM.0 - s.month.0 <= 12.0).then(|| hl::Maturing { balance: x.balance.0, value: x.value.0, maturity_m: x.maturityM.0, gap: x.gap.map(|g| g.0) })
 }
 
 /// streetLoans.ts retire: a note on a deed with no holder on the record to settle it, retired at the deed's value.
@@ -411,10 +448,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for (_, x) in s.streetLoans.as_ref().unwrap().0.iter() {
         let (i, a) = street_debt_service(s, x);
         match svc_yr.get_mut(x.holderId.as_str()) { Some(e) => *e += 12.0 * (i + a), None => { svc_yr.insert(&x.holderId, 12.0 * (i + a)); } }
-        if x.maturityM.0 - s.month.0 <= 12.0 {
-            let row = hl::Maturing { balance: x.balance.0, value: x.value.0, maturity_m: x.maturityM.0, gap: x.gap.map(|g| g.0) };
-            maturing.entry(&x.holderId).or_default().push(row);
-        }
+        if let Some(row) = falls_due(s, x) { maturing.entry(&x.holderId).or_default().push(row); }
     }
     let mut cf: JsMap<GameStateHolderCfadsEntry> = JsMap::new();
     s.holderCash.get_or_insert_with(JsMap::new);
@@ -564,6 +598,8 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 missed[j] = true;
                 c += svc[j].0 + svc[j].1;
             }
+            // (buildings that do not pay their own running costs are paid for out of what it has put by, while it has any)
+            if c < 0.0 { c += super::privatebuyers::from_saved(s, id, -c); }
         }
         for (j, &i) in mine.iter().enumerate() {
             let x = &mut notes.0[i].1;
@@ -619,7 +655,11 @@ pub fn pay_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if court {
             let rec = lots::resolve_rec(p, s, &mut snap, &x.bbl);
             let addr = rec.as_ref().map_or(x.bbl.clone(), |r| r.address.clone());
+            let who = x.holderId.clone();
             foreclose(s, &lp, x, &addr, rec.as_ref());
+            // (the building's rent is its lender's from today)
+            read_again(s, p, &who);
+            super::privatebuyers::bank(s, &who, rec.as_ref().map(|r| r.district.as_str()));
             continue;
         }
         roll_balloon(s, p, &mut snap, &lp, x);

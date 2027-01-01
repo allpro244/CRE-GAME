@@ -1,4 +1,4 @@
-import { BuildingPicture } from "@/ui/kit/BuildingPicture";
+import { BuildingPicture, hasBuilding } from "@/ui/kit/BuildingPicture";
 import { movedFrom, passesNow, whenDue } from "@/ui/workoutDate";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
@@ -45,6 +45,9 @@ import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closin
 import { atClosing, COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
+import { BuildingOpened } from "@/ui/FrontPage";
+import { useNewLook } from "@/ui/look";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
 
 /** Buildings owned from which a letter mentions auto-lease: letters are the most repeated decision in a large portfolio. */
 const AUTO_LEASE_HINT = 10;
@@ -326,7 +329,7 @@ function AlertBody() {
   const dismissAlert = useStore((s) => s.dismissAlert);
   const setPage = useStore((s) => s.setPage);
   const waiting = newsWaiting(game, useStore((s) => s.newsAway));
-  const a = waiting[0];
+  const a = waiting[0], late = useNewLook();
   // AN ALERT CAN ALWAYS BE ANSWERED (owner, 2026-11-12: a black swan landed
   // as something else opened and its OK could not be clicked). Enter or
   // Escape dismisses it from anywhere, ahead of every other key handler; a
@@ -351,6 +354,7 @@ function AlertBody() {
   // interruption and not the event — which is the condition the paragraph
   // above sets for a card being safe to turn off.
   if (!a || game.gameOver) return null;
+  if (late && a.kind === "delivered" && a.bbl) return <BuildingOpened key={alertKey} bbl={a.bbl} queue={waiting.length} close={dismissAlert} />;
   // (a new central bank chair is news, whichever way it leans: no red screen)
   const bad = a.tone !== "good" && a.kind !== "fed";
   const KICKER: Record<string, [string, string]> = {
@@ -703,7 +707,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const live = liveBids(bidBbl);
     const top = live[0]!;
     const second = live[1];
-    const address = placeName(resolveRec(parcels, game, bidBbl)?.address, bidBbl);
+    const bidRec = resolveRec(parcels, game, bidBbl), address = placeName(bidRec?.address, bidBbl);
     const key = bidsKey(bidBbl);
     // every cost, the closing date and what the buyer may still do are on this card, so its button signs
     const pricedM = pricedBefore(game, top.b);
@@ -711,7 +715,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(key)}>
         <div className="modal" role="dialog" aria-modal="true">
-          <BuildingPicture bbl={bidBbl} w={120} h={80} className="card-pic" />
+          {hasBuilding(bidRec) && <BuildingPicture bbl={bidBbl} w={120} h={80} className="card-pic" />}
           <div className="modal-kicker">Bids, {address}{top.b.final ? ", best and final" : ""}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
           <div className="modal-sub">
@@ -828,7 +832,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                   : "LOI"}
             {isFinal ? ", best and final" : ""}{loiKey(loi).endsWith(":last") ? ", last month to answer" : ""}{loi.referred ? ", referred by your leasing team" : ""}
           </div>
-          <div className="modal-title">{loi.name} at <button type="button" className="tb-link" title="Open this building" onClick={() => {
+          <div className="modal-title"><Mark kind={tenantMark(loi.use ?? rec.class)} name={loi.name} />{loi.name} at <button type="button" className="tb-link" title="Open this building" onClick={() => {
             markCardSeen(loiKey(loi));
             useStore.getState().openProperty(loi.bbl, "leasing");
           }}>{placeName(rec.address, loi.bbl)}</button></div>
@@ -954,7 +958,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   return (
     <div className="modal-backdrop modal-layer-decision" data-waiting={waits(offKey)}>
       <div className="modal" role="dialog" aria-modal="true">
-        <BuildingPicture bbl={offerBbl!} w={120} h={80} className="card-pic" />
+        {hasBuilding(rec) && <BuildingPicture bbl={offerBbl!} w={120} h={80} className="card-pic" />}
         {/* WHICH DIRECTION THIS DEAL POINTS, before anything else on the card.
             An offer to buy YOUR building and a letter of intent you sent for
             somebody else's arrive in the same modal shape, and the player has

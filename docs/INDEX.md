@@ -66,6 +66,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - City → Markets revamp (Today page, market clock, build spread, money strip, one market's page): `ui-revamp/MARKETS_PLAN.md`.
 - Build desk / build studio (the showpiece: one drawing you shape, a market study with evidence, the job after ground breaks; measured findings and PRs in order): `ui-revamp/BUILD_DESK_PLAN.md`.
 - Whole buildings and rooftops drawn from rules (the Rust library the city and the Build desk share): `broadway-and-wall/mason/README.md`.
+- The city as a daylight photograph has it (Settings, City look: New): sun and sky as measured, the light of each street, the camera, the haze, the land across the water, each with its off switch, and how to take pictures of them: `broadway-and-wall/prototypes/street-block/PHOTO_LOOK.md`.
 - The studio's design feels overwhelming / shape, look, facade, steps, landmark in one place (the Design panel under the drawing): `ui-revamp/DESIGN_PANEL_PLAN.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.

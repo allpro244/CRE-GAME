@@ -21,7 +21,7 @@ const parcels = { a: { bbl: "a", address: "1 Main St" }, f: { bbl: "f", address:
 const tenant = (name, x = {}) => ({ name, sf: 1000, rentPsf: 40, startM: 0, endM: 60, ...x });
 const game = (month, tenants, x = {}) => ({ month, econ: {}, lois: [], news: [], holdings: { a: { bbl: "a", boughtM: 0, tenants, ...x.a }, ...(x.f ? { f: { bbl: "f", boughtM: 0, tenants: [], resRentPsf: 50, ...x.f } } : {}) }, ...x.g });
 const letter = (x = {}) => ({ id: 7, bbl: "a", name: "Finch Books", kind: "new", sf: 2000, rentPsf: 50, termM: 60, freeM: 2, tiPsf: 10, ...x });
-const read = (a, b) => M.leaseNews(a, b, parcels);
+const read = (a, b, cards) => M.leaseNews(a, b, parcels, cards);
 const facts = (r) => Object.fromEntries(r.facts);
 
 // a quiet month says nothing
@@ -59,7 +59,9 @@ const out = (x = {}) => ({ m: 4, kind: "tenant-out", party: "Ash", sf: 1000, amo
 const gone = read(game(3, [tenant("Ash")]), game(4, [], { g: { propertyLog: { a: [out()] } } })).left;
 assert.deepEqual([gone[0].head, gone[0].rentYr, gone[0].why, facts(gone[0]).Building], ["Tenant left", 40_000, "Bankrupt with 36 mo left. You keep the $28K deposit.", "62% leased"]);
 assert.equal(read(game(4, [], { g: { propertyLog: { a: [out()] } } }), game(5, [], { g: { propertyLog: { a: [out()] } } })).left.length, 0);
-assert.equal(read(game(3, [tenant("Ash")]), game(4, [], { g: { propertyLog: { a: [out()] }, alerts: [{ q: 4, bbl: "a", title: "Ash went dark at 1 Main St" }] } })).left.length, 0);
+const dark = game(4, [], { g: { propertyLog: { a: [out()] }, alerts: [{ q: 4, bbl: "a", title: "Ash went dark at 1 Main St" }] } });
+assert.equal(read(game(3, [tenant("Ash")]), dark).left.length, 0);
+assert.equal(read(game(3, [tenant("Ash")]), dark, false).left.length, 1, "told in the corner where its card is muted");
 assert.equal(M.whyLeft("lease expired, no renewal"), "Lease ended");
 assert.equal(M.whyLeft("did not renew: you declined the renewal"), "You declined the renewal");
 

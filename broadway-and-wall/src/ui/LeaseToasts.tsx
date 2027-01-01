@@ -5,6 +5,8 @@ import { headOf, leaseNews, rentWords, type LeaseRow } from "@/state/leaseNews";
 import type { NewsRow } from "@/state/monthNews";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
+import { cue } from "@/ui/Sounds";
 
 const SHOW_MS = { good: 7000, bad: 10_000, news: 7000 };
 /** Cards at once. The last kind waits its turn. */
@@ -27,7 +29,7 @@ export default function LeaseToasts() {
   const [bad, setBad] = useState<LeaseRow[]>([]);
   const told = useRef<GameState | null>(null);
   useEffect(() => {
-    const was = told.current, { prevForDigest, parcels, leaseNote } = useStore.getState();
+    const was = told.current, { prevForDigest, parcels, leaseNote, alertsOff, mutedAlerts } = useStore.getState();
     if (!game || !parcels) { told.current = null; return; }
     if (was === game) return;
     // another game, or the same one opened again (a load clears `prevForDigest`): nothing happened, and old cards go
@@ -38,14 +40,14 @@ export default function LeaseToasts() {
     }
     if (!ran && was.lois.length === game.lois.length) { told.current = game; return; }
     // (a month that goes by before these are read is told with the next: `told` stays where it was)
-    void settleReads(() => leaseNews(was, game, parcels), () => useStore.getState().game === game).then((news) => {
+    void settleReads(() => leaseNews(was, game, parcels, !alertsOff && !mutedAlerts.includes("tenant")), () => useStore.getState().game === game).then((news) => {
       if (!news) return;
       told.current = game;
       const join = (fresh: LeaseRow[]) => (rows: LeaseRow[]) => [...fresh, ...rows.filter((r) => r.m === game.month && !fresh.some((x) => x.key === r.key))];
       const paid = leaseNote?.m === game.month ? leaseNote : null;
       const signed = news.signed.map((r) => (r.bbl === paid?.bbl && r.name === paid.name ? { ...r, why: paid.text } : r));
-      if (signed.length) setGood(join(signed));
-      if (news.left.length) setBad(join(news.left));
+      if (signed.length) { setGood(join(signed)); cue("signed"); }
+      if (news.left.length) { setBad(join(news.left)); cue("left"); }
     });
   }, [game]);
   const month = useStore((s) => s.monthNews);
@@ -83,7 +85,7 @@ function Card({ rows, good, close }: { rows: LeaseRow[]; good: boolean; close: (
     <Frame tone={good ? "good" : "bad"} head={headOf(rows, good)} sum={rentWords(rows, good)} close={close} of={rows}>
       {rows.slice(0, ROWS).map((r) => (
         <button key={r.key} type="button" className="lease-toast-row" onClick={() => useStore.getState().focus(r.bbl, true)}>
-          <span className="lease-toast-who">{r.name}</span>
+          <span className="lease-toast-who"><Mark kind={tenantMark(r.use)} name={r.name} />{r.name}</span>
           <span className="lease-toast-where">{r.place}</span>
           {one
             ? <span className="lease-toast-kv">{r.facts.map(([k, v]) => <span key={k}><i>{k}</i><b>{v}</b></span>)}</span>

@@ -3,6 +3,7 @@ extends SceneTree
 # Thin mouldings leave the sun's far shadow layers, deep ones never do, and nothing changes close up.
 #   godot --headless --path /tmp/godot-dev --script "$PWD/tools/check-thin-shadows.gd"
 const World = preload("res://world.gd")
+const PhotoLook = preload("res://photo_look.gd")
 var failures := 0
 
 func expect(ok: bool, label: String) -> void:
@@ -14,6 +15,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	PhotoLook.on = false      # the look before; the new one's finer layers are at the end
 	var cam := Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
 	cam.fov = 72.0
@@ -72,5 +74,22 @@ func run() -> void:
 	cam.position.z = 0.0
 	world.step_thin_shadows(cam,sun,8192.0)
 	expect(world.thin_boxes.size()==1,"a rebuilt cell's boxes are forgotten")
+	# the new look's finer layers, as atmosphere.gd sets them: thin boxes cast all along a street, and none is drawn from the
+	# air, where the map cannot hold so thin a shadow
+	PhotoLook.on = true
+	sun.directional_shadow_blend_splits = false
+	sun.directional_shadow_pancake_size = 200.0
+	sun.shadow_bias = 0.015
+	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_split_1 = 0.2
+	sun.directional_shadow_split_2 = 0.32
+	sun.directional_shadow_split_3 = 0.5
+	expect(reach.call(120.0)==INF,"the new look, at street level: every box casts")
+	expect(reach.call(300.0)>100.0,"the new look, over a block: thin boxes cast where the camera looks (%.0f m)" % reach.call(300.0))
+	expect(reach.call(1125.0)==0.0,"the new look, from the air: no thin box is drawn into the map")
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 594.0
+	var one: Array = World.shadow_layers(cam,sun,size,8192.0)
+	expect(one.size()==1 and one[0][0]>0.3 and one[0][0]<0.7 and one[0][1]==0.0,"from above there is one layer, with the map to itself (%s)" % [one])
 	print("THIN SHADOWS failures=%d" % failures)
 	quit(1 if failures else 0)

@@ -277,6 +277,15 @@ Projects over $25M started in thirty years: 84 → 112 and 84 → 169 in the two
 - Buyers ask about a point more of income for the price (one Great City town's offices over 30 years: 7.5% before, 9.0% after). Pension and foreign money used to bid small buildings up. Small towns' prices a foot are about 5% lower and Great City's are the same.
 - Small towns start fewer new builders. One saved test town that has stopped growing breaks almost no ground now, where the old rules built two or three projects a year. The big towns build more floor area than before.
 
+**Fixed after it was in: private owners' money** (`streetloans.rs` `read_again`, `privatebuyers.rs`; tests in `engine-rs/tests/private_owner_money.rs`). A review of the code found:
+- Part of an owner's last sale was held as a reserve for buildings it no longer had, and left the town at the next quarter. An owner also went on being paid the rent of a building it had sold or lost until then. Its book is now read again the day it buys, sells or loses one.
+- What it had put by never paid the running costs of buildings that lose money.
+- An owner selling everything it has could still buy, and partners who had once bought out a late partner never could.
+- It could spend the money it needed for a loan falling due, and its limit near the smallest loan a bank writes came out half of what it could pay.
+- The owner that sold you a building could bid to have it back for less.
+
+`test/money-audit.mjs` now fails where an owner's account closes with money in it.
+
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
 - **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.

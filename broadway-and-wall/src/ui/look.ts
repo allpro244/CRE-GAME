@@ -28,4 +28,5 @@ export function setLookPref(p: LookPref): void {
 
 /** What stands on the page now, for the few places where the two looks draw something different. */
 export const newLook = () => document.documentElement.getAttribute("data-look") === "new";
-export const useNewLook = () => useSyncExternalStore((f) => { heard.add(f); return () => { heard.delete(f); }; }, newLook);
+export const onLook = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; };
+export const useNewLook = () => useSyncExternalStore(onLook, newLook);

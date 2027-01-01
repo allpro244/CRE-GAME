@@ -1,30 +1,6 @@
 [
  {
-  "name": "wd_small",
-  "run": "H=$GITHUB_WORKSPACE/.github/pictures; mv $H/send5.sh $H/send5w.sh; printf '#!/bin/bash\\ncase \"$2\" in 8*) exec bash /tmp/pics/live/send5w.sh \"$@\";; *) exec bash /tmp/pics/live/send.sh \"$@\";; esac\\n' > $H/send5.sh; for s in new old; do JOB=\"$(jq -c \".$s\" <<< \"$JOB\")\" bash $H/draw.sh || echo \"$s FAILED\"; done; grep -h '^VIEW\\|^GRAPHICS\\|SHADER ERROR\\|SCRIPT ERROR' $OUT/*.log | cut -c1-240",
-  "new": {
-   "town": "natural",
-   "graphics": "high",
-   "size": "1600x900",
-   "name": "nat_new",
-   "asks": [
-    "3|usual_high_now:65,-224,450,331,0.0;av1_high_now:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-    "at=max 3|usual_max_now:65,-224,450,331,0.0;av1_max_now:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-    "at=ultra 3|usual_ultra_now:65,-224,450,331,0.0;av1_ultra_now:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-    "8|d1_s1:330,-500,190,150,-0.22,13.0,6,clear,55;d1_s2:65,-624,915,141,-0.829,10.1,11,clear,40;d1_s3:71.5,-658.3,4,300,-0.03,10.7,5,clear,60"
-   ]
-  },
-  "old": {
-   "town": "natural",
-   "graphics": "high",
-   "size": "1600x900",
-   "name": "nat_old",
-   "ref": "8121e1f976efe8da4ca21ab63d5700e2277379ba",
-   "asks": [
-    "3|usual_high_was:65,-224,450,331,0.0;av1_high_was:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-    "at=max 3|usual_max_was:65,-224,450,331,0.0;av1_max_was:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
-    "at=ultra 3|usual_ultra_was:65,-224,450,331,0.0;av1_ultra_was:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
-   ]
-  }
+  "name": "ab6",
+  "run": "xvfb-run -a -s '-screen 0 3840x2160x24' godot --path /tmp/dev --resolution 1600x900 --script $P/tools/leaf_lineup.gd -- --photo --houses --still --out=$OUT --views=\"near12:77,16,12,0,0,12.25,9,1,1,2,70,7,1.7,5.5;near3:62.5,-24,12,0,0,15.25,4,1,1,2,66,-27.5,1.7,4.4;shade25:62.5,-44,20,0,0,15.25,4,1,1,2,72,-64,2,5;row40:70,40,40,0,0,12.25,9,1,1,2,70,-14,3,6;s160:-45,28,160,215,-0.1,,,2.667,1,1;u430:-20,10,430,215,-0.2,,,2.667,1,1;w_near12:77,16,12,0,0,10,1,1,1,2,70,7,1.7,5.5;w_row40:70,40,40,0,0,10,1,1,1,2,70,-14,3,6;n_near12:77,16,12,0,0,10,11,1,1,2,70,7,1.7,5.5;l_near12:lean 77,16,12,0,0,12.25,9,1,1,2,70,7,1.7,5.5;l_row40:lean 70,40,40,0,0,12.25,9,1,1,2,70,-14,3,6;l_s160:lean -45,28,160,215,-0.1,,,2.667,1,1\"; for f in $P/tools/leaf_base/*; do cp $f $P/godot/; done; mkdir -p $OUT/was; xvfb-run -a -s '-screen 0 3840x2160x24' godot --path /tmp/dev --resolution 1600x900 --script $P/tools/leaf_lineup.gd -- --photo --houses --still --out=$OUT/was --views=\"w_near12:77,16,12,0,0,10,1,1,1,2,70,7,1.7,5.5;w_row40:70,40,40,0,0,10,1,1,1,2,70,-14,3,6;n_near12:77,16,12,0,0,10,11,1,1,2,70,7,1.7,5.5\"; for f in $OUT/was/*.png; do mv $f $OUT/was_$(basename $f); done; ls $OUT"
  }
 ]

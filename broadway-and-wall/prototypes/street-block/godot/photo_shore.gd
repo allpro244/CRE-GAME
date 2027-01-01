@@ -1,8 +1,9 @@
 # THE TOWN'S OWN SHORE IN THE PHOTOGRAPHIC LOOK (photo_look.gd), from High up. The town's plan lays beach, rock and marsh along the
 # water in strips of one width and one tone: from the air a tan ribbon, a grey one, an olive one. Where New York meets its rivers the
-# edge changes every thirty metres or so, from sand to broken stone, bushes, mud and a bulkhead. Here a sheet lies over those strips,
-# whose make changes along the water (photo_shore.gdshader paints it), with what grows, lies and stands on it.
-# Drawing only, and the plan's own: a beach stays a beach, a marsh a marsh. streets.gd shows this or what the plain look has there.
+# edge is built: straight walls of stone or concrete with a walk behind them, piers, broken stone in places, and
+# sand only in a gap. Here a sheet lies over those strips, whose make changes along the water (photo_shore.gdshader paints it), with
+# what grows, lies, stands and ties up on it.
+# Drawing only: where one walks stays the plan's. streets.gd shows this or what the plain look has there.
 extends RefCounted
 
 enum { SAND, ROCKS, GREEN, WALL, REEDS }
@@ -10,6 +11,7 @@ const STEP := 3.0            # metres from one cross section to the next
 const CHUNK := 84            # cross sections in a mesh: 250 m, each left out by itself when it is off screen
 const TOP := 0.07            # the sheet lies this high, over the plan's strips and the line of wrack on them (0.045)
 const WATER := -0.7
+const COPING := 0.70         # the top of a bulkhead's coping, 1.4 m over the water
 
 var S                        # streets.gd
 var _ground := {}            # beach, rock and marsh of the town's plan
@@ -56,7 +58,7 @@ func plan() -> void:
 			var r := PackedVector2Array()
 			for i in range(0, 8, 2): r.append(Vector2(flat[i], flat[i + 1]))
 			if S._on_ground((r[0] + r[1]) * 0.5 + r[3].direction_to(r[0]) * 1.5): continue      # (not at the water)
-			pieces.append({"kind": kind, "r": r, "chair": kind == "beach" and pieces.size() % 3 == 1, "next": -1, "first": true})
+			pieces.append({"kind": kind, "r": r, "chair": kind == "beach" and pieces.size() % 37 == 19, "next": -1, "first": true})
 	for i in pieces.size():
 		var r: PackedVector2Array = pieces[i].r
 		for j in pieces.size():
@@ -76,9 +78,13 @@ func plan() -> void:
 				_sections(chain, pieces[at])
 				at = pieces[at].next
 			if chain.size() > 3: chains.append(chain)
+	var all := []
 	for chain in chains:
 		_run(chain)
-		_stretches(chain)
+		for s in _stretches(chain): all.append([chain] + s)
+	for p in S.piers: _moored.append([p[0], p[0] + p[1] * 50.0, 8.0])
+	for chain in chains: _moor(chain)
+	for s in all: _dress(s[0], s[1], s[2], s[3])
 
 
 func _sections(chain: Array, piece: Dictionary) -> void:
@@ -120,8 +126,9 @@ func _run(chain: Array) -> void:
 	for i in chain.size(): chain[i].o = (ways[maxi(i - 1, 0)] + ways[i] + ways[mini(i + 1, chain.size() - 1)]).normalized()
 
 
-# What the shore is made of, in lengths of 15 to 60 m: by the plan's kind, and by how near the houses stand.
-func _stretches(chain: Array) -> void:
+# What the shore is made of, in lengths of 15 to 60 m, broken stone to 120 and a bulkhead to 260: by the plan's kind, and by how near
+# the houses stand.
+func _stretches(chain: Array) -> Array:
 	var from := 0
 	var was := -1
 	var all := []
@@ -130,8 +137,11 @@ func _stretches(chain: Array) -> void:
 		var long: float = 15.0 + 45.0 * S.hsh(q.y, q.x, 432)
 		var to := from + 1
 		while to < chain.size() - 1 and chain[to].run - chain[from].run < long and chain[to].kind == chain[from].kind: to += 1
-		if chain.size() - 1 - to < 5: to = chain.size() - 1
 		var what := _pick(chain, from, to, was)
+		long = [0.0, 30.0, 30.0, 60.0, 0.0][what] + [0.0, 90.0, 50.0, 200.0, 0.0][what] * S.hsh(q.x, q.y, 435)
+		if what in [ROCKS, GREEN, WALL] and chain[from].kind != "marsh":
+			while to < chain.size() - 1 and chain[to].run - chain[from].run < long and chain[to].kind != "marsh" and not chain[to].chair: to += 1
+		if chain.size() - 1 - to < 5: to = chain.size() - 1
 		for i in range(from, to + 1):
 			chain[i].what = what
 			chain[i].make = _own(what)
@@ -151,7 +161,7 @@ func _stretches(chain: Array) -> void:
 		c.e = lerpf(0.3 + 4.2 * n * n + 1.1 * m, 1.4 + 3.0 * m, k.r)
 		c.e = lerpf(c.e, 0.4 + 7.0 * n * n + 1.2 * m, k.a)
 		c.e = lerpf(c.e, 2.7, smoothstep(0.3, 0.8, k.b))
-	for s in all: _dress(chain, s[0], s[1], s[2])
+	return all
 
 
 static func _own(what: int) -> Color:
@@ -163,18 +173,27 @@ static func _own(what: int) -> Color:
 func _pick(chain: Array, from: int, to: int, was: int) -> int:
 	var mid: Dictionary = chain[(from + to) / 2]
 	for i in range(from, to + 1): if chain[i].chair: return SAND
-	var close := false
-	for d: float in [16.0, 26.0, 36.0, 46.0, 56.0, 66.0]: close = close or S._built_at(mid.in - mid.o * d) > 0.0
+	var close := _town_by(mid)
 	var h: float = S.hsh(mid.w.x, mid.w.y, 433)
-	var odds: Array = {"beach": [0.32, 0.20, 0.18, 0.30, 0.0] if close else [0.40, 0.19, 0.33, 0.08, 0.0],
-		"rock": [0.10, 0.60, 0.16, 0.14 if close else 0.0, 0.0], "marsh": [0.0, 0.11, 0.20, 0.0, 0.69]}[mid.kind].duplicate()
-	if chain[to].run - chain[from].run < 20.0: odds[WALL] = 0.0
-	if was >= 0 and mid.kind != "marsh": odds[was] *= 0.25
+	var odds: Array = {"beach": [0.03, 0.24, 0.11, 0.62, 0.0] if close else [0.08, 0.36, 0.20, 0.36, 0.0],
+		"rock": [0.03, 0.42, 0.12, 0.43, 0.0] if close else [0.06, 0.58, 0.16, 0.20, 0.0], "marsh": [0.0, 0.11, 0.20, 0.0, 0.69]}[mid.kind].duplicate()
+	if chain[to].run - chain[from].run < 12.0: odds[WALL] = 0.0
+	if was >= 0 and was != WALL and mid.kind != "marsh": odds[was] *= 0.25
 	h *= odds.reduce(func(a, b): return a + b)
 	for k in odds.size():
 		h -= odds[k]
 		if h < 0.0: return k
 	return SAND
+
+
+# where broken stone lies at a wall's foot
+static func _heaped(p: Vector2) -> float: return noise(p / 41.0 + Vector2(7.1, 0.4))
+
+
+# do houses stand near behind it?
+func _town_by(c: Dictionary) -> bool:
+	for d: float in [16.0, 26.0, 36.0, 46.0, 56.0, 66.0]: if S._built_at(c.in - c.o * d) > 0.0: return true
+	return false
 
 
 func _put(kind: String, at: Vector2, yaw: float, size := 1.0, z := 0.05, col := Color.WHITE) -> void:
@@ -196,7 +215,7 @@ func _dress(chain: Array, from: int, to: int, what: int) -> void:
 			var tall: bool = S.hsh(c.w.y + j, c.w.x, 444) < (0.34 if what == GREEN else 0.45)
 			_put(["tree_locust_y", "tree_plane_y", "tree_pear_y"][int((b if tall else a / some) * 2.99)], c.w - c.o * u + t * 3.0 * a / some, a * 90.0, 0.75 + 0.5 * b if tall else 0.42 + 0.3 * b,
 				0.05 if tall else -0.55, Color(0.86 + 0.14 * b, 0.96, 0.78))
-		if what == ROCKS or what == WALL or (what != REEDS and h < 0.16):
+		if what == ROCKS or (what == WALL and _heaped(c.w) > 0.62) or (what != REEDS and what != WALL and h < 0.16):
 			# broken stone, heaped from below the water up the bank; off a bulkhead only at its foot
 			for j in 9 if what == ROCKS else 4 if what == WALL else 2:
 				var a: float = S.hsh(c.w.x * 1.7 + j * 5.1, c.w.y, 445); var b: float = S.hsh(c.w.y * 1.3, c.w.x + j * 2.3, 446)
@@ -229,14 +248,14 @@ func _dress(chain: Array, from: int, to: int, what: int) -> void:
 	var h: float = S.hsh(c.w.x, c.w.y, 455)
 	if what == WALL or what == ROCKS:
 		# what is left of a landing stage: posts in rows, some of them leaning or gone
-		if h < 0.42:
+		if h < 0.42 and _free(c.w, c.w + c.o * 40.0, 24.0):
 			var t: Vector2 = c.o.orthogonal()
 			for row in 2 + int(h * 7.0):
 				for k in 5 + int(h * 16.0):
 					var g: float = S.hsh(k * 1.7 + c.w.x, row * 2.9 + c.w.y, 456)
 					if g < 0.22: continue
 					_post(c.w + c.o * (6.0 + 2.7 * k + 0.5 * g) + t * (row * 3.1 - 4.0 + 0.5 * g), -0.45 + 1.4 * g * g, Vector2(g - 0.6, h - 0.2) * 0.12)
-	elif what == SAND and h < 0.42 and c.kind == "beach" and not c.chair:
+	elif what == SAND and h < 0.30 and c.kind == "beach" and not c.chair and not _town_by(c):
 		var long := 24.0 + 60.0 * h
 		jetties.append([c.w - c.o * 4.0, c.o, long])
 		for e: Dictionary in chain:      # (the sand gathers on the side it drifts from, and is washed away on the other)
@@ -255,16 +274,22 @@ func _dress(chain: Array, from: int, to: int, what: int) -> void:
 			s += 1.7
 
 
-# what stands behind a bulkhead: along a lawn a rail, trees in a row, seats and lamps (the shader paints it by the same number), else
+# what stands behind a bulkhead: along a lawn a rail, trees in rows, seats and lamps (the shader paints it by the same number), else
 # a yard with what lies about in one
 func _walk(c: Dictionary, d: Dictionary, t: Vector2, h: float) -> void:
-	var kept := _hash(floorf(c.run / 46.0), 27.0) >= 0.5
-	var lawn: bool = absf(fposmod(c.run, 23.0) - 1.5) > 2.2
+	var kept := _hash(floorf(c.run / 92.0), 27.0) >= 0.28
+	var lawn: bool = absf(fposmod(c.run, 23.0) - 1.5) > 2.2 or _hash(floorf((c.run + 10.0) / 23.0), 41.0) < 0.62
 	var n := roundi(c.run / 3.0)
 	if roundi(d.run / 3.0) == n: n = -1      # (each number once)
+	if c.get("open", false): return      # (the way onto a dock stays free)
 	if kept:
-		_put("rail", (c.w + d.w) * 0.5 + c.o * (c.e - 0.3), S._yaw_of(t), 1.0, 0.36)
-		if n % 3 == 0 and lawn: _put("tree_locust_y" if _hash(floorf(c.run / 138.0), 8.0) < 0.5 else "tree_plane_y", c.w - c.o * (c.deep * 0.5 + 0.4 * h), h * 300.0, 0.95 + 0.25 * h, 0.06, Color(0.92, 0.98, 0.84))
+		_put("rail", (c.w + d.w) * 0.5 + c.o * (c.e - 0.3), S._yaw_of(t), 1.0, COPING)
+		# (trees: for three stretches in five two rows of grown ones, whose crowns meet as on photos of such banks; in the others a row
+		# of young ones, one missing here and there, each grown its own way)
+		var kind: String = "tree_locust" if _hash(floorf(c.run / 138.0), 8.0) < 0.5 else "tree_plane"
+		if c.deep > 10.0 and _hash(floorf(c.run / 69.0), 31.0) < 0.6:
+			if n % 3 in [0, 1] and lawn and h > 0.07: _put(kind, c.w - c.o * (c.deep * 0.58 + (5.0 * (n % 3) - 2.5) + 0.9 * (h - 0.5)), h * 300.0, 0.80 + 0.32 * h, 0.06, Color(0.92, 0.98, 0.84))
+		elif n % 3 == 0 and lawn and h > 0.16: _put(kind + "_y", c.w - c.o * (c.deep * 0.5 + 0.4 * h), h * 300.0, 0.72 + 0.55 * h, 0.06, Color(0.92, 0.98, 0.84))
 		if n % 4 == 1: _put("bench", c.w - c.o * 0.9, S._yaw_of(c.o) - PI * 0.5, 1.0, TOP)
 		if n % 8 == 3: _put("lamp", c.w - c.o * 0.6, S._yaw_of(-c.o) + PI * 0.5, 1.0, TOP)
 		return
@@ -302,6 +327,7 @@ var _way := Vector2.RIGHT
 
 func docks(piers: Array) -> void:
 	_fenders()
+	_lighthouse()
 	var was := -1
 	for p in piers:
 		_x = p[0]; _way = p[1]
@@ -335,6 +361,147 @@ func docks(piers: Array) -> void:
 		was = what
 
 
+# WHAT TIES UP ALONG A BULKHEAD. The plan has docks only along its quay; on the rest of its built shore lie these, 50 to 200 m apart where
+# houses stand near and 160 to 460 m elsewhere: the same five, a yard of barges moored beside each other, a second ferry's slip and one
+# heliport. To look at: where one walks ends at the wall, as it did at the water.
+enum { BARGES = 5, SLIP, HELIPORT }
+const LONGEST := 82.0           # (boats keep 92 m off: boats.gd OWN and BEND)
+var _moored: Array = []         # [root, its far end, half its width]
+var _once := {}                 # what a town has one of
+
+# is there room for a dock from `a` to `b`, so far from any other?
+func _free(a: Vector2, b: Vector2, off: float) -> bool:
+	for m in _moored:
+		if a.distance_to(m[0]) < off + m[2] or Geometry2D.get_closest_points_between_segments(a, b, m[0], m[1])[0].distance_to(Geometry2D.get_closest_points_between_segments(a, b, m[0], m[1])[1]) < off * 0.7 + m[2]: return false
+	return true
+
+
+func _moor(chain: Array) -> void:
+	var next: float = 15.0 + 60.0 * S.hsh(chain[0].w.x, chain[0].w.y, 483)
+	for i in range(4, chain.size() - 4):
+		var c: Dictionary = chain[i]
+		if c.run < next or c.what not in [WALL, ROCKS] or c.make[c.what - 1] < 0.95: continue
+		var by := _town_by(c)
+		var h: float = S.hsh(c.w.x, c.w.y, 484); var g: float = S.hsh(c.w.y, c.w.x, 485); var k: float = S.hsh(c.w.x * 1.3, c.w.y, 486)
+		next = c.run + 9.0      # (no room here: a little further on)
+		var odds := [0.20, 0.17, 0.20, 0.13, 0.13, 0.09, 0.04, 0.04] if by else [0.12, 0.10, 0.58, 0.06, 0.0, 0.14, 0.0, 0.0]
+		if c.what == ROCKS: odds = [0.30, 0.0, 0.55, 0.15, 0.0, 0.0, 0.0, 0.0]
+		if _once.has(HELIPORT): odds[HELIPORT] = 0.0
+		if _once.has(SLIP): odds[SLIP] = 0.0
+		if _once.has("was"): odds[_once.was] *= 0.15
+		h *= odds.reduce(func(a, b): return a + b)
+		var what := 0
+		while what < 7 and h > odds[what]:
+			h -= odds[what]; what += 1
+		var long: float = [30.0 + 44.0 * k * k, 46.0 + 36.0 * k, 34.0 + 46.0 * k, 44.0 + 36.0 * k, 30.0 + 24.0 * k, 32.0 + 14.0 * k, 58.0, 64.0][what]
+		var half: float = [1.5 + 1.9 * g, 6.2 + 4.0 * g, 3.2 + 4.0 * g, 4.6 + 4.5 * g, 9.5, 46.0, 14.0, 13.0][what]
+		_way = c.o.rotated((g - 0.5) * 0.24 if what != BARGES else 0.0)
+		_x = c.w + c.o * (c.e - 0.6)
+		if not _free(_x, _at(long), 26.0): continue
+		# (open water all the way, and some beyond)
+		var ashore := false
+		for f: float in [0.12, 0.4, 0.7, 1.0, 1.35]: for side: float in [-1.0, 0.0, 1.0]: ashore = ashore or S._on_ground(_at(maxf(long * f, 9.0), side * (half + 3.0)))
+		if ashore: continue
+		match what:
+			FINGER: _finger(long, half, k, 99.0)
+			WHARF: _wharf(long, half, k, g)
+			OLD: _old(long, half, k)
+			PARK: _park(long, half)
+			FLOATS: _floats(long, g)
+			BARGES: _yard(c, k, g)
+			SLIP:
+				_finger(long, 3.5, k, long - 16.0, 1.0 if g < 0.5 else -1.0)
+				_put("terminal", _at(long - 6.5), S._yaw_of(_way) - PI * 0.5, 1.0, DECK)
+				_put("ferry", _at(long - 18.0, 9.5 if g < 0.5 else -9.5), S._yaw_of(_way) - PI * 0.5, 1.0, -0.66)
+			HELIPORT: _heliport(long, half)
+		_once[what] = true
+		_once.was = what
+		_moored.append([_x, _at(long), half])
+		if what != BARGES:
+			for e: Dictionary in chain: if absf(e.run - c.run) < minf(half, 4.0) + 1.5: e.open = true
+		next = c.run + (50.0 + 150.0 * S.hsh(c.w.y, c.w.x, 487) if by else 160.0 + 300.0 * S.hsh(c.w.y, c.w.x, 487))
+
+
+# barges that wait for work, two or three abreast along the wall, tied to posts
+func _yard(c: Dictionary, k: float, g: float) -> void:
+	var t := _way.orthogonal()
+	for row in 1 + int(k * 2.99):
+		for s: float in [-1.0, 1.0]:
+			var a: float = S.hsh(c.w.x + row * 13.0, c.w.y + s, 488)
+			if a < 0.24 and (row > 0 or s > 0.0): continue
+			var long := 27.0 + 15.0 * a
+			_barge(_at(7.6 + 11.3 * row + a, s * (long * 0.5 + 1.6 + 2.0 * a)), t.rotated(0.02 * (a - 0.5)), long, fposmod(a * 7.3 + g, 1.0))
+	for s: float in [-1.0, 0.0, 1.0]: for j in 3: _post(_at(1.4 + 0.25 * j, s * 40.0 + 0.4 * (j - 1)), 1.1 + 0.2 * j, (_way * 0.4 + t * 0.3 * (j - 1)) * 0.2)
+
+
+# THE LIGHTHOUSE. The plan has one off the town's point, in stages of a few metres like a stack of boxes, each with its cornice: from
+# the air a pile of orange lampshades in the river. Here it gets a coat of its own, a round tower of grey stone that draws in toward
+# the top, a gallery, a dark lantern and its dome, on a foot of broken stone; of the boxes inside nothing shows.
+func _lighthouse() -> void:
+	var at := Vector2.INF
+	var wide := 0.0
+	var high := 0.0
+	for b in S.P["buildings"]:
+		if not str(b.get("deco", "")).begins_with("light"): continue
+		if at == Vector2.INF:
+			at = Vector2.ZERO
+			for q in b.ring: at += Vector2(q[0], q[1]) / b.ring.size()
+			for q in b.ring: wide = maxf(wide, at.distance_to(Vector2(q[0], q[1])))
+		high = maxf(high, float(b.height))
+	if at == Vector2.INF: return
+	var u := high / 38.2
+	var stone := Color(0.33, 0.315, 0.285); var iron := Color(0.060, 0.063, 0.060); var copper := Color(0.085, 0.080, 0.070)
+	var foot: Array = range(21).map(func(e): return 0.85 + 0.35 * S.hsh(e % 20, 3.0, 484))
+	_turn(at, [[wide + 6.5, -1.3], [wide + 2.6, 0.35], [wide + 1.2, 0.5]], Color(0.125, 0.118, 0.106), foot)
+	var shell := []
+	for k in 9: shell.append([(wide + 1.15) * (1.0 - 0.455 * k / 8.0), 32.0 * u * k / 8.0])
+	_turn(at, shell, stone)
+	var t := (wide + 1.15) * 0.545
+	_turn(at, [[t, 30.6 * u], [6.0 * u, 31.9 * u], [6.0 * u, 34.0 * u], [3.5 * u, 34.05 * u]], stone * 0.9)
+	_turn(at, [[5.9 * u, 34.0 * u], [5.9 * u, 35.0 * u]], iron * 1.5)
+	_turn(at, [[3.5 * u, 34.0 * u], [3.5 * u, 37.0 * u]], iron)
+	_turn(at, [[4.5 * u, 36.8 * u], [4.35 * u, 38.4 * u], [3.5 * u, 39.5 * u], [1.9 * u, 40.5 * u], [0.5 * u, 41.0 * u], [0.45 * u, 41.9 * u], [0.02, 42.3 * u]], copper)
+	for k in 5:      # its windows, one over the other round the stair
+		var w := Vector2.from_angle(1.3 + 1.1 * k); var z := (4.5 + 5.6 * k) * u
+		var r := (wide + 1.15) * (1.0 - 0.455 * z / (32.0 * u)) + 0.04
+		_side(_paint, at + w * r - w.orthogonal() * 0.45, at + w * r + w.orthogonal() * 0.45, z, z + 1.7, at, Color(0.03, 0.032, 0.035))
+
+
+# something round: `shape` [half its width, height] from the foot up, twenty sides
+func _turn(at: Vector2, shape: Array, col: Color, ragged := []) -> void:
+	for k in shape.size() - 1:
+		var lo: Array = shape[k]; var hi: Array = shape[k + 1]
+		var own: Color = col * (0.94 + 0.12 * S.hsh(k, lo[1], 485))
+		for e in 20:
+			var a := Vector2.from_angle(TAU * e / 20.0); var b := Vector2.from_angle(TAU * (e + 1) / 20.0)
+			var ra: float = ragged[e] if not ragged.is_empty() else 1.0
+			var rb: float = ragged[e + 1] if not ragged.is_empty() else 1.0
+			var p := [at + a * lo[0] * ra, at + b * lo[0] * rb, at + b * hi[0] * rb, at + a * hi[0] * ra]
+			var m := (a + b).normalized()
+			var n := Vector3(m.x * (hi[1] - lo[1]), lo[0] - hi[0], -m.y * (hi[1] - lo[1])).normalized()
+			_mb.quad(_paint, Vector3(p[0].x, lo[1], -p[0].y), Vector3(p[1].x, lo[1], -p[1].y), Vector3(p[2].x, hi[1], -p[2].y), Vector3(p[3].x, hi[1], -p[3].y), n, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, own)
+
+
+# A flat deck for helicopters, as three stand along Manhattan's rivers: a low house at its root, three circles to land on
+func _heliport(long: float, half: float) -> void:
+	_deck(-3.0, 15.0, half * 0.55, S._M["land"])
+	_deck(14.5, long, half, S._M["land"])
+	_shed(_at(6.0, half * 0.1), _way, 11.0, 6.4, 3.4, _paint, Color(0.43, 0.43, 0.41), 1.0)
+	var line := Color(0.46, 0.45, 0.42)
+	for e: Array in [[15.0, -1.0, long - 0.5, -1.0], [15.0, 1.0, long - 0.5, 1.0], [long - 0.5, -1.0, long - 0.5, 1.0]]:
+		var a := _at(e[0], e[1] * (half - 0.5)); var b := _at(e[2], e[3] * (half - 0.5)); var n := (b - a).orthogonal().normalized() * 0.16
+		_flat_quad(_paint, a - n, b - n, b + n, a + n, DECK + 0.02, Color(0.42, 0.29, 0.05))
+	for j in 3:
+		var mid := _at(23.0 + 16.0 * j, 0.0)
+		for q in 28:
+			var a := Vector2.from_angle(TAU * q / 28.0); var b := Vector2.from_angle(TAU * (q + 1) / 28.0)
+			_flat_quad(_paint, mid + a * 6.3, mid + b * 6.3, mid + b * 6.8, mid + a * 6.8, DECK + 0.02, line)
+		var u := _way; var v := _way.orthogonal()
+		for bar: Array in [[-1.1, 0.0, 0.22, 1.9], [1.1, 0.0, 0.22, 1.9], [0.0, 0.0, 1.1, 0.22]]:
+			var m: Vector2 = mid + v * bar[0]
+			_flat_quad(_paint, m - v * bar[2] - u * bar[3], m + v * bar[2] - u * bar[3], m + v * bar[2] + u * bar[3], m - v * bar[2] + u * bar[3], DECK + 0.02, line)
+
+
 # a spot on the dock in hand: metres out from its root, and to its side
 func _at(out_by: float, side := 0.0) -> Vector2: return _x + _way * out_by + _way.orthogonal() * side
 
@@ -351,6 +518,18 @@ func _side(mat: Material, a: Vector2, b: Vector2, z0: float, z1: float, middle: 
 
 # a deck from `from` to `to` metres out, `half` to either side of `side`, on posts
 func _deck(from: float, to: float, half: float, top: Material, side := 0.0, z := DECK, thick := 0.45, posts := true) -> void:
+	if from < 0.0:      # (from the walk a ramp goes up to it: cut off square it lay there like a box)
+		var g := [_at(from - 0.6, side - half), _at(from - 0.6, side + half), _at(-0.7, side + half), _at(-0.7, side - half)]
+		var v := []
+		for i in 4: v.append(Vector3(g[i].x, TOP + 0.02 if i < 2 else z, -g[i].y))
+		var flat := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+		_mb.quad(top, v[0], v[1], v[2], v[3], Vector3(-_way.x * (z - TOP), -0.1 - from, _way.y * (z - TOP)).normalized(), flat, Vector2.ZERO, Color.WHITE)
+		for s: float in [1.0, -1.0]:
+			var low: Vector3 = v[1] if s > 0.0 else v[0]
+			var high: Vector3 = v[2] if s > 0.0 else v[3]
+			var aside := _way.orthogonal() * s
+			_mb.quad(S._M["fascia"], low, Vector3(high.x, low.y, high.z), high, low, Vector3(aside.x, 0.0, -aside.y), flat, Vector2.ZERO, Color.WHITE)
+		from = -0.7
 	var r := [_at(from, side - half), _at(from, side + half), _at(to, side + half), _at(to, side - half)]
 	_flat_quad(top, r[0], r[1], r[2], r[3], z)
 	var mid := _at((from + to) * 0.5, side)
@@ -576,6 +755,26 @@ func _floats(long: float, g: float) -> void:
 		a += 4.7
 
 
+# For the sea (sea.gdshader): where a wall or broken stone stands in it, 1 on a map of the whole shore, no surf rolls up and no sand
+# shines through. The plan calls most of that a beach.
+var _edge: ImageTexture
+var _edge_at := Vector4.ZERO      # its corner, metres east and north, and its size
+func tell_sea(mats: Array, shown: bool) -> void:
+	if shown and _edge == null and not chains.is_empty():
+		var box := Rect2(chains[0][0].w, Vector2.ZERO)
+		for chain in chains: for c: Dictionary in chain: box = box.expand(c.w)
+		box = box.grow(60.0)
+		_edge_at = Vector4(box.position.x, box.position.y, box.size.x, box.size.y)
+		var img := Image.create(512, 512, false, Image.FORMAT_L8)
+		var half := Vector2(17.0, 17.0) / box.size * 512.0
+		for chain in chains: for c: Dictionary in chain:
+			if c.what in [WALL, ROCKS]: img.fill_rect(Rect2i((c.w + c.o * 7.0 - box.position) / box.size * 512.0 - half, half * 2.0), Color.WHITE)
+		_edge = ImageTexture.create_from_image(img)
+	for m: ShaderMaterial in mats:
+		m.set_shader_parameter("shore_built", _edge if shown else null)
+		m.set_shader_parameter("built_at", _edge_at if shown else Vector4.ZERO)
+
+
 # all of it as meshes, each with its materials: the sheets, and what was built (which throws shadows)
 var meshes: Array = []
 var built: ArrayMesh
@@ -662,8 +861,9 @@ func _section(b: _Strip, c: Dictionary) -> void:
 	var wall := smoothstep(0.3, 0.8, k.b)
 	var stone := maxf(k.r, wall)
 	var e: float = c.e
-	var top := lerpf(lerpf(TOP, 0.13, k.r), 0.36, wall)
-	var foot := lerpf(top, -0.42, wall)
+	var top := lerpf(lerpf(TOP, 0.13, k.r), 0.36 if c.get("open", false) else COPING, wall)
+	# (it goes straight down into the water, but where broken stone is heaped against it)
+	var foot := lerpf(top, lerpf(-1.3, -0.42, smoothstep(0.58, 0.66, _heaped(c.w))), wall)
 	var fall := lerpf(lerpf(0.25, 0.16, k.a), lerpf(0.45, 0.30, wall), stone)      # how steep it goes down from there
 	fall /= 1.0 + k.a * (1.9 * noise(c.w / 9.0 + Vector2(1.3, 6.1)) - 0.62 + 0.25 * float(S.hsh(c.w.y, c.w.x, 434)))      # (a marsh's edge has bites and points)
 	var toe := (foot + 1.9) / fall
@@ -681,7 +881,7 @@ func _section(b: _Strip, c: Dictionary) -> void:
 	b.add(q, top, o3, Vector2(0.0, c.run), face, k)
 	b.add(q, top, Vector3.UP, Vector2(0.0, c.run), low, k)
 	b.add(q - c.o * 0.8, top, Vector3.UP, Vector2(0.8, c.run), low, k)
-	for f: float in [0.3, 0.65]:
+	for f: float in [lerpf(0.3, 0.006, wall), 0.65]:      # (behind a coping the walk lies lower)
 		var u := lerpf(0.8, deep, f)
 		b.add(q - c.o * u, TOP + lift, Vector3.UP, Vector2(u, c.run), low, k)
 	b.add(q - c.o * (deep + 2.4), TOP + lift, Vector3.UP, Vector2(deep + 2.4, c.run), low, k)

@@ -1,7 +1,28 @@
 [
  {
-  "name": "gl_price2",
-  "run": "for s in walls.gdshader mason.gdshader; do bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --all; bash $GITHUB_WORKSPACE/.github/pictures/radv/cost.sh $s --low; done",
-  "on": "ubuntu-24.04"
+  "name": "s_st01",
+  "town": "giant",
+  "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63",
+  "pad": 120,
+  "asks": [
+   "8|s_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;s_fa:683,496,419.9,326,-1.020,14.75,6,clear,72;s_fb:673,503,419.9,326,-1.020,14.75,6,clear,72",
+   "bare 1|b_st01:125,374,415.5,56,-1.019,14.75,6,clear,63;b_fa:683,496,419.9,326,-1.020,14.75,6,clear,72"
+  ]
+ },
+ {
+  "name": "s_st03",
+  "town": "giant",
+  "cut": "326,343,109.0,235,-0.706,15.25,4,clear,72",
+  "pad": 120,
+  "asks": [
+   "8|s_st03:326,343,109.0,235,-0.706,15.25,4,clear,72;s_walk:280,374,49.1,235,-0.537,15.25,4,clear,63"
+  ]
+ },
+ {
+  "name": "s_small",
+  "town": "natural",
+  "asks": [
+   "8|s_eye1:39,-94,25,133,-0.7,9.3,6,clear,63;s_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;s_park:0,10,170,200,-0.1;s_building:70,-294,95,225,-0.05"
+  ]
  }
 ]

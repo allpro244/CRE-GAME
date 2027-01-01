@@ -863,8 +863,8 @@ func _street_light(on: bool, day: Dictionary) -> void:
 	bounce_light.visible = false
 	sky_light.visible = false
 	street_light.light(day)
-	var hold := PhotoLook.HOLD if PhotoLook.has("camera") else Vector2(1.0, 0.0)
-	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, day.dome_light.dot(Vector3(0.3, 0.59, 0.11)), 0.0))
+	_open_dome = day.dome_light.dot(Vector3(0.3, 0.59, 0.11))
+	_hold_shade()
 	if is_instance_valid(world):
 		if world.get("roofs_mat") is ShaderMaterial: world.roofs_mat.set_shader_parameter("canyon_strength", 0.0)
 		for walls in [world.get("wall_mat")] + world.get("wall_mats").values():
@@ -898,7 +898,6 @@ var meter: CameraAttributesPractical      # city.gd's
 
 func _photo_camera(el: float, dull: float) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.adjustment_color_correction = PhotoLook.curve()
 	env.adjustment_saturation = 1.0
 	_grade_key = Vector3(-1, -1, -1)      # (the other look builds its table again)
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
@@ -908,6 +907,7 @@ func _photo_camera(el: float, dull: float) -> void:
 	env.glow_hdr_luminance_cap = 3.0      # (a lens scatters about a hundredth of the light: no halo round a white wall)
 	if photo_pass != null: photo_mat.set_shader_parameter("grade", 0.0)
 	_gain = PhotoLook.expose(el, PhotoLook.clearness(_haze, month)) * lerpf(1.0, 2.6, dull)
+	_closed = dull
 	env.set_meta("studio_exposure", _gain * PhotoLook.ALONE / PhotoLook.CLIP)
 	_open_up()
 
@@ -922,8 +922,13 @@ var _sky_seen := 0.55
 var _sky_to := 0.55
 var _looked_at := Vector3(INF, 0.0, INF)
 func _look_up(delta: float) -> void:
-	if not PhotoLook.has("camera") or _eye_off > 250.0 or not is_instance_valid(world): return
 	var cam := get_viewport().get_camera_3d()
+	if cam != null and view_dist == 0.0:      # (on foot nobody tells how high the eye is: up a tower it sees what the map sees)
+		var off := maxf(cam.global_position.y, 0.0) * 1.6
+		if absf(off - _eye_off) > 0.5 + 0.02 * _eye_off:
+			_eye_off = off
+			_open_up()
+	if not PhotoLook.has("camera") or _eye_off > 250.0 or not is_instance_valid(world): return
 	if cam == null or (meter != null and cam.attributes == meter): return
 	var at := cam.global_position - cam.global_basis.z * minf(view_dist, _eye_off * 2.0)
 	if Vector2(at.x - _looked_at.x, at.z - _looked_at.z).length() > 8.0:
@@ -936,9 +941,26 @@ func _look_up(delta: float) -> void:
 	_open_up()
 
 
+# how near a street the eye is: 1 from 60 m down, 0 from 250 m up
+func _nearness() -> float:
+	return 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(_eye_off, 1.0)))
+
+
+var _open_dome := 1.0      # the sky's light on an open place
+var _closed := 0.0         # how far the cloud has closed: under a lid of it all light is shade, and there is none to open up for
+
+func _hold_shade() -> void:
+	if not street_light_on: return
+	var hold := Vector2(lerpf(PhotoLook.HOLD.x, PhotoLook.HOLD_NEAR, _nearness() * (1.0 - _closed)), PhotoLook.HOLD.y) if PhotoLook.has("camera") else Vector2(1.0, 0.0)
+	RenderingServer.global_shader_parameter_set("city_light_hold", Vector4(hold.x, hold.y, _open_dome, 0.0))
+
+
 func _open_up() -> void:
+	_hold_shade()
 	if not PhotoLook.has("camera"): return
-	var near := 1.0 - smoothstep(log(60.0), log(250.0), log(maxf(_eye_off, 1.0)))
+	var near := _nearness()
+	var curve := PhotoLook.curve(near * (1.0 - _closed))
+	if env.adjustment_color_correction != curve: env.adjustment_color_correction = curve
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if meter != null and cam != null and cam.attributes == meter:
 		env.tonemap_exposure = _gain / PhotoLook.CLIP
@@ -972,7 +994,9 @@ const CityAir := preload("res://city_air.gd")
 var compositor := Compositor.new()       # city.gd's camera has it
 var city_air: CompositorEffect
 var shafts := false                      # the look before has light shafts (set_tier)
-var _air_day := {}                       # the light of the haze while the engine's fog stands in for the pass
+var _air_day := {}                       # the light of the haze
+var _air_fog := false                    # the engine's fog stands in for the pass
+var _haze_from := -1e9                   # how far off it begins, as last told
 
 func _photo_air(day: Dictionary) -> void:
 	var on := PhotoLook.has("air") and not day.is_empty()
@@ -986,24 +1010,41 @@ func _photo_air(day: Dictionary) -> void:
 	# (see-through things are drawn after the pass: those seen from afar thin out by as much)
 	RenderingServer.global_shader_parameter_set("air_lost", PhotoLook.lost(_haze, day.clear) if pass_on else 0.0)
 	env.volumetric_fog_enabled = shafts and not on
-	_air_day = day if on and not pass_on else {}
-	if _air_day:
+	_air_day = day if on else {}
+	_air_fog = on and not pass_on
+	_haze_from = -1e9
+	if _air_fog:
 		# (the engine's fog has one colour for the whole picture: what is seen to the horizon, sea and far land, brings its own)
 		RenderingServer.global_shader_parameter_set("day_low", Vector4(day.low.x, day.low.y, day.low.z, PhotoLook.lost(_haze, day.clear)))
-		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density = PhotoLook.lost(_haze, day.clear)
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_curve = 0.5
 		env.fog_aerial_perspective = 0.0
 		env.fog_sun_scatter = 0.0
 		env.fog_height_density = 0.0
-		_look_fog()
+	if on: _look_fog()
 
 
 func _look_fog() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var v := -cam.global_transform.basis.z if cam else Vector3(0, -0.6, -0.8)
-	# (and with it comes more blue than red, which one number for all three colours can't say: so the colour says it)
-	var c := PhotoLook.screen(PhotoLook.glow(v, _air_day) * Vector3.ONE.lerp(PhotoLook.takes(_air_day.clear), 0.8))
-	if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
+	if _air_fog:
+		# (and with it comes more blue than red, which one number for all three colours can't say: so the colour says it)
+		var c := PhotoLook.screen(PhotoLook.glow(v, _air_day) * Vector3.ONE.lerp(PhotoLook.takes(_air_day.clear), 0.8))
+		if absf(c.g - env.fog_light_color.g) > 0.004 or absf(c.r - env.fog_light_color.r) > 0.004: env.fog_light_color = c
+	# It begins where the pass does (city_air.gd CLEARED), and the shaders that lay their own are told: sea and far land on Low and
+	# Medium, from High up what is see-through and comes after the pass.
+	var from: float = CityAir.CLEARED * CityAir.nearest_ground(cam.global_position.y, v, cam.global_basis.y / cam.get_camera_projection().y.y) if cam else 0.0
+	if absf(from - _haze_from) <= 1.0 + 0.02 * from: return
+	_haze_from = from
+	RenderingServer.global_shader_parameter_set("day_side", Vector4(_air_day.side.x, _air_day.side.y, _air_day.side.z, from))
+	if not _air_fog: return
+	# The engine's exponential fog can't begin there, its depth fog can: with a curve of 0.5 and this end it takes what the haze
+	# takes to within an eighth, over the 18 km it reaches on a clear day.
+	var lost := PhotoLook.lost(_haze, _air_day.clear)
+	var dull := smoothstep(1e-4, 4e-4, lost)
+	env.fog_density = lerpf(0.8, 1.0, dull)      # (the most it takes: in rain, snow and fog all)
+	env.fog_depth_begin = from
+	env.fog_depth_end = from + lerpf(1.386, 2.4, dull) / lost
 
 
 # all of it at once, for a picture
@@ -1144,7 +1185,8 @@ func _far_look() -> void:
 		far_shore.begin(_coast[0], _coast[1], _coast[2])
 	if is_instance_valid(far_shore):
 		far_shore.visible = on
-		if on: far_shore.set_tier(0 if PhotoLook.lean else tier)
+		var full: bool = tier == 2 and is_instance_valid(world) and world.get("finish_quality") in ["extreme", "ultra"]
+		if on: far_shore.set_tier(0 if PhotoLook.lean else 3 if full else tier)
 	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
 
 

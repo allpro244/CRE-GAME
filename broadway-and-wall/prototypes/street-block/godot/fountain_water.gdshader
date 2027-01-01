@@ -6,6 +6,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 global uniform vec4 photo_look;     // the photographic look (photo_look.gd); its last number is the water
 global uniform float air_lost;      // what the air takes of a light a metre (atmosphere.gd), where a pass draws the haze before this
+global uniform vec4 day_side;          // its last number: how far off that haze begins
 
 uniform vec4 tint : source_color = vec4(0.25, 0.55, 0.6, 1.0);
 uniform float clarity = 0.55;
@@ -58,6 +59,6 @@ void fragment() {
 		}
 		ALBEDO = vec3(0.030, 0.036, 0.021);
 		SPECULAR = 0.3536;      // (a fiftieth, straight down)
-		ALPHA = (1.0 - 0.05 * (1.0 - pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0))) * exp(-air_lost * length(VERTEX));
+		ALPHA = (1.0 - 0.05 * (1.0 - pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0))) * exp(-air_lost * max(length(VERTEX) - day_side.w, 0.0));
 	}
 }

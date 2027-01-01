@@ -100,6 +100,13 @@ const FEET := {
 	"site/car_mixer": [[-1.25, -4.1, 1.25, 4.1, 3.6]],
 	"site/car_truck": [[-1.20, -3.7, 1.20, 3.7, 3.5]],
 	"site/site_dumpster": [[-1.25, -3.2, 1.25, 3.2, 2.0]],
+	# and in the open lots (open_lots.gd)
+	"site/site_trailer": [[-1.25, -4.9, 1.25, 4.9, 3.2]],
+	"site/digger_base": [[-1.45, -2.2, 1.45, 2.2, 3.0]],
+	"site/site_beams": [[-1.0, -3.5, 1.0, 3.5, 0.8]],
+	"site/site_pallets": [[-2.05, -0.6, 2.05, 0.6, 1.15]],
+	"site/site_lumber": [[-0.64, -2.5, 0.64, 2.5, 0.92]],
+	"site/site_toilet": [[-0.58, -0.58, 0.58, 0.58, 2.2]],
 	"site/truck_base": [[-1.35, -6.3, 1.35, 5.8, 3.0], [-3.0, -3.0, -1.35, -2.2, 1.0], [1.35, -3.0, 3.0, -2.2, 1.0], [-3.0, 5.0, -1.35, 5.8, 1.0], [1.35, 5.0, 3.0, 5.8, 1.0]],
 }
 const CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]       # a parked one (streets.gd LIFE_CARS)
@@ -197,6 +204,17 @@ func ready() -> bool:
 	return _jobs.is_empty()
 
 
+# has all that stands round p been filed? (if not it is wanted now: flow_live.gd asks again)
+func filed(p: Vector2, reach := 8.0) -> bool:
+	var all := true
+	for sq in _squares(p, reach):
+		if not _done.has(sq): all = false
+	if all and _jobs.is_empty(): return true
+	if not all: want(p, reach)
+	work(400)
+	return false
+
+
 # files what is wanted until `us` microseconds are gone (0: all of it). True when nothing is left.
 func work(us: int) -> bool:
 	var t0 := Time.get_ticks_usec()
@@ -247,7 +265,11 @@ func _file_yards(sq: Vector2i) -> void:
 			var s := _stand(it[0], it[1])
 			if it[0] in CARS: s[0].car = it
 			mine.append_array(s)
-		for part in y.get("parts", []):             # garden walls, containers, guard posts, paving (streets.gd _draw_pad)
+		for m in y.get("machines", []):
+			if FEET.has("site/" + m[0]): mine.append_array(_stand("site/" + m[0], m[1]))
+		for h in y.get("heaps", []):                # (soil; what grows in a garden's boxes is in them)
+			if not h[1] is Vector2: mine.append(_box(Vector2(h[0].x, -h[0].y), Vector2.RIGHT, h[1] * 0.7, h[1] * 0.7, 0.15, 0.15 + h[2]))
+		for part in y.get("parts", []) + y.get("solids", []):      # garden walls, containers, guard posts, paving (streets.gd _draw_pad)
 			var r: PackedVector2Array = streets._rect(part[0], part[1], part[2], part[3])
 			if float(part[7]) <= 0.0 and float(part[2]) * float(part[3]) > 8.0: _pave(r, 0.15 + float(part[4]))
 			if float(part[7]) < 0.3 or float(part[4]) > 1.2: continue
@@ -444,7 +466,16 @@ func height(x: float, z: float) -> float:
 # solid ground a car or a person may stand on
 func land(p: Vector2) -> bool:
 	if dropper == null or dropper._polys.get("land", {}).is_empty(): return true
-	return dropper.on("land", p) and not dropper.on("pond", p)
+	for off in NEAR:
+		if dropper.on("land", p + off): return not (dropper.on("pond", p) and dropper.on("pond", p + NEAR[1]))
+	return false
+
+
+# Geometry2D.is_point_in_polygon counts the sides a line from the point crosses, and is wrong where that line meets a corner: one
+# point in a street was no land (World City, -729.3458, 600.1716). So whoever acts on it asks again a hand's width away.
+const NEAR := [Vector2.ZERO, Vector2(0.11, 0.07), Vector2(-0.07, 0.11)]
+static func within(p: Vector2, ring: PackedVector2Array) -> bool:
+	return Geometry2D.is_point_in_polygon(p, ring) and Geometry2D.is_point_in_polygon(p + NEAR[1], ring)
 
 
 # ------------------------------------------------------------------ the car against them
@@ -495,7 +526,8 @@ func _touch(o: Solid, m: Vector2, f: Vector2, s: Vector2, half: Vector2) -> Arra
 				var gap := at - o.at
 				var l := gap.length()
 				if l >= o.r: return []
-				return [gap / l, o.r - l, at]
+				# (its middle on the very edge of the car: there is no way from the one to the other)
+				if l > 1e-4: return [gap / l, o.r - l, at]
 			if half.y - absf(b) < half.x - absf(a): return [-s * signf(b + 1e-9), half.y - absf(b) + o.r, o.at]
 			return [-f * signf(a + 1e-9), half.x - absf(a) + o.r, o.at]
 		EDGE:
@@ -629,6 +661,7 @@ func _knock(c, o: Solid, n: Vector2, deep: float, at: Vector2) -> float:
 	if b != null:
 		part = float(b.k["mass"]) / (float(b.k["mass"]) + float(c.k["mass"]))
 		b.p -= n * deep * (1.0 - part)
+		b.box()
 	c.p += n * deep * part
 	var rel: Vector2 = c.speed_at(at) - (b.speed_at(at) if b != null else Vector2.ZERO)
 	var into := rel.dot(n)

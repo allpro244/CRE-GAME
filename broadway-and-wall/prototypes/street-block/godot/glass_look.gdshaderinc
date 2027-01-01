@@ -396,6 +396,8 @@ vec4 town_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel) {
 	// (a design's colour is that of its whole wall, its dark windows in it, mason.gd _wall_seen: take them out, they are drawn below)
 	float dark = min(glazed, 0.8);
 	wall = clamp((wall - dark*vec3(0.075, 0.09, 0.10))/(1.0 - dark), vec3(0.025), vec3(0.85));
+	float tone = dot(wall, vec3(0.2126, 0.7152, 0.0722));      // (in the tones the walls are drawn in, wall_look.gdshaderinc wall_paint)
+	wall *= (min(tone, 0.16) + 0.34*max(tone - 0.16, 0.0) + 0.21*max(tone - 0.45, 0.0))/max(tone, 0.001);
 	// roofs are gravel, membrane and paint: pale or dark, each its own
 	float pale = 0.14 + 0.5*hash(vec2(floor(summit*3.0), 3.0));
 	vec3 n = normalize(mix(vec3(out_of.x, 0.0, -out_of.y), vec3(0.0, 1.0, 0.0), roof_share));

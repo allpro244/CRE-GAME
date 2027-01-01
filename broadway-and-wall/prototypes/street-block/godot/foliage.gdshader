@@ -54,11 +54,12 @@ void vertex() {
 		vec4 form;
 		vec4 hue;
 		tree_dice(origin, form, hue);
-		mat3 turned = mat3(MODEL_MATRIX);
-		float big = length(MODEL_MATRIX[0].xyz);
+		float age = tree_grown(form, hue, COLOR.a);
+		mat3 turned = mat3(MODEL_MATRIX)*age;
+		float big = length(MODEL_MATRIX[0].xyz)*age;
 		vec2 grown = tree_size(form);
 		float size = big*max(UV2.y,0.3);
-		float full = FINE ? (UV2.x > 1.05 ? 1.45 : 1.2)*sqrt(grown.x) : 1.0;      // (a wider crown has more leaves, not thinner ones)
+		float full = FINE ? (UV2.x > 1.05 ? 1.08 : 1.2)*sqrt(grown.x) : 1.0;      // (a wider crown has more leaves, not thinner ones; the light copy's few sprays are large as they are)
 		vec3 from_stem = turned*(VERTEX-CUSTOM0.xyz)*full;
 		vec3 at = turned*tree_bend(CUSTOM0.xyz, form, hue);
 		vec3 mid = turned*tree_mid(crown_mid, form);
@@ -76,20 +77,20 @@ void vertex() {
 		float pixel = pixel_share*distance(MODEL_MATRIX[3].xyz+at,MAIN_CAM_INV_VIEW_MATRIX[3].xyz)
 			*(IN_SHADOW_PASS ? 0.00107 : 2.0/(PROJECTION_MATRIX[0][0]*VIEWPORT_SIZE.x));
 		in_crown = vec4(at,pixel);
-		tint = COLOR.rgb*tree_green(hue);
-		grain = cells*clamp(big,0.8,2.1)*max(1.0,UV2.x)*full;      // (as below)
+		tint = tree_tint(COLOR.rgb)*tree_green(hue);
+		grain = cells*clamp(big,0.4,2.1)*max(1.0,UV2.x)*full;      // (as below)
 		grain = max(min(grain,3.0),grain*exp2(-floor(max(0.0,log2(pixel*grain/(size*full*0.36)))+0.8*fract(dot(NORMAL,vec3(53.1,17.8,31.2))))));
 		// where it is in its crown, in halves of it from its middle
 		skin = vec4((at-mid)/reach,hue.w);
 		vec2 year = tree_year(hue, city_season);
 		sun_way = vec4(day_sun.xyz/reach,year.x);
-		gold = vec4(tree_gold(hue, photo_gold)*COLOR.rgb,year.y);
+		gold = vec4(tree_gold(hue, photo_gold)*tree_tint(COLOR.rgb),year.y);
 		// The crown shades itself by the sums in fragment(), which hold at any distance; the shadow map would draw each spray's
 		// hard shadow on the next. So what casts the shadow is pressed flat onto the crown's far side, down the light: what lies
 		// behind the tree gets the same shadow as before.
 		vec3 sun = day_sun.xyz;
 		float ahead = IN_SHADOW_PASS ? max(dot(at-mid,sun)+0.35/length(sun_way.xyz),0.0) : 0.0;
-		VERTEX = (at-sun*ahead)*turned/(big*big);      // (back into the tree's own metres: it is turned and scaled, never stretched)
+		VERTEX = tree_back(at-sun*ahead,mat3(MODEL_MATRIX));
 	} else {
 		// a bigger tree has more leaves, not bigger ones
 		grain = cells*clamp(length(MODEL_MATRIX[0].xyz),0.8,2.1)*max(1.0,UV2.x);
@@ -166,23 +167,25 @@ void fragment() {
 	float edge = (fringe-0.5)*0.42*(1.0-smoothstep(1.2,3.1,span));
 	float bound = rim+0.18*(spray-0.5)+edge+shape/max(1.0,rim*rim);
 	float clump = (1.0-smoothstep(0.59,1.0,bound))*(1.0-smoothstep(0.87,1.03,rim));
+	// (on photographs one sees through a crown here and there, and its outline is twigs: the clumps too stand apart, the more the farther out)
+	if (FINE) clump *= step(mix(0.16,0.62,rim*rim)*(1.0-smoothstep(1.6,3.2,span)),fract(fringe*7.31+spray));
 	float leafa = mix(leaves,clump*step(fall*1.05,spray),cluster);
-	if (photo) leafa *= step(0.05+0.55*fringe*fringe,abs(dot(normalize(NORMAL),VIEW)));      // (a spray seen from its edge is a line, and no leaf is)
+	if (photo) leafa *= step(0.05+0.55*fringe*fringe,abs(dot(normalize(NORMAL),IN_SHADOW_PASS ? vec3(0.0,0.0,1.0) : VIEW)));      // (a spray seen from its edge is a line, and no leaf is)
 	// and the card shows its twig: the stem, and side shoots off it, forward and alternate, thinner toward the rim
 	float v = abs(uv.y-0.5);
 	float thin = pixel_share*fwidth(uv.y);
 	float stem = step(v,max(0.007+0.008*(1.0-uv.x),0.45*thin));   // (never under a pixel wide, or it breaks into specks)
-	stem *= step(uv.x,0.9)*step(thin,0.05);
+	stem *= step(uv.x,0.9)*step(thin,photo ? mix(0.05,0.30,fall) : 0.05);
 	float twig = stem;
 	if (fall > 0.0 || every_leaf) {   // (in leaf the shoots are not drawn at all)
 		float along = (uv.x-v*0.85)*7.0+step(0.5,uv.y)*0.5;
 		float px = pixel_share*fwidth(along);
 		float shoot = abs(fract(along+0.2*(h1(vec2(floor(along),1.7)+own)-0.5))-0.5);
 		if (photo) {
-			// (from the air a bare crown is a haze of twigs: each as wide as a pixel can still hold, until they are too many)
+			// (from the air a bare crown is a haze of twigs: each as wide as a pixel can still hold, and the fewer of them)
 			float wide = max(0.032*(1.15-rim),min(0.30*px,0.25));
-			float there = h1(vec2(floor(along),floor(uv.x*7.0))+own);
-			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.30+0.52*smoothstep(0.05,0.40,px),there))*step(0.36,fract(spray*7.7));
+			float there = h1(vec2(floor(along),step(0.5,uv.y))+own);
+			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.25+0.55*smoothstep(0.05,0.40,px),there))*step(0.30,fract(spray*7.7));
 		} else {
 			twig = max(twig,(1.0-smoothstep(0.02,0.085*(1.15-rim),shoot))*step(rim,0.9)*(1.0-smoothstep(0.12,0.3,px)));
 		}
@@ -213,15 +216,21 @@ void fragment() {
 			if (!FINE) light *= mix(1.0,clamp(1.0+2.8*(branch_light-0.90),0.3,1.7),1.0-fall);      // (boughs by the other look's two waves, worked out above for it anyway)
 			float sunny = light.x;
 			// Close up a leaf has the sun or has it not: as many have it as the sums say, and the rest get a little through the others.
+			// So it is with the clumps that stand for them farther off, the less the more leaves a pixel holds.
 			float leafy = 1.0-smoothstep(0.012,0.075,pixel);
 			float luck = fract(one*57.31+0.13);
-			sunny = mix(sunny,0.10*sunny+1.15*smoothstep(luck-0.22,luck+0.22,sunny*0.80),0.8*leafy);
+			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
+			float apart = (FINE ? max(0.8*leafy,0.45*(1.0-smoothstep(0.10,0.80,pixel))) : 0.8*leafy)*(1.0-is_twig);
+			sunny = mix(sunny,0.10*sunny+1.15*smoothstep(luck-0.22,luck+0.22,sunny*0.80),apart);
 			n = normalize(n+loose*0.9*(1.0-cluster));
 			// With the sun behind it a leaf shows the light that came through it, yellower than what it gives back.
 			float behind = 0.5-0.5*dot(to_eye,sun);
-			vec3 own_green = photo_leaf*tint*mix(vec3(1.70,1.52,0.90),vec3(1.0),smoothstep(0.06,0.20,city_season));
-			vec3 its = mix(own_green,gold.rgb,turned_by(sun_way.w+0.07*(one-0.5)))*(0.80+0.40*one)*mix(vec3(0.94,0.97,1.08),vec3(1.25,1.30,0.50),behind);
-			float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
+			// Close up it is the pure green of a leaf, with 1.3 to 1.9 times as much green as red (two photographs taken under street
+			// trees); a crown from the air, with its sheen, twigs and dust, has 1.2 times as much.
+			vec3 own_green = photo_leaf*tint*tree_spring(city_season)*mix(vec3(1.0),vec3(0.78,1.03,0.72),leafy);
+			// (it turns leaf by leaf, from the top and the sunny side down; from afar one clump in ten shines)
+			float when = sun_way.w+0.07*(one-0.5)+0.05*(skin.y+dot(skin.xz,sun.xz));
+			vec3 its = mix(own_green,gold.rgb,turned_by(when))*mix(0.80+0.40*one,0.79+1.05*one*one*one*one,cluster)*mix(vec3(0.97,0.98,1.03),vec3(1.25,1.30,0.50),behind);
 			// (ALBEDO carries the sun's share, so the sky's light is divided by it)
 			sunny = max(sunny,0.03);
 			ALBEDO = mix(its,mix(TWIG,TWIG_SNOW,city_snow)*(0.7+0.6*spray),is_twig)*sunny;
@@ -229,8 +238,10 @@ void fragment() {
 			BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
 			ROUGHNESS = mix(0.8,0.55,leafy);
 			SPECULAR = 0.36*sqrt(min(sunny,1.0))*mix(0.7,1.0,leafy)*(1.0-is_twig);      // (a waxy leaf's sheen, where the sun gets to it)
+			vec3 sky = light.y/sunny*mix(SKY_THROUGH,vec3(1.0),is_twig);
 			IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
-			IRRADIANCE.rgb *= light.y/sunny*mix(SKY_THROUGH,vec3(1.0),is_twig);
+			IRRADIANCE.rgb *= sky;
+			if (IRRADIANCE.a == 0.0) EMISSION = ALBEDO*sky_short(sky);
 		}
 	} else {
 		float sunlit = mix(shade, 0.26+0.37*spray+0.20*fringe, cluster);

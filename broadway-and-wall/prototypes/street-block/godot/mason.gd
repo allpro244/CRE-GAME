@@ -572,7 +572,6 @@ func _of_their_time(cls: String, year: int) -> Array:
 
 
 # The town's own signature towers, each at most once: its tallest buildings of the right years, a little over half of them.
-# (src/godot/landmarks.ts has given some of the very tallest one of its forms by now: those lots are not in `vols`.)
 var _landmarks := {}          # the tower -> the lot it stands on
 
 func _towers(vols: Dictionary) -> void:

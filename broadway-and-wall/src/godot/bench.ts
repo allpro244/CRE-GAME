@@ -437,7 +437,7 @@ async function script(send: (m: object) => void): Promise<void> {
   // ---------------------------------------------------------------- 2. the camera
   const QS = ["low", "medium", "high", "max", "extreme", "ultra"];
   const PASSES = ["pan", "zoom", "orbit", "flylow"];
-  const PARTS = ["life", "traffic", "flow", "people", "signs", "marks", "labels", "shadows", "props", "streets", "trees", "furniture", "ground", "wear", "landmarks", "buildings", "webview",
+  const PARTS = ["life", "traffic", "flow", "people", "signs", "marks", "labels", "shadows", "props", "streets", "trees", "furniture", "ground", "wear", "buildings", "webview",
     "sites", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "lightcopies", "leaves", "thinshadows",
     "sdfgi", "volfog", "ssil", "ssr", "ssao", "glow"];   // the last six: the lighting effects (atmosphere.gd set_tier)
   const cams: unknown[] = [];

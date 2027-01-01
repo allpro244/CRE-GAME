@@ -176,9 +176,9 @@ through its spread:
 
 | type | will extend when | fee / bump / paydown, healthy (stretched) |
 |---|---|---|
-| bank | healthy, or stretched with a file > 45 | 1% / +1.5 / 3% (2% / +3.0 / 8%) |
-| life | the same as a bank | 1% / +1.0 / 5% (2% / +2.0 / 10%) |
-| conduit (special servicer) | healthy only; the relationship counts for nothing | 1% / +0.5 / 5% (2% / +1.5 / 10%) |
+| bank | healthy, and the building covers the interest | 1% / +1.5 / 3% (2% / +3.0 / 8%) |
+| life | stretched or better | 1% / +1.0 / 5% (2% / +2.0 / 10%) |
+| conduit (special servicer) | healthy only | 1% / +0.5 / 5% (2% / +1.5 / 10%) |
 | fund | stretched or better | 2% / +3.0 / 0, always |
 | fund that BOUGHT this note | never | — |
 
@@ -263,26 +263,25 @@ Also fixed on the way: the street's carry charged the coupon on construction
 balances that `fundJobs` already capitalises, so every crane's interest was
 paid twice.
 
-5. **One lender file (competitor rebuild step 9.08a).** A firm keeps the
-   player's file: `Rival.lenderRel`, 0-100 by desk, 20 for a stranger, moved
-   by `bumpFile` (debt.ts) on the player's events at the player's amounts —
-   a close +2 (`originateRow`), a performing year +0.6, a tripped covenant
-   −3 and +0.1 a clean quarter while tripped (`markPayments`, at the
-   quarter-end tests; the row's `covTrip`/`cleanQs` are the player's
-   `sweep`/`cleanQs`), a notice at three months in arrears −6, the arrears
-   cured after it +4, keys handed back −12, a foreclosure −10 for the filing
-   and −20 for the courthouse sale (`deedInLieu`). It prices through the same
-   curve (`relCurveAt`, `REL_MAX`): `pickDesk` takes the file's discount off
-   each desk's coupon before choosing, so it is in the row's `ratePct`, and
-   `spreadAdj` reads the curve at the firm's best desk for underwriting. The
-   desk's extension test reads the firm's file at that desk, as it reads
-   yours. The `latePayer`/`loyalBank` quirks no longer price anything. Not yet
-   mapped: the file's advance (`relAdvance`) and crunch ease, which the
-   street's quote does not take, and the events whose paths rivals do not
-   have (a servicing year closing a default file, a job delivered, a note
-   bought, a facility refinancing). Since 9.08b (below) the file no longer
-   prices the coupon; it earns advance, the crunch ease and the desk's
-   patience with an extension.
+5. **One lender file, made of what happened (2069 report, `lenderfile.rs`).** The
+   0 to 100 score is gone. It moved by amounts set by eye, gave nothing for years
+   of paying a loan across several buildings, and by the end changed almost
+   nothing: whether an insurer short of capital gave more time. A borrower's file
+   at a lender is now its history: borrowing since, loans closed, money lent,
+   months paid and months late, and its share of what the borrower owed anyone
+   over five years (`GameState.lenderFiles`, `Rival.owed5`; private owners' off
+   their loans). Two things read it, for every borrower alike:
+   - **A bank's rate.** 12.9 basis points off at the whole of a borrower's
+     lending over five years (Bharath, Dahiya, Saunders and Srinivasan), less in
+     easy credit and more in a crunch, 20 points of swing (Bolton, Freixas,
+     Gambacorta and Mistrulli, BIS WP 417). Nothing while a loan there is late,
+     nor for ten years after that bank lost money on the borrower.
+     Insurers, the agency and the bond lender give nothing for it: the rate they
+     quote is what the loan sells for.
+   - **The credit page's lender pillar:** months with every loan paid, of the
+     months with a loan, over the ten years a lender looks back (`payLog`).
+   More time at a loan's date is decided by what the lender can carry and what the
+   building earns, not by who asks.
 
 6. **The record prices the name (competitor rebuild step 9.08b).** The
    relationship curve (`REL_MAX`, a cap by desk kind set by eye) is gone. For
@@ -488,20 +487,38 @@ Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/00
 
 **What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
 
-## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
+## The portfolio loan is a loan like any other (2069 report)
 
-A crossed facility used to accelerate twelve months after a coverage test
-failed, on a pool paying every dollar on time — reported in play as a 1.25x
-pool against a 1.30x covenant at 58% LTV going to a receiver while the owner
-had an open line. Now it matches the single mortgage: a covenant breach on a
-current pool sweeps every building's surplus into principal until the test
-passes, and never accelerates by itself. Only unpaid debt service
-(`accelWhy: "arrears"`) or an unpaid called maturity (`"maturity"`) accelerate.
-Old saves with an acceleration and no recorded reason are withdrawn if the pool
-was current and unmatured.
+It had its own rule book: every lender gave the same advance less a discount
+for how alike the buildings were, tested value whether or not it does on a
+building, let one be repaid free on any day, forgot a missed payment, and sold
+the buildings three months after the default. It is now a mortgage secured by
+several buildings, and its rules are the mortgage's, read by the same functions
+(`poolquote.rs`, `facility.rs`).
 
-The owner's exits now all work: pay down any amount, cure to the covenant in
-one click, or repay in full, all drawing the line beyond cash (the automatic
-cure still pays only from cash). An accelerated pool can be redeemed whole, or
-taken out by any desk other than the one that called it, up to the receiver's
-sale.
+| | A loan on one building | On several |
+|---|---|---|
+| Size | value, coverage and debt yield at that lender | the same limits on the buildings together |
+| Rate | the lender's expected loss, matched to others' offers | the same; trouble at one building alone matters less (`shared_vol`) |
+| Lease risk | cash held for tenants leaving soon | read on all the leases as one roll |
+| Tests | the lender's own: a bank tests coverage and value, others less or nothing | the same |
+| Passing a failed test | cash, then the credit line, never into a building worth less than it owes | the same |
+| Repaying early | the loan's own penalty | the same, on a release too |
+| A missed payment | stays owed, with the balance, until paid | the same |
+| Default | three months late, six months' notice, 14 months to a sale | the same, and all the buildings go to it |
+| At its date | a new loan at the best offer, or cash; a year's grace while interest is paid | the same |
+
+What is its own: a building leaves for the greater of 115% of its share of the
+loan by value and its share by income, so the one that earns the most cannot go
+and leave the empty ones ([a loan agreement with both
+tests](https://www.sec.gov/Archives/edgar/data/1526113/000152611317000017/gnlexhibit105-loanagreement.htm)).
+The debt fund does not write one, since it lends on one building's plan.
+A lender's appraisal is taken at the closing and once a year. A pool past its
+date gets the year of grace and no extension, where a building's loan can be
+extended twice, and a default file on it closes when what was missed is paid,
+not after a year of on-time payments.
+
+A loan signed before this keeps the tests it signed (`ltv_tested`) and owes no
+penalty. Nothing is accelerated for a failed test alone: that starts the cash
+sweep, as before. **Only the player can pool buildings.** Competitors borrow
+building by building.

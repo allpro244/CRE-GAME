@@ -29,7 +29,6 @@ fn matured(s: &mut GameState) -> f64 {
     let ln = s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap();
     ln.maturityM = JsNum(m - 1.0);
     let (balance, lender) = (ln.balance.0, "First Harbor Bank");
-    s.lenderRel.set(lender, JsNum(90.0));
     s.workouts.get_or_insert_with(JsMap::new).set(DEED, serde_json::from_value(json!({ "bbl": DEED, "lender": lender, "startM": m - 1.0, "stage": "notice",
         "cause": "balloon", "cure": balance, "decideM": m + 5.0, "asks": 0, "missedMs": 0 })).unwrap());
     let mood = playerworkout::workout_mood(s, lender, Some(DEED));

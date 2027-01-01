@@ -46,6 +46,7 @@ import { targetCapital } from "@/iface/gen/lenders";
 import { NOTICE_M, FORECLOSE_M } from "@/shared/workout";
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
+import { Mark } from "@/ui/kit/Mark";
 
 /** `q` filters the table by firm or principal name (City → Players' search
  *  box); the league-table summary above it always counts everyone. */
@@ -219,7 +220,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                   <tbody>
                     {stressed.map((r) => (
                       <tr key={r.id}>
-                        <td><button type="button" className="tb-link" onClick={() => setOpen(r.id)}>{r.name}</button></td>
+                        <td><button type="button" className="tb-link" onClick={() => setOpen(r.id)}><Mark kind="firm" name={r.name} />{r.name}</button></td>
                         <td className="n">{r.stressMs}</td><td className="n">{r.bbls.length}</td>
                         <td className="neg">{(r.stressMs ?? 0) < NOTICE_M ? `File to foreclose in ${NOTICE_M - (r.stressMs ?? 0)} mo`
                           : `Foreclosing on one building every 3 mo, the rest within ${Math.max(0, NOTICE_M + FORECLOSE_M - (r.stressMs ?? 0) + 1)} mo`}</td>
@@ -302,7 +303,7 @@ const FIRM_COLS: Col<FirmRow>[] = [
     id: "name", label: "Firm", get: (r) => r.name,
     cell: (r) => (
       <span className={r.you ? "nx-strong-cell" : r.dead ? "nx-dim" : undefined}>
-        {r.name}{r.you ? " (you)" : ""}
+        <Mark kind={r.you ? "you" : "firm"} name={r.name} />{r.name}{r.you ? " (you)" : ""}
       </span>
     ),
   },
@@ -358,7 +359,7 @@ function FirmCard({ r, onBack }: { r: Rival; onBack: () => void }) {
     <>
       <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
         <button type="button" className="btn btn-sm" onClick={onBack}>All firms</button>
-        <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
+        <div className="page-section" style={{ margin: 0 }}><Mark big kind="firm" name={r.name} />{r.name}</div>
         <span className="dim">{statusOf(game, r, m)}{dead && r.distributed ? `, paid investors ${usd(r.distributed)}` : ""}</span>
       </div>
       {view && (

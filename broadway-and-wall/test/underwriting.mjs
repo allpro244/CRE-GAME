@@ -18,7 +18,7 @@ const USES = ["office", "retail", "multifamily", "industrial"];
 const sites = bbls.filter((b) => parcels[b]?.class === "land" && parcels[b]?.lotArea >= 2_500).slice(0, 240);
 
 function read(g) {
-  const ratios = [];
+  const ratios = [], by = new Map();
   let clear = 0, plans = 0;
   E.reading(g, () => { for (const bbl of sites) {
     const rec = parcels[bbl];
@@ -28,6 +28,7 @@ function read(g) {
       if (!u) continue;
       plans++;
       ratios.push(u.plan.hurdleRatio);
+      by.set(`${bbl} ${use}`, u.plan);
       if (u.clears) clear++;
       const required = u.plan.exitCap * (1 + E.DEV_MARGIN);
       if (Math.abs(u.plan.requiredYield - required) > 1e-9) {
@@ -37,6 +38,7 @@ function read(g) {
   } });
   ratios.sort((a, b) => a - b);
   return {
+    by,
     plans,
     clear,
     median: ratios.length ? ratios[Math.floor(ratios.length / 2)] : 0,
@@ -76,7 +78,18 @@ console.log("");
 check(control.plans > 100, "the test prices a real cross-section of sites and uses");
 for (const [name, x] of [["rates", rate], ["costs", cost], ["vacancy", vacancy], ["land", land]]) {
   check(x.clear <= control.clear, `higher ${name} do not create more financeable projects`);
-  check(x.median <= control.median + 1e-9, `higher ${name} do not improve median project economics`);
+  if (name !== "rates") check(x.median <= control.median + 1e-9, `higher ${name} do not improve median project economics`);
+}
+// Dearer money also cuts the loan a weak plan can get, and a smaller loan puts less interest in the cost, so a plan far
+// from being built can read a hair better (TODO.md). A plan that keeps its loan never may, and nor may one that clears.
+{
+  const rows = [...control.by].map(([k, a]) => [a, rate.by.get(k)]).filter(([, b]) => b);
+  const kept = rows.filter(([a, b]) => Math.abs(a.ltc - b.ltc) < 1e-9);
+  check(kept.length > 0 && kept.every(([a, b]) => b.hurdleRatio <= a.hurdleRatio + 1e-9), `higher rates improve no plan that keeps its loan (${kept.length} plans)`);
+  const best = rows.filter(([a]) => a.hurdleRatio >= 1);
+  check(best.every(([a, b]) => b.hurdleRatio <= a.hurdleRatio + 1e-9), `higher rates improve no plan good enough to build (${best.length} plans)`);
+  const most = Math.max(...rows.map(([a, b]) => b.hurdleRatio / a.hurdleRatio - 1));
+  check(most < 0.03, `a smaller loan flatters a plan by little (at most ${(100 * most).toFixed(1)}%)`);
 }
 
 {

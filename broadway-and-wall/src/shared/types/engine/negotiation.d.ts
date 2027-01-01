@@ -56,8 +56,6 @@ export interface StandingBid {
     price: number;
     /** the chance this buyer fails to close if signed (memory; 0 until it has a record) */
     pFail?: number;
-    /** what the seller keeps if it fails */
-    deposit?: number;
     /** the seller's own standing counter to this buyer, if any: never withdrawn by a higher one */
     counter?: number | null;
     /**
@@ -83,15 +81,13 @@ export type SellerMove = {
     final: boolean;
 };
 /**
- * WHAT A BID IS WORTH TO THE SELLER: the price if it closes; if it fails,
- * the deposit kept and the building back, worth its floor F to the seller
- * (the keep-equivalent). EV(b) = (1 - p) b + p (deposit + F). With no record
- * p = 0 and a bid is worth its price. (The design writes the fallback as the
- * next ask A(t+1); a failure surfaces months later, at the close, when the
- * seller's line has moved on, so the floor is the value it is sure of. It
- * matters from PR8, when buyers have records.)
+ * WHAT A BID IS WORTH TO THE SELLER: its price if it closes; if it fails,
+ * the building back, worth its floor F. EV(b) = (1 - p) b + p F. The deposit
+ * it keeps then pays for the months and the second marketing the failure cost
+ * it (liquidated damages: no more than the loss), so a buyer who fails never
+ * leaves a seller better off than one who closes. With no record p = 0.
  */
-export declare function bidEV(price: number, pFail: number, deposit: number, F: number): number;
+export declare function bidEV(price: number, pFail: number, F: number): number;
 /**
  * THE SELLER'S ANSWER IN MONTH t, to every buyer at once (one review a
  * month). The best bid by expected value is accepted when it reaches the

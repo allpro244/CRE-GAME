@@ -63,7 +63,7 @@ jobs:
         run: |
           ok=0
           timeout 400 godot --headless --path /tmp/dev --script "$PWD/tools/check-fast-months.gd" -- \
-            --city=/tmp/payload.json --paces=330,0 --frames=12 --behind=4 > /tmp/run.log 2>&1 || ok=$?
+            --city=/tmp/payload.json --paces=330,0 --behind=4 > /tmp/run.log 2>&1 || ok=$?
           # (the art is not here: a line for each piece of it is left out)
           grep -E "PASS|FAIL|failures=|BARE|SCRIPT ERROR|months, " /tmp/run.log || tail -40 /tmp/run.log
           exit $ok

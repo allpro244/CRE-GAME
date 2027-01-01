@@ -1089,6 +1089,13 @@ func went_on(bbl: String, was: float, now: float, floors: int, steel: bool) -> v
 	steps[bbl] = [stops.pop_front(), stops, STEP_S]
 
 
+# A month on, and it looks no different: what is left to come of the month before comes now.
+func catch_up(bbl: String) -> void:
+	if not steps.has(bbl) or steps[bbl][1].is_empty(): return
+	steps.erase(bbl)
+	W._queue_cell(W.SITE + bbl)
+
+
 func drawn(bbl: String, prog: float) -> float:
 	return minf(steps[bbl][0], prog) if steps.has(bbl) else prog
 

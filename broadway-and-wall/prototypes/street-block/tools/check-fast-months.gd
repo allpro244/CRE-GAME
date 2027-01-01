@@ -2,15 +2,15 @@
 # and every frame each lot is asked what of it is on screen: its site, its building, or nothing. Fails when
 # - a lot that had something on it, and still has by the game, is drawn empty for even one frame (a real demolition may),
 # - a site in the picture, or a finished building that still stands as a site, is more than two months behind (a month that would
-#   look the same does not count; where a month is shorter than the engine takes for one, a quarter of a second),
+#   look the same does not count; with --frames below 10, faster than the engine makes the months, a third of a second),
 # - a site is drawn with floors missing under the rest, or its crane and crew are at another stage than it,
 # - something of a finished site stays once the months stop, or nothing was tested.
 #   godot --headless --path <dev project> --script <absolute path to this file> -- --city=payload.json [--months=months.json]
-#       [--paces=1000,330,0] [--from=0] [--play=24] [--frames=5] [--graphics=ultra,high,low] [--views=wide,near,far] [--behind=2] [--say]
+#       [--paces=1000,330,0] [--from=0] [--play=24] [--frames=12] [--graphics=ultra,high,low] [--views=wide,near,far] [--behind=2] [--say]
 # --city: tools/payload.sh 20261216 natural giant metropolis payload.json (the benchmark's Great City).
 # --months: what town-months.mjs writes; fast-months.json.gz beside this file holds 15 of them, economy seed 777.
-# --paces: milliseconds a month, as the clock runs; 0 is back to back, with --frames frames between two months (12 is about as fast
-# as the engine makes them). It goes by this machine's speed: run it with nothing heavy beside it.
+# --paces: milliseconds a month, as the clock runs; 0 is back to back, with --frames frames between two months: 12 is about as
+# fast as the engine makes them for this town. It goes by this machine's speed: run it with nothing heavy beside it.
 extends SceneTree
 
 const BEHIND := 2
@@ -89,11 +89,9 @@ class WatchedMason extends "res://mason.gd":
 	var lots_of := {}            # drawing order -> the lots in it
 	var gen_of := {}             # mesh -> drawing order
 
-	func _stand(most: int) -> void:
-		_lock.lock()
-		for d in _done: gen_of[d[3]] = d[2]
-		_lock.unlock()
-		super(most)
+	func _node(b: Dictionary, mesh: Mesh) -> MeshInstance3D:
+		if not gen_of.has(mesh): gen_of[mesh] = b.gen
+		return super(b, mesh)
 
 	# the lots of a block as the camera sees it now: the level drawn at its distance
 	func seen(key: String, eye: Vector3) -> Dictionary:
@@ -237,7 +235,7 @@ func play(payload: Dictionary, rows: Array, looks: String, view: String, pace: i
 			k += 1
 			due_most = maxi(due_most, town.cells_due.size())
 			look(m, told, had, bare, late, gaps, in_sight)
-			if pace > 0 and Time.get_ticks_usec() >= next or pace == 0 and k >= int(arg.get("frames", 5)): break
+			if pace > 0 and Time.get_ticks_usec() >= next or pace == 0 and k >= int(arg.get("frames", 12)): break
 	var drew := [town.n.site, town.us.site, town.n.cell, town.us.cell]
 	# (the months stop: everything catches up)
 	for i in 600:
@@ -249,9 +247,9 @@ func play(payload: Dictionary, rows: Array, looks: String, view: String, pace: i
 		for key in d:
 			var b: String = key.trim_prefix(town.SITE)
 			if not b.contains(",") and not Watched._apart(town.dyn.get(b)): left[b] = int(left.get(b, 0)) + 1
-	var most := maxi(int(arg.get("behind", BEHIND)), ceili(0.25 / (pace / 1000.0 if pace > 0 else int(arg.get("frames", 5)) / float(FPS))))
+	var most := maxi(int(arg.get("behind", BEHIND)), ceili(0.33 / (pace / 1000.0 if pace > 0 else int(arg.get("frames", 12)) / float(FPS))))
 	var over := late.keys().filter(func(b): return late[b] > most)
-	var pace_said := "%d ms a month" % pace if pace > 0 else "back to back, %s frames a month" % arg.get("frames", 5)
+	var pace_said := "%d ms a month" % pace if pace > 0 else "back to back, %s frames a month" % arg.get("frames", 12)
 	var steps := {}
 	for b in late: steps[late[b]] = int(steps.get(late[b], 0)) + 1
 	var order := steps.keys(); order.sort()

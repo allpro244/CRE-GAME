@@ -8480,6 +8480,7 @@ func _site_news(bbl: String, was, now: Dictionary) -> void:
 		if was != now and not _same_look(was, now):
 			var floors := maxi(1, int(now.get("floors", 1)))
 			sites.went_on(bbl, float(was.get("prog", 0.0)), float(now.prog), floors, str(now.cls) == "office" or floors > 12)
+		else: sites.catch_up(bbl)
 		return
 	if now.has("foldedInto") or (float(now.get("h", 0.0)) > 0.0 and not (_open_site(now) and float(now.prog) < 0.14)): return
 	if was is Dictionary:

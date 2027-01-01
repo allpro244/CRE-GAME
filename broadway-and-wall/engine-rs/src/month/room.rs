@@ -287,15 +287,26 @@ impl Borrows {
     pub fn reach(&self, avail: f64, debt_a: f64, debt_cap: f64, upto: f64) -> f64 {
         if self.target >= LEAST_WHOLE_LOAN || !(self.target > 0.0) { return price_on(avail, min(debt_a, self.target), debt_cap); }
         let pays = |p: f64| equity_on(p, min(debt_a, self.on_new(p)), debt_cap) <= avail * (1.0 + 1e-9);
-        // with a loan: as far as the ordinary share goes, inside the most it may owe, and while the book still wants one
-        let full = price_on(avail, min(debt_a, WHOLE_LOAN), debt_cap);
-        let owes = (avail + self.most * self.assets - self.debt) / max(0.05, 1.0 + T::BUY_CLOSING - self.most);
-        let wants = if self.target < WHOLE_LOAN / 2.0 { (self.target * self.assets - self.debt) / (WHOLE_LOAN / 2.0 - self.target) } else { f64::INFINITY };
-        let lent = min(min(full, owes), wants * (1.0 - 1e-9));
-        let cash = avail / (1.0 + T::BUY_CLOSING);
+        let (lent, cash) = (self.lent(avail, debt_a, debt_cap), avail / (1.0 + T::BUY_CLOSING));
         let most = if lent > cash && self.on_new(lent) > 0.0 && pays(lent) { lent } else { cash };
         // (a price it borrows for can lie over one it would have to find in cash)
         if most < upto || pays(upto) { most } else { cash }
+    }
+    /// The price it can pay with a loan: as far as the ordinary share goes, inside the most it may owe, and while the book
+    /// still wants one.
+    fn lent(&self, avail: f64, debt_a: f64, debt_cap: f64) -> f64 {
+        let full = price_on(avail, min(debt_a, WHOLE_LOAN), debt_cap);
+        let owes = (avail + self.most * self.assets - self.debt) / max(0.05, 1.0 + T::BUY_CLOSING - self.most);
+        let wants = if self.target < WHOLE_LOAN / 2.0 { (self.target * self.assets - self.debt) / (WHOLE_LOAN / 2.0 - self.target) } else { f64::INFINITY };
+        min(min(full, owes), wants * (1.0 - 1e-9))
+    }
+    /// No less than `reach` with this much equity or less, where a lender goes as far as this or less, but for a sum's own
+    /// rounding. `reach` itself can fall as the money rises: whether the book of a firm that aims at a quarter and owes a
+    /// quarter wants a loan turns on how a sum rounds. So this takes the loan wherever the book is within a dollar of wanting it.
+    pub fn reach_most(&self, avail: f64, debt_a: f64, debt_cap: f64) -> f64 {
+        if self.target >= LEAST_WHOLE_LOAN || !(self.target > 0.0) { return price_on(avail, min(debt_a, self.target), debt_cap); }
+        let (lent, cash) = (self.lent(avail, debt_a, debt_cap), avail / (1.0 + T::BUY_CLOSING));
+        if lent > cash && self.target * (self.assets + lent) - self.debt >= WHOLE_LOAN * lent / 2.0 - 1.0 { lent } else { cash }
     }
     /// The book with one more building in it.
     pub fn with(self, price: f64, loan: f64) -> Borrows { Borrows { debt: self.debt + loan, assets: self.assets + price, ..self } }
@@ -1007,4 +1018,29 @@ pub(super) fn tickets_over(s: &GameState, lp: &super::value::LandPx, recs: Recs,
     let open: Vec<usize> = firms.iter().zip(&known).filter(|(_, k)| k.is_none()).map(|(&i, _)| i).collect();
     let mut found = super::lanes::read(s, lp, recs, open.len(), 6, |lp, recs, k| ticket_over(s, lp, recs, &s.rivals[open[k]], ask)).into_iter();
     known.into_iter().map(|k| k.unwrap_or_else(|| found.next().unwrap())).collect()
+}
+
+#[test]
+fn no_money_reaches_further_than_the_most() {
+    let mut seed = 7u64;
+    let mut u = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 };
+    let mut more_reached_less = 0;
+    for i in 0..400_000 {
+        let target = [0.25, 0.25, 0.24, 0.26, 0.1, 0.4, 0.5, 0.0][i % 8];
+        let assets = (u() * 2e7).round() * 4.0;
+        // (the books that owe just what they aim at, to the dollar or the cent, and the rest)
+        let debt = match i % 5 { 0 | 1 => target * assets, 2 => (target * assets).round(), 3 => target * assets + (u() - 0.5) * 2.0, _ => u() * 0.6 * assets };
+        let b = Borrows { target, most: target + u() * 0.3, debt: max(0.0, debt), assets };
+        let (avail, debt_a, cap) = (1e5 + u() * 6e7, u() * 0.8, if i % 3 == 0 { f64::INFINITY } else { u() * 4e7 });
+        let most = b.reach_most(avail, debt_a, cap) * (1.0 + 1e-9);
+        let less = |x: f64, k: f64| if k < 0.4 { x } else { x * k };
+        let (k, a, c) = (u(), u(), u());
+        for upto in [f64::INFINITY, u() * 8e7] {
+            let got = b.reach(less(avail, k), less(debt_a, a), less(cap, c), upto);
+            assert!(got <= most, "{target} {assets} {debt} {avail} {debt_a} {cap}: {got} over {most}");
+        }
+        if b.reach(less(avail, k), debt_a, cap, f64::INFINITY) > b.reach(avail, debt_a, cap, f64::INFINITY) * (1.0 + 1e-9) { more_reached_less += 1; }
+    }
+    // (the case this is here for does come up)
+    assert!(more_reached_less > 100, "{more_reached_less}");
 }

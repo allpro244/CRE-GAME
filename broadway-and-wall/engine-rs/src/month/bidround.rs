@@ -521,7 +521,7 @@ pub fn building_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Par
         // (its bid's money is never more than this: every lender willing, nothing kept for a scheme, but for the sum's own rounding)
         let mut able: Vec<(f64, f64, usize)> = rd.asks.iter().filter_map(|&i| {
             let (r, avail) = (&s.rivals[i], room::most_money(s, &s.rivals[i]));
-            let funds = if avail > 0.0 { room::borrows(s, r).reach(avail, view.debt_a, view.debt_cap, f64::INFINITY) * (1.0 + 1e-9) } else { 0.0 };
+            let funds = if avail > 0.0 { room::borrows(s, r).reach_most(avail, view.debt_a, view.debt_cap) * (1.0 + 1e-9) } else { 0.0 };
             (funds > least).then(|| (firmplans::asset_rate(s, r, &mind::mind_of(s, r)), funds, i))
         }).collect();
         able.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));

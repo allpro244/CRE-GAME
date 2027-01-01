@@ -34,6 +34,7 @@ const STILL_M := 500.0               # metres: what stands still is drawn in squ
 var W                                # the world (world.gd)
 var parts := {}                      # name -> [mesh, its own transform]
 var paint: ShaderMaterial
+var moved := 0                      # how often a job has changed (car_walls.gd)
 var jobs := {}                       # bbl -> the job as it stands (raise)
 var still := {}                      # square -> {part -> MultiMeshInstance3D}
 var live := {}                       # bbl -> {part -> MultiMeshInstance3D}
@@ -549,6 +550,7 @@ func keep(dyn: Dictionary) -> void:
 
 # This job changed: its square is laid out again, not the whole town's kit (a month brings some thirty jobs, a few a frame).
 func _touch(j: Dictionary) -> void:
+	moved += 1
 	_near_at = Vector3.INF
 	_live_due = true
 	# (in fast months a site or two a frame: those out of reach of a close look wait for each other)

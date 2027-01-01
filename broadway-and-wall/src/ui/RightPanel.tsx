@@ -124,6 +124,7 @@ export default function GamePanels() {
       // card open; playing waits until the card is answered
       if ((e.code === "KeyG" || e.code === "Space") && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
+        if (e.repeat) return;      // (Space held down, a car's handbrake, as a card opened)
         if (st.autoplay) { st.setAutoplay(0); return; }
         if (onScreen(".modal-backdrop")) {
           useStore.setState({ toast: { text: "Answer the open card first.", kind: "err", at: Date.now() } });

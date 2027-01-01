@@ -34,7 +34,15 @@ html.walk-held, html.walk-held * { cursor: none !important; }
   animation: walk-keys linear both;
 }
 .walk-keys span { white-space: nowrap; }
-.walk-keys kbd { margin-right: 8px; padding: 1px 8px; border-radius: var(--radius); background: rgb(255 255 255 / 0.16); font: var(--fw-strong) var(--fs-small)/1.5 var(--font-ui); }
+.walk-ask {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 22; pointer-events: none; padding: 8px 16px; white-space: nowrap;
+  color: #fff; background: rgb(16 18 22 / 0.62); border-radius: var(--radius); font: var(--fw) var(--fs-small)/1.4 var(--font-ui);
+}
+.walk-speed {
+  pointer-events: none; padding: 2px 12px; border-radius: var(--radius); color: #fff; background: rgb(16 18 22 / 0.72);
+  font: var(--fw-strong) var(--fs-title)/1.2 var(--font-ui);
+}
+.walk-keys kbd, .walk-ask kbd { margin-right: 8px; padding: 1px 8px; border-radius: var(--radius); background: rgb(255 255 255 / 0.16); font: var(--fw-strong) var(--fs-small)/1.5 var(--font-ui); }
 @keyframes walk-keys { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
 /* the person dragged onto the map (ui/WalkDrop.tsx) */

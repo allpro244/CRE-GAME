@@ -11,6 +11,7 @@
  * Tops follow the facade. Height and footprint limits are shown on the remaining choices.
  * Apart from the forms and steps nothing priced reads the look.
  */
+import { floorsOf } from "@/ui/format";
 import { useEffect, useMemo, useState } from "react";
 import { roofFacade, topMatches } from "@/godot/designFit";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from "@/map/real/RealCity";
@@ -138,7 +139,7 @@ export function FormChips({ design, forms, floors, setDesign }: { design: Buildi
         {f.name}<span className="bd-sub"> {f.retained >= 1 ? "+" : ""}{Math.round((f.retained - 1) * 100)}% floor area</span>
       </Chip>
     ))}
-    {forms.length === 0 && <span className="bd-terms bd-inline">{`No other form fits at ${floors} floors`}</span>}
+    {forms.length === 0 && <span className="bd-terms bd-inline">{`No other form fits at ${floorsOf(floors)}`}</span>}
   </>;
 }
 

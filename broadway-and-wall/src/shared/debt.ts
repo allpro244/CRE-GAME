@@ -63,7 +63,7 @@ export const PRODUCTS: LoanProduct[] = [
   },
   {
     id: "pelican", label: "Pelican Life Insurance · 15 years, paid down over 30", lender: "Pelican Life Insurance",
-    blurb: "Life-company money: the cheapest debt in town, for well-kept buildings only. Low leverage, long memory, brutal to leave early.",
+    blurb: "Life-company money: low rates, for well-kept buildings only. Low leverage, long memory, brutal to leave early.",
     floating: false, ioM: 24, amortYears: 30, termM: 180,
     debtYield: 0.095, points: 0.008, recourse: false, prepay: "yieldmaint", prepayM: 144,
     // WELL-KEPT, NOT NEW. Life-company money wants quality — a good building,

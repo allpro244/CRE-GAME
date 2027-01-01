@@ -139,7 +139,7 @@ fn trend(e: &Econ, rec: &ParcelRecord) -> (f64, f64) {
 /// Whether the owner's loan, due within the year, will need more cash than it has: what the lenders of the day would write on
 /// the building (streetloans.rs roll_balloon asks the same desks when it falls due), against what is owed.
 fn short_at_maturity(s: &GameState, h: &Holder, x: &StreetLoan, read: super::quote::Reading) -> bool {
-    let most = streetloans::shop_offers(s, &h.id, x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None).iter().fold(0.0, |a, o| max(a, o.principal));
+    let most = streetloans::shop_offers(s, &h.id, &super::holderlife::keeper(s, h), x.value.0, x.noiYr.0, x.balance.0, Some(&x.klass), read, None).iter().fold(0.0, |a, o| max(a, o.principal));
     x.balance.0 - most > super::privatebuyers::purse(s, &h.id)
 }
 

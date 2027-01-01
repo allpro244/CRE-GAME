@@ -85,9 +85,10 @@ pub fn concentration_room(s: &GameState, p: &Product, klass: Option<&str>) -> (f
     (m, r)
 }
 /// How far this lender will go for you: (the share of its loan it still writes on this class, what it has left to lend you,
-/// what cut the first, what holds the second: "capital" or "borrower", and its sentence). The room is the one every borrower meets (rivaldebt.rs room_of): its limit
+/// what cut the first, what holds the second: "capital", "year" or "borrower", and its sentence). The room is the one every borrower meets (rivaldebt.rs room_of): its limit
 /// on one name less what you owe it, or its spare capital, whichever is less. The loan being paid off (`old`: its lender
-/// and what is owed) comes back to that lender and counts in both.
+/// and what is owed) comes back to that lender and counts in both. Neither is more than its year's limit leaves (aptcap.rs),
+/// and there a loan paid off gives nothing back.
 pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, old: Option<(&str, f64)>) -> (f64, f64, Option<String>, Option<(&'static str, String)>) {
     let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY, None, None) };
     // (before the first month the lenders' books are still being opened, as rivaldebt.rs room_of has it)
@@ -98,10 +99,14 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, o
     let yours = super::lenders::owed_by_you(s, &l.name);
     let name_room = rivaldebt::name_limit(s, l) - yours - super::lenders::promised_to_you(s, &l.name);
     let spare = if s.month.0 == 0.0 { f64::INFINITY } else { rivaldebt::capital_left(l) - (yours - l.yours.0) };
-    let room = max(0.0, min(name_room, spare) + back);
+    let year = super::aptcap::left(l);
+    let past = max(0.0, min(name_room, spare) + back) > year;
+    let room = min(year, max(0.0, min(name_room, spare) + back));
     // under a thousand dollars is nothing left: it was quoted as "$0K left to lend", or blamed on the building's NOI
     let room = if room < 1000.0 { 0.0 } else { room };
-    let held = if !room.is_finite() { None } else if spare < name_room { Some(("capital", if room > 0.0 { format!("{} is short of capital, with {} left to lend", p.lender, usd_m(room)) }
+    let held = if !room.is_finite() { None } else if past { Some(("year", if room > 0.0 { format!("{} is near its limit for the year, with {} left to lend", p.lender, usd_m(room)) }
+            else { format!("{} has lent all it may this year and starts again in January", p.lender) })) }
+        else if spare < name_room { Some(("capital", if room > 0.0 { format!("{} is short of capital, with {} left to lend", p.lender, usd_m(room)) }
             else { format!("{} is short of capital and has nothing left to lend", p.lender) })) }
         else { Some(("borrower", format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(room)))) };
     let mut mult = 1.0;

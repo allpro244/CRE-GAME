@@ -489,6 +489,7 @@ pub fn tick_lenders(s: &mut GameState) {
             if h.len() > 200 { h.remove(0); }
         }
     }
+    super::aptcap::month(s);
     price_desks(s);
     credit_window(s);
     super::devdesk::strike(s);

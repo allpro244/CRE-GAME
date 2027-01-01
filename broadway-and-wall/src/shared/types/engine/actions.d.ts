@@ -6,6 +6,7 @@ import { type RngChannel } from "./market";
 import { assetValue } from "./value";
 import { OWNER_ROOM } from "./beliefs";
 import { type Holder } from "./owners";
+import type { LoanOver } from "./debt";
 export declare const SALE_FRICTION = 0.012;
 /**
  * In-place deposits that settle onto the buyer at this closing — the same
@@ -45,7 +46,7 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     deposits: number;
     capPremium: number;
     pointsFee: number;
-    bind: "income" | "condition" | "closed" | "minloan" | "classes" | "capital" | "borrower" | "guarantor" | "cash";
+    bind: "income" | "condition" | "closed" | "minloan" | "classes" | "capital" | "borrower" | "year" | "guarantor" | "cash";
     /** The dollars your cash after closing falls short of what this lender asks, where that is why it lends nothing. */
     cashShort?: number;
     ltvCap: number;
@@ -54,6 +55,8 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     uwBasis: number;
     overpay: number;
     allInPct: number;
+    /** What it costs a year besides its rate, in points: its fees, paying principal with money that could earn more, and what signing for it is expected to take. Parts of `allInPct`. */
+    over?: LoanOver;
     /** The DSCR this note must keep (0: never tested) and the months between its tests (absent: every quarter), as signed. */
     keepsDSCR?: number;
     testM?: number;
@@ -85,6 +88,8 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     uwBasis: number;
     overpay: number;
     allInPct: number;
+    /** What it costs a year besides its rate, in points: its fees, paying principal with money that could earn more, and what signing for it is expected to take. Parts of `allInPct`. */
+    over?: LoanOver;
     /** The DSCR this note must keep (0: never tested) and the months between its tests (absent: every quarter), as signed. */
     keepsDSCR?: number;
     testM?: number;
@@ -113,6 +118,8 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     advanceWhy: string | undefined;
     /** What the money costs a year, all in — see allInCostPct. */
     allInPct: number;
+    /** What it costs a year besides its rate, in points: its fees, paying principal with money that could earn more, and what signing for it is expected to take. Parts of `allInPct`. */
+    over?: LoanOver;
     /** The DSCR this note must keep (0: never tested) and the months between its tests (absent: every quarter), as signed. */
     keepsDSCR?: number;
     testM?: number;
@@ -1023,6 +1030,7 @@ export declare function closingCheck(s: GameState, parcels: ParcelTable, action:
     principal?: number;
     ratePct?: number;
     allInPct?: number;
+    over?: LoanOver;
     /** what it takes from your cash and credit line today; none for a fund building */
     spent?: number;
     /** the credit line as this closing leaves it, when any of it is drawn: the new loan counts against its limit */

@@ -22,18 +22,20 @@ pub fn live_spread(px: &DeskPx, cls: &str, el: Option<f64>) -> f64 {
 
 // Numeric inputs for one product. The price maps themselves carry mutable
 // lookup indices and stay on the simulation thread.
-pub(super) struct Spread { fund: f64, loss: f64, opex: f64, cap: f64 }
+pub(super) struct Spread { fund: f64, loss: f64, opex: f64, cap: f64, scarce: f64 }
 impl Spread {
     pub(super) fn of(px: &DeskPx, cls: &str) -> Self {
-        Self { fund: px.fund.0, loss: at(&px.el, cls).unwrap_or(0.0), opex: px.opex.0, cap: at(&px.cap, cls).unwrap_or(0.0) }
+        Self { fund: px.fund.0, loss: at(&px.el, cls).unwrap_or(0.0), opex: px.opex.0, cap: at(&px.cap, cls).unwrap_or(0.0), scarce: or(px.scarce, 0.0) }
     }
+    /// The loss a year this lender expects on its loans of the kind, in points.
+    pub(super) fn class_loss(&self) -> f64 { self.loss }
     pub(super) fn live(&self, el: Option<f64>) -> f64 {
-        let floor = self.fund + el.unwrap_or(self.loss) + self.opex;
+        let floor = self.fund + el.unwrap_or(self.loss) + self.opex + self.scarce;
         max(floor, floor + self.cap)
     }
 }
-/// costFloor: funding, expected loss and running cost.
-pub fn cost_floor(px: &DeskPx, cls: &str, el: Option<f64>) -> f64 { px.fund.0 + el.or_else(|| at(&px.el, cls)).unwrap_or(0.0) + px.opex.0 }
+/// costFloor: funding, expected loss and running cost, and what the last of a year's limit is worth (`aptcap::near`).
+pub fn cost_floor(px: &DeskPx, cls: &str, el: Option<f64>) -> f64 { px.fund.0 + el.or_else(|| at(&px.el, cls)).unwrap_or(0.0) + px.opex.0 + or(px.scarce, 0.0) }
 /// economicCost: the floor and the capital charge.
 pub fn economic_cost(px: &DeskPx, cls: &str, el: Option<f64>) -> f64 { cost_floor(px, cls, el) + at(&px.cap, cls).unwrap_or(0.0) }
 /// bankRatePct: a coupon off a benchmark, to the basis point.
@@ -79,18 +81,18 @@ pub fn line_lender(s: &GameState) -> Option<&Lender> {
 }
 
 /// What deskPricing reads of a lender.
-struct Desk<'a> { name: &'a str, kind: &'a str, book: f64, capital: f64, dep: Option<(Option<f64>, f64)>, panic: f64, bal_ew: Option<&'a JsMap<JsNum>>, loss_ew: Option<&'a JsMap<JsNum>> }
+struct Desk<'a> { name: &'a str, kind: &'a str, book: f64, capital: f64, dep: Option<(Option<f64>, f64)>, panic: f64, bal_ew: Option<&'a JsMap<JsNum>>, loss_ew: Option<&'a JsMap<JsNum>>, scarce: f64 }
 impl<'a> Desk<'a> {
     fn of(l: &'a Lender) -> Desk<'a> {
         Desk {
             name: &l.name, kind: l.kind.as_str(), book: l.book.0, capital: l.capital.0,
             dep: l.dep.as_ref().map(|d| (d.rate.map(|r| nz(r.0)), or(d.wholesale, 0.0))),
-            panic: or(l.panicBps, 0.0), bal_ew: l.balEw.as_ref(), loss_ew: l.lossEw.as_ref(),
+            panic: or(l.panicBps, 0.0), bal_ew: l.balEw.as_ref(), loss_ew: l.lossEw.as_ref(), scarce: super::aptcap::near(l),
         }
     }
     /// initLenders: a desk as it opens (no deposits priced, no losses seen).
     fn opening(name: &'a str) -> Desk<'a> {
-        Desk { name, kind: T::get(T::LENDER_KIND, name).unwrap_or("bank"), book: 0.0, capital: 0.0, dep: None, panic: 0.0, bal_ew: None, loss_ew: None }
+        Desk { name, kind: T::get(T::LENDER_KIND, name).unwrap_or("bank"), book: 0.0, capital: 0.0, dep: None, panic: 0.0, bal_ew: None, loss_ew: None, scarce: 0.0 }
     }
 }
 fn prior_el(c: &str) -> f64 { T::get(T::PRIOR_EL, c).unwrap() }
@@ -285,7 +287,8 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
             else { capital_per_dollar(l, cap_ratio) * T::get(T::RISK_WEIGHT, c).unwrap() * max(0.0, T::get(T::HURDLE, l.kind).unwrap_or(11.0) / (1.0 - tax) - money) };
         cap.set(c, JsNum(fixed(charge, 3)));
     }
-    DeskPx { fund: JsNum(fixed(fund, 3)), fundLong: None, fundShort: None, dFund: JsNum(fixed(d_fund, 3)), el, dEl: d_el, cap, opex: JsNum(T::get(T::LENDING_OPEX_PCT, l.kind).unwrap_or(0.0)) }
+    DeskPx { fund: JsNum(fixed(fund, 3)), fundLong: None, fundShort: None, dFund: JsNum(fixed(d_fund, 3)), el, dEl: d_el, cap, opex: JsNum(T::get(T::LENDING_OPEX_PCT, l.kind).unwrap_or(0.0)),
+        scarce: (l.scarce > 0.0).then(|| JsNum(l.scarce)) }
 }
 /// deskPricing: a desk's price, read off its books today.
 pub fn desk_pricing(s: &GameState, l: &Lender) -> DeskPx { desk_pricing_of(s, &Desk::of(l)) }

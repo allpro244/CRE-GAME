@@ -43,6 +43,7 @@ import { spendable } from "@/iface/gen/credit";
 import {
   buyerPlanWords, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanWords, noLoanLine, lostBidWords, otherFirmsLine,
   purchaseFunding, purchaseOffers, refusalReason,
+  overWords,
 } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FundChoice, closeWords } from "@/ui/panels/FundSplit";
@@ -1354,10 +1355,10 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
       {stage === "structure" && (
         <div className="deal-stage" role="tabpanel">
           <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-            <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+            <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
             <tbody>
               {productChoices.filter((p) => showDeclined || quoteOf(p.id).principal > 0)
-                .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
+                .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).allInPct - quoteOf(b.id).allInPct).map((p) => {
                 const pq = quoteOf(p.id);
                 const desk = lenderByName(game, p.lender);
                 const sp = desk ? stayingPower(game, desk) : null;
@@ -1366,8 +1367,9 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
                   <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                     <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
                       {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "neg" : "warn"}>, {sp.word}</span>}</label></td>
-                    {no ? <td className="n" colSpan={3}>{no}</td> : <>
+                    {no ? <td className="n" colSpan={4}>{no}</td> : <>
                       <td className="n">{pq.ratePct.toFixed(2)}%</td>
+                      <td className="n">{pq.allInPct.toFixed(2)}%</td>
                       <td className="n">{((100 * pq.pointsFee) / pq.principal).toFixed(2)}</td>
                       <td className="n">{Math.round((100 * pq.principal) / Math.max(1, offerPrice))}%</td>
                     </>}
@@ -1375,7 +1377,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
                 );
               })}
               <tr className={picked === "cash" ? "on" : ""} onClick={() => setProduct("cash")}>
-                <td colSpan={4}><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
+                <td colSpan={5}><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === "cash"} onChange={() => setProduct("cash")} />All cash</label></td>
               </tr>
             </tbody>
           </table>
@@ -1411,7 +1413,7 @@ export function BuyButtons({ bbl, price, off, closeLabel }: {
           {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <div className="grid">
-              <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%`} bad={negLev} />
+              <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%${overWords(selected.over)}`} bad={negLev} />
               <Row k="Equity" v={usd(equity)} />
               <Row k={<Gloss term="cash-on-cash">Cash on cash</Gloss>} v={`${fixed(coc, 1)}%`} bad={coc < 0} />
             </div>

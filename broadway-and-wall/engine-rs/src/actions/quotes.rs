@@ -116,7 +116,9 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         put(&mut m, "ltvAtMax", n(if value > 0.0 { principal / value } else { 0.0 }));
         put(&mut m, "dscrAtMax", n(if ds > 0.0 { noi / ds } else { 0.0 }));
         put(&mut m, "dscrIoAtMax", n(if ds_io > 0.0 { noi / ds_io } else { 0.0 }));
-        put(&mut m, "allInPct", n(crate::month::buy::all_in_cost_pct(s, &pr, rate)));
+        let over = qt::over_usual(s, &pr, rate, principal, basis, klass);
+        put(&mut m, "allInPct", n(crate::month::buy::all_in_of(s, pr.id, rate, &over)));
+        put(&mut m, "over", over_json(s, pr.id, &over));
         put(&mut m, "lender", json!(pr.lender));
         put_opt(&mut m, "bridge", g("bridge"));
         put(&mut m, "debtYieldAtMax", n(if principal > 0.0 { noi / principal } else { 0.0 }));
@@ -144,6 +146,11 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     }
     let payoff = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) + release.map_or(0.0, |r| r.total());
     json!({ "quotes": quotes, "value": n(value), "payoff": n(payoff) })
+}
+
+/// What a loan costs a year besides its rate, part by part, in points.
+pub fn over_json(s: &GameState, product: &str, o: &qt::Over) -> Value {
+    json!({ "fees": n(o.fees), "principal": n(o.principal), "guarantee": n(o.guarantee), "floating": n(crate::month::buy::floating_for(s, product)) })
 }
 
 /// debt.ts deskAdvice: the cheapest permanent desk that reaches `need`, and what the bridge's extra money costs.
@@ -205,6 +212,8 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
         put(&mut m, "termM", n(q.term_m));
         put(&mut m, "ioM", n(q.io_m));
         put(&mut m, "points", n(q.points));
+        put(&mut m, "allInPct", n(crate::month::buy::all_in_of(s, q.product_id, q.rate_pct, &q.over)));
+        put(&mut m, "over", over_json(s, q.product_id, &q.over));
         put(&mut m, "monthlyPmtAtBase", n(at_pmt));
         put(&mut m, "dscrAtBase", n(if at_ds > 0.0 { q.noi / at_ds } else { 0.0 }));
         put(&mut m, "payoff", n(q.payoff));

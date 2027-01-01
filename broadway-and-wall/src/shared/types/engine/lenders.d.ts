@@ -180,6 +180,12 @@ export interface Lender {
     dep?: Deposits;
     /** Where the PLAYER's cash sits, if it sits here. */
     playerDeposits?: number;
+    /**
+     * THE APARTMENT AGENCY'S YEAR: the most it may lend, what it has lent since January and the whole town on apartments,
+     * the town's apartment lending in the last six calendar years with inflation out, oldest first, and what the limit
+     * running short adds to its rates, in points (engine-rs month/aptcap.rs).
+     */
+    yearCap?: { cap: number; made: number; town: number; years: number[]; near: number };
 }
 /** Who writes construction paper in this town. Defined in types.ts, which
  * imports nothing, so the pro forma (proforma.ts, under value.ts) can name the

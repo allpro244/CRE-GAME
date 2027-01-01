@@ -62,6 +62,8 @@ pub fn target_capital(name: &str) -> f64 { T::get(T::LENDER_CAPITAL_RATIO, name)
 /// What a lender's capital, at its target, leaves it to lend anybody: its loans count against it, and so does what it
 /// has promised on buildings going up and not yet paid out.
 pub(super) fn capital_left(l: &Lender) -> f64 { l.capital.0 / max(0.01, target_capital(&l.name)) - l.book.0 - l.promised.map_or(0.0, |v| v.0) }
+/// ... and its year's limit, where it has one (aptcap.rs): what it has for anybody.
+pub(super) fn left_to_lend(l: &Lender) -> f64 { min(capital_left(l), super::aptcap::left(l)) }
 
 /// The part of a loan its lender keeps: all of it, unless other banks hold the rest.
 pub fn kept(v: f64, share: Option<JsNum>) -> f64 { v * share.map_or(1.0, |x| x.0) }
@@ -184,7 +186,7 @@ fn at_opening(s: &GameState, opening: bool) -> bool { opening || s.month.0 == 0.
 fn room_of(s: &GameState, l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 { room_within(name_limit(s, l), l, on_desk, exposure, opening) }
 fn room_within(name_limit: f64, l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
     let name_room = name_limit - exposure;
-    let room = if opening { l.book.0 * 0.75 - on_desk } else { capital_left(l) };
+    let room = if opening { l.book.0 * 0.75 - on_desk } else { left_to_lend(l) };
     min(name_room, room)
 }
 /// Each desk's street paper and this borrower's exposure to it: rows (not sold on), lines, and (exposure only) jobs, at all
@@ -434,8 +436,10 @@ fn pick_desk_in(s: &mut GameState, obligor: &str, rooms: &[f64], amount: f64, va
     let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
     let st: &GameState = s;
     let regular = super::lenderfile::Regular::firm(st, obligor);
-    let hold = o.hold_yr.unwrap_or(T::HOLD_YR);
-    let offers: Vec<C> = quote::desk_quotes_for(st, value, noi_yr, o.klass, o.stab, o.read, hold).into_iter().map(|c| {
+    // (the firm's own return, and the years it keeps this building)
+    let asks = st.rivals.iter().find(|r| r.id == obligor).map(|r| super::mind::mind_of(st, r).premiumPp.0);
+    let who = quote::Keeper::of(&st.econ, o.hold_yr.unwrap_or(T::HOLD_YR), asks);
+    let offers: Vec<C> = quote::desk_quotes_for(st, value, noi_yr, o.klass, o.stab, o.read, &who, amount).into_iter().map(|c| {
         let p = quote::product_by_id(c.product).unwrap();
         let take = min(amount, c.principal);
         let base = if value > 0.0 && take < c.principal * 0.995 {
@@ -447,7 +451,7 @@ fn pick_desk_in(s: &mut GameState, obligor: &str, rooms: &[f64], amount: f64, va
         let c = if kept < take { quote::DeskQuote { principal: kept, ..c } } else { c };
         let writes = c.principal >= amount * 0.98 && room >= amount && amount >= quote::loan_min(st, &p);
         // (what it costs to leave is read off the coupon this borrower is charged)
-        let over = if rate_pct == c.rate_pct { c.over } else { quote::over_of(st, &p, rate_pct, hold) };
+        let over = if rate_pct == c.rate_pct { c.over } else { quote::over_of(st, &p, rate_pct, &who, c.signed).all() };
         C { lender: c.lender, product: c.product, rate_pct, term_m: c.term_m, principal: c.principal, room, writes, over }
     }).collect();
     let mut writers: Vec<&C> = offers.iter().filter(|c| c.writes).collect();

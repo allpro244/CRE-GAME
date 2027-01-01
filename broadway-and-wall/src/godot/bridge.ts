@@ -206,7 +206,8 @@ export const standBeside = (bbl: string | null, left = 0, top = 0) => {
 };
 
 /** A building that opened (ui/FrontPage.tsx), shown before whatever page is open, which has its own back afterwards. Under a
- *  page across the top, `band` of the window's height, its outline comes back: a picture of the window, white where it is. */
+ *  page across the top, `band` of the window's height, its outline comes back: a picture of the window, white where it is,
+ *  or none where it cannot be shown (on a walk). */
 let fronted = false, outline: { bbl: string; mask: string; l: number; r: number; top: number } | null = null;
 const outlineSubs = new Set<() => void>();
 export const frontView = {

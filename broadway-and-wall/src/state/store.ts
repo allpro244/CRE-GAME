@@ -30,7 +30,7 @@ import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/i
 import { fileTaxAppeal } from "@/iface/gen/tax";
 import { buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff } from "@/iface/gen/notes";
 import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote } from "@/iface/gen/privateCredit";
-import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/iface/gen/portfolio";
+import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio, setPortfolioInstructions, counterAllPortfolio, portfolioBestAndFinal, declinePortfolioBid } from "@/iface/gen/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
@@ -551,11 +551,18 @@ interface AppState {
   extendLease: (bbl: string, idx: number, who?: string) => void;
   cureDefault: (bbl: string) => void;
   serviceWorkout: (bbl: string, on: boolean) => void;
-  sellPortfolio: (bbls: string[], ask: number) => void;
+  sellPortfolio: (bbls: string[], ask: number, mode?: "marketed" | "quiet", instructions?: import("@/shared/types/engine/types").SaleInstructions) => void;
+  /** Your broker's limits on the package for sale; null withdraws them. */
+  setPackageInstructions: (instructions: import("@/shared/types/engine/types").SaleInstructions | null) => void;
+  /** One price to every bidder for the package that can still be countered. */
+  counterPackageAll: (price: number) => void;
+  packageBestAndFinal: () => void;
   repricePortfolioSale: (ask: number) => void;
   /** `who` is the bidder, by name: a place in the list may be someone else's by the time it is answered. */
   counterPortfolioBid: (price: number, who: string) => void;
   acceptPortfolio: (who: string) => void;
+  /** Turns down the one buyer of a package offered off market; the next has its turn. */
+  declinePortfolioBid: (who: string) => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -764,12 +771,13 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
   // it is worth against what it cost, rather than a bare address.
   const candidates = [...player, ...rival].filter((b) => parcels && deliveryWorthCeremony(next, parcels, b));
   const mine = candidates.filter((b) => player.includes(b));
-  // in the new look its own card (FrontPage.tsx Opened) says all of this, so nothing else does
+  // in the new look its own card says all of this (FrontPage.tsx BuildingOpened), and with those off a green line does
   const { alertsOff, mutedAlerts } = useStore.getState();
   const told = (b: string) => newLook() && !alertsOff && !mutedAlerts.includes("delivered") && !!next.alerts?.some((a) => a.kind === "delivered" && a.bbl === b);
   // each of yours has a card, one behind the other; of the street's, only the first, and only with none of yours
-  const cards = (mine.length ? mine.filter((b) => !told(b)) : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
-  const small = player.filter((b) => !mine.includes(b) && !told(b)).flatMap((own) => {
+  const cards = (mine.length ? (newLook() ? [] : mine) : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
+  const late = newLook();
+  const small = player.filter((b) => (late ? !told(b) : !mine.includes(b))).flatMap((own) => {
     const oh = next.holdings[own];
     if (!oh || !parcels) return [];
     return [{ key: `built:${own}`, built: true, bbl: own, title: resolveRec(parcels, next, own)?.address ?? own, sub: `Appraised ${usdShort(ownedHoldingValue(next, parcels, oh))}, cost ${usdShort(oh.costBasis)}` }];
@@ -780,7 +788,7 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
     return { deliveryCeremony: all[0], deliveriesWaiting: all.slice(1) };
   }));
   // (one with a card in the middle of the screen is told there and nowhere else)
-  const rows: NewsRow[] = [...small, ...(cardsOpen() ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
+  const rows: NewsRow[] = [...small, ...(cardsOpen() || late ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
   if (rows.length) out.push(() => tellNews(rows));
   return out;
 }
@@ -2707,13 +2715,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // The workout desk. Three ways off the table that you choose; the fourth
   // happens to you if you choose none of them.
   // THE BUNDLE. One process, many deeds — see engine/portfolio.ts.
-  sellPortfolio: async (bbls, ask) => {
+  sellPortfolio: async (bbls, ask, mode, instructions) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(listPortfolio, [game, parcels, bbls, ask]);
+    const r = await runNow(listPortfolio, [game, parcels, bbls, ask, mode, instructions]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`${bbls.length} buildings listed as a package at ${usdShort(ask)}.`);
+    toast(`${bbls.length} buildings ${mode === "quiet" ? "offered off market" : "listed"} as a package at ${usdShort(ask)}.`);
     void persist(r.s);
   },
 
@@ -2724,6 +2732,36 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`The package is now listed at ${usdShort(ask)}.`);
+    void persist(r.s);
+  },
+
+  setPackageInstructions: async (instructions) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(setPortfolioInstructions, [game, instructions]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.portfolioSale?.instructions ? "Broker limits set on the package." : "Broker limits removed from the package.");
+    void persist(r.s);
+  },
+
+  counterPackageAll: async (price) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(counterAllPortfolio, [game, price]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "", r.s.portfolioSale?.bids.length ? undefined : "err");
+    void persist(r.s);
+  },
+
+  packageBestAndFinal: async () => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(portfolioBestAndFinal, [game, parcels]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "", r.s.portfolioSale?.bids.length ? undefined : "err");
     void persist(r.s);
   },
 
@@ -2749,6 +2787,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     toast(r.msg ?? "Package under contract.");
+    void persist(r.s);
+  },
+
+  declinePortfolioBid: async (who) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(declinePortfolioBid, [game, who]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`${who} declined. Still for sale.`);
     void persist(r.s);
   },
 

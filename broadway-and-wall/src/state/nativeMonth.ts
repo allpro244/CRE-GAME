@@ -40,9 +40,19 @@ let holdRevision = 0;
 let table: [string, string, string][] | null = null;
 export const nativeHeld = {
   get: (): GameState | null => heldPage,
-  set: (s: GameState | null): void => { holdRevision++; heldPage = s; },
+  /** (null: another state is on its way there) */
+  set: (s: GameState | null): void => { holdRevision++; heldPage = s; coming = !s; if (s) for (const f of waiting.splice(0)) f(); },
   revision: (): number => holdRevision,
 };
+/** A state is on its way to lane 0, and who waits for it. */
+let coming = false;
+const waiting: (() => void)[] = [];
+/** [K] ms it is waited for, where the other way is to write the whole state out again. */
+const ON_ITS_WAY_MS = 2000;
+const onItsWay = (): Promise<void> => new Promise((r) => {
+  const late = setTimeout(() => { coming = false; r(); }, ON_ITS_WAY_MS);
+  waiting.push(() => { clearTimeout(late); r(); });
+});
 /** Lane 0's town loaded as a month loads it (playText), for a call between months. */
 export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall, lane = 0): Promise<void> {
   const town = towns.get(lane), gen = laneGen.get(lane) ?? 0;
@@ -72,6 +82,7 @@ export function dropGuesses(lane1: EngineCall): void { if (asked) void lane1("mo
 /** The cards already shown, as the stop rule takes them. */
 const seenOf = (seen: readonly string[] | undefined) => seen?.filter((key) => key !== "over") ?? null;
 async function lendToAhead(prev: GameState, lane0: EngineCall): Promise<void> {
+  if (!heldPage && coming) await onItsWay();   // (the screens' reads are putting the state on screen there: nativeReads.ts)
   if (heldPage !== prev) {
     // a change the page made itself (a star, a draft): lane 0 moves on to it by what changed, where it can
     const patch = heldPage && statePatch(heldPage, prev);

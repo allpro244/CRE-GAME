@@ -41,6 +41,7 @@ import { useRows } from "./rows";
 import { OwnerPays } from "@/ui/panels/FundSplit";
 import { LineChart } from "@/ui/Chart";
 import { useNativeReads } from "@/state/nativeReads";
+import { Mark } from "@/ui/kit/Mark";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const x2 = (x: number | null) => (x === null ? "None" : cover(x, "x"));
@@ -338,7 +339,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             const choose = () => { if (ok) { setPick(x.id); setLev(1); setPress((s) => (s === "done" ? "no" : s)); } };
             return (
               <tr key={x.id} className={on ? "on" : ""} aria-disabled={!ok} onClick={choose}>
-                <td><label><input type="radio" name={`refi-${bbl}`} checked={on} disabled={!ok} onChange={choose} />{x.lender}</label></td>
+                <td><label><input type="radio" name={`refi-${bbl}`} checked={on} disabled={!ok} onChange={choose} /><Mark kind="lender" name={x.lender} />{x.lender}</label></td>
                 <td>{loanTerm(x)}</td>
                 {ok ? <><td className="n">{x.ratePct.toFixed(2)}%</td><td className="n">{(x.points * 100).toFixed(2)}</td><td className="n">{pc(x.maxProceeds / Math.max(1, lentOn(game, h, x, value)))}</td></>
                   : <td className="cap-wrap" colSpan={3}>{x.why ?? "Not quoting"}</td>}

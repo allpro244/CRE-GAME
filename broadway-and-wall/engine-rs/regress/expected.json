@@ -10,7 +10,7 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5dfd63f170a56c24",
+  "fnv": "5ec0e755f7f69e7a",
   "month": 13,
   "cash": 1856720.8927327537,
   "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
@@ -18,7 +18,7 @@
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "af7b1a1b27ccb92a",
+  "fnv": "812ccdffffaa4200",
   "month": 61,
   "cash": 1978057.791790948,
   "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
@@ -26,7 +26,7 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1711bb150667e533",
+  "fnv": "1fb2cad6efcf8591",
   "month": 121,
   "cash": 988515.9897062395,
   "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"
@@ -34,7 +34,7 @@
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4a362158975d550e",
+  "fnv": "44de6727f7604444",
   "month": 240,
   "cash": 137923.2287069526,
   "why": "#2252: a lender remembers what a borrower did, and a bank takes up to 12.9 basis points off for all of its lending"

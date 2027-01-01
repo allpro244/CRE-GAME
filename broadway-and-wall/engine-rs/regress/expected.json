@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6ec3e5aa443cc5ba",
+  "fnv": "b2b88c605e49d435",
   "month": 1,
   "cash": 2505701,
-  "why": "#2321: private owners only sell"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9bb19a6e22aca2d7",
+  "fnv": "0f66788bf5c59caf",
   "month": 13,
   "cash": 1856720.8723672053,
-  "why": "#2321: private owners only sell"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1d2113cfb8356537",
+  "fnv": "8d7dda9078327ad2",
   "month": 61,
   "cash": 1978057.415256112,
-  "why": "#2321: private owners only sell"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6fa6f0484e599918",
+  "fnv": "4bd81f24aea2ec8a",
   "month": 121,
   "cash": 988518.149067623,
-  "why": "#2321: private owners only sell"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "dfc54fe4e33231a4",
+  "fnv": "528331588a4a0a5e",
   "month": 240,
   "cash": 137923.10865860787,
-  "why": "#2321: private owners only sell"
+  "why": "#2285: firms of one kind that differ"
  }
 }

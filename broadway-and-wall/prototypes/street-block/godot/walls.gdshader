@@ -3677,6 +3677,7 @@ void fragment() {
 	}
 	// rain: masonry and render darken and go glossy where they soak, darkest in streaks under
 	// sills and copings; glass gets droplets near the eye
+	vec3 drops = vec3(0.0);      // which way the glass under a drop leans, and how much of a drop is there
 	if (city_wet > 0.0) {
 		float w = city_wet;
 		bool glassy = R.rough < 0.12 && R.metal > 0.2 || R.spec > 0.75 || R.glass + R.panel > 0.5;
@@ -3694,6 +3695,7 @@ void fragment() {
 			if (dh < 0.35 * w && length(dp) < dr) {
 				float drop = 1.0-smoothstep(0.008,0.035,fw);
 				R.nm = mix(R.nm,vec3(0.5 + dp / dr * 0.35, 1.0),drop);
+				drops = vec3(dp/dr*1.26,drop);
 				R.rough = mix(R.rough,0.02,drop);
 				R.alb *= 1.0-0.2*drop;
 			}
@@ -3719,6 +3721,8 @@ void fragment() {
 	if (day_glass && panes>0.004) {
 		// GLASS BY DAY (glass_look.gdshaderinc). How finely a pixel sees: its panes, and its rooms
 		Pane p = pane_of(c,factory,fw);
+		// (a shop's sheet and a lobby's hang no shades; a design that calls all its windows pane 0 of storey 0 has blinds of its own)
+		if (front || (fam_fixed>=0 && !p.hole && p.room==vec2(0.0))) { p.bare = true; p.drapes = 0.0; p.sash = false; }
 		float panes_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.size.x,0.6*pixel_y/p.size.y));
 		float rooms_seen = 1.0-smoothstep(0.35,0.85,max(pixel_x/p.wide,0.6*pixel_y/p.size.y));
 		// what kind of glass: what it lets through, and what its coating throws back. By name, by the building's finish, or clear
@@ -3736,16 +3740,18 @@ void fragment() {
 			coat = 0.20*smoothstep(0.86,1.0,glass_optics[finish].x);
 		}
 		float clear = lum(through);
-		vec2 lean = pane_leans(p,c.seed)*panes_seen;
+		vec2 lean = mix(pane_leans(p,c.seed)*panes_seen,drops.xy,drops.z);
 		vec3 out_of = normalize(face_normal+tw*lean.x+vec3(0.0,lean.y,0.0));
 		float slant = clamp(dot(vw,out_of),0.03,1.0);
 		float straight = pane_gives_back(1.0,clear,coat);
 		float mirror = pane_gives_back(slant,clear,coat);
 		// (the light comes in through the glass and goes out through it again, both at a slant: from the sun, or as from 57 degrees from all the sky)
 		bool desk = (CAMERA_VISIBLE_LAYERS & 5120u) == 4096u;      // (layers.gd: DESK, and not REFLECTION_ONLY)
+		bool card = desk && (CAMERA_VISIBLE_LAYERS & 8192u) != 0u;      // (CARD: kept, so always in the same afternoon)
+		float beam = card ? CARD_BEAM.g : day_beam.g;
 		// (toward the sun, in the wall's axes; the Build desk turns it onto the street front, desk_preview.gd SUN_LEFT)
 		vec3 sun = desk ? vec3(-0.51,0.66,0.55) : vec3(dot(day_sun.xyz,tw),day_sun.y,dot(day_sun.xyz,face_normal));
-		float enters = mix(0.55,max(sun.z,0.05),smoothstep(0.0,0.3,sun.z)*clamp(10.0*day_beam.g,0.0,1.0));
+		float enters = mix(0.55,max(sun.z,0.05),smoothstep(0.0,0.3,sun.z)*clamp(10.0*beam,0.0,1.0));
 		float inward = (1.0-mirror)*(1.0-pane_gives_back(enters,clear,coat))/((1.0-straight)*(1.0-straight));
 		vec3 twice = pow(through,vec3(slant_way(slant)+slant_way(enters)));
 		vec3 behind = vec3(0.0);
@@ -3775,8 +3781,8 @@ void fragment() {
 			}
 			float lamp = 0.0;
 			vec3 room = vec3(0.0);
-			float by_sky = wall_shade(0.38).g;
-			by_sky /= by_sky+4.0*day_beam.g*max(sun.z,0.0);
+			float by_sky = card ? 0.38*CARD_DOME.g+0.2*CARD_BEAM.g : wall_shade(0.38).g;
+			by_sky /= by_sky+4.0*beam*max(sun.z,0.0);
 			if (hung<0.995 && !front) room = room_gives_back(p,c.d,sun,by_sky,c.fh-0.35,c.office_use,c.seed,hangs.x,max(pixel_x,pixel_y),lamp);
 			// (a shop or a lobby comes laid out and lit in `emi`: by day the light from the street does most of that, its lamps the rest)
 			if (front) room = (0.02+0.09*R.emi)*mix(0.4,1.0,by_sky);
@@ -3801,7 +3807,7 @@ void fragment() {
 		// how fast the mirrored look widens, metres a metre: by a pixel's own angle and the bow of the pane under it; panes too
 		// small to tell apart, each leaning its own way, smear it
 		float widens = mix(0.011,0.001+min(pixel_x,pixel_y)/length(VERTEX)+0.03*max(pixel_x,pixel_y),panes_seen);
-		vec3 env = seen_in_glass(wp,reflect(-vw,out_of),face_normal,widens,max(pixel_x,pixel_y),desk);
+		vec3 env = seen_in_glass(wp,reflect(-vw,out_of),face_normal,widens,max(pixel_x,pixel_y),desk,card);
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {
 		float glass = smoothstep(0.53,0.69,R.spec)*(1.0-smoothstep(0.17,0.32,R.rough));
@@ -4083,7 +4089,7 @@ void fragment() {
 	// already linear, just like the reflection in RADIANCE.
 	// Encode after blending near and far windows, including partially
 	// covered edges. Preserve authored signs, factory and lobby lighting.
-	if (OUTPUT_IS_SRGB && ordinary) {
+	if (OUTPUT_IS_SRGB && (ordinary || (day_glass && panes>0.004))) {
 		vec3 e = max(R.emi,vec3(0.0));
 		R.emi = mix(12.92*e,1.055*pow(e,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),e));
 	}
@@ -4098,7 +4104,11 @@ void fragment() {
 	mat4 lit = city_lit(VERTEX, NORMAL, VIEW, INV_VIEW_MATRIX, R.rough, R.metal, AO);
 	IRRADIANCE = lit[0];
 	// (the engine dims what a surface in the dark mirrors, down from 8 times the light on it: a window in a dark street keeps its sky)
-	if (day_glass && panes>0.004 && IRRADIANCE.a>0.0) RADIANCE.rgb /= clamp(8.0*AO*dot(IRRADIANCE.rgb,vec3(0.3,0.59,0.11)),0.04,1.0);
+	if (day_glass && panes>0.004 && (IRRADIANCE.a>0.0 || (CAMERA_VISIBLE_LAYERS & 4096u)==0u)) {
+		// (below Max one shade serves the whole town, photo_look.gd shade(day,0.5); the Build desk lights its own)
+		vec3 around = IRRADIANCE.a>0.0 ? IRRADIANCE.rgb : 0.275*day_dome.rgb+0.36*day_beam.rgb*max(day_sun.y,0.2);
+		RADIANCE.rgb /= clamp(8.0*AO*dot(around,vec3(0.3,0.59,0.11)),0.04,1.0);
+	}
 	lit[1].a *= 1.0 - RADIANCE.a;
 	RADIANCE = vec4((RADIANCE.rgb * RADIANCE.a + lit[1].rgb * lit[1].a) / max(RADIANCE.a + lit[1].a, 1e-4), RADIANCE.a + lit[1].a);
 }

@@ -865,7 +865,9 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 static var stepped := false
 func field(b: Dictionary) -> Array:
 	var seen: Dictionary = {} if not stepped else b if b.has("masses") else lib.measure(b.merged({"stepped": 1}))
-	if seen.get("masses", []).is_empty(): return parts(b).map(func(p): return [p[0], p[1], UNSEEN, _windows(0.4, p[0])])
+	if seen.get("masses", []).is_empty():
+		if b.has("steps"): return b.steps.map(func(t): return [t[0], t[2], UNSEEN, _windows(0.4, t[0])])
+		return parts(b).map(func(p): return [p[0], p[1], UNSEEN, _windows(0.4, p[0])])
 	var c: Color = seen.walls
 	var glazed := c.a
 	c = Color(c.r, c.g, c.b).lerp(Color(0.075, 0.09, 0.1), c.a)

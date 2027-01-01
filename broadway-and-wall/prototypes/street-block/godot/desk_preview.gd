@@ -352,6 +352,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	var read := leases.visible and leases.all       # (the leases' colours are read against a legend, at any hour)
 	camera.environment.glow_enabled = city_light.glow_enabled and not read
 	var photo := _take_look(read)
+	camera.set_cull_mask_value(14,photo and snug)      # (layers.gd CARD)
 	if photo and snug:
 		_photo_card()
 	elif snug or read:

@@ -425,10 +425,15 @@ vec3 ground_in_glass(vec3 pos, vec3 ray, float cone, float pixel) {
 
 // Without the map of the town. On the lower looks: sky over the houses across a street of 24 m, each as high as it likes, and
 // the street. At the Build desk: sky over a pale ground, though only half as pale as the desk's own (desk_preview.gd, 0.70): in
-// the town the same glass mirrors streets.
-vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk) {
+// the town the same glass mirrors streets. Its cards are kept, so they have one sky whatever the weather is when they are drawn:
+// photo_look.gd day() with the sun of desk_preview.gd FAIR.
+const vec3 CARD_DOME = vec3(0.356, 0.489, 0.785);
+const vec3 CARD_BEAM = vec3(0.899, 0.895, 0.842);
+const vec3 CARD_SKY = vec3(0.345, 0.437, 0.615);
+vec3 plain_in_glass(vec3 pos, vec3 r, vec3 normal, float pixel, bool desk, bool card) {
 	float one_over = inversesqrt(max(dot(r.xz, r.xz), 0.0001));
 	float slope = r.y*one_over;
+	if (card) return mix(0.3*(CARD_DOME + 2.6*CARD_BEAM), CARD_SKY, smoothstep(-0.06, 0.06, slope));
 	vec3 sky = sky_in_glass(r);
 	if (desk) return mix(0.3*(day_dome.rgb + 2.6*day_beam.rgb), sky, smoothstep(-0.06, 0.06, slope));
 	vec2 level = r.xz*one_over;
@@ -459,8 +464,8 @@ vec2 pane_leans(Pane p, float seed) {
 }
 
 // What a ray from the glass meets, and how bright it is. (`desk`: the Build desk's picture, whose building stands by itself.)
-vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool desk) {
-	if (desk || district_mix <= 0.0 || field_bounds.z <= 0.0) return plain_in_glass(pos, ray, normal, pixel, desk);
+vec3 seen_in_glass(vec3 pos, vec3 ray, vec3 normal, float cone, float pixel, bool desk, bool card) {
+	if (desk || district_mix <= 0.0 || field_bounds.z <= 0.0) return plain_in_glass(pos, ray, normal, pixel, desk, card);
 	vec4 town = town_in_glass(pos, ray, normal, cone, pixel);
 	if (town.a > 0.98) return town.rgb;
 	vec3 behind = ray.y > 0.0 ? sky_in_glass(ray) : ground_in_glass(pos, ray, cone, pixel);

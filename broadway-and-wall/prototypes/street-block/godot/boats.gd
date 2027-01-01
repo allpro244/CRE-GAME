@@ -24,6 +24,12 @@ const FLEET := [
 	["sail", 8.0, 2.7, 2.1, 0.12, 1.0, 0.23, 0.0],
 	["sail", 13.0, 3.8, 2.8, 0.92, 1.0, 0.41, 0.0],
 	["tow", 78.0, 13.0, 3.1, 0.66, -1.0, 0.86, 0.0],
+	# (these share the lanes of others as slow as they are)
+	["sail", 12.0, 3.6, 2.7, 0.48, 1.0, 0.71, 0.0],
+	["sail", 10.0, 3.2, 2.4, 0.78, -1.0, 0.66, 0.0],
+	["sail", 14.0, 4.0, 3.0, 1.0, 1.0, 0.77, 0.0],
+	["tow", 92.0, 15.0, 2.8, 0.30, 1.0, 0.82, 0.0],
+	["sail", 13.0, 3.8, 2.8, 0.92, 1.0, 0.12, 0.0],
 ]
 const LATER := 9                  # from here on only where the town has its finer shore (Low and Medium keep the first nine)
 const WAKES := 6                  # the first so many leave one (sea.gdshader BOATS)
@@ -85,8 +91,12 @@ func _rows() -> Array:
 	var rows := []
 	for row in FLEET:
 		var f: Array = row.duplicate()
+		var stays := true
 		for b in rows:
 			if absf(b[4] - f[4]) * _apart >= 0.5 * (b[2] + f[2]) + 5.0 + BEND * (b[7] + f[7]): continue
+			if rows.size() >= LATER and b[3] > SLOW:      # (one of the later ones stays away rather than hold a ferry back)
+				stays = false
+				break
 			var pace := maxf(minf(b[3], f[3]), SLOW)
 			f[4] = b[4]
 			f[5] = b[5]
@@ -94,7 +104,7 @@ func _rows() -> Array:
 			for other in rows:
 				if other[4] == f[4]: other[3] = pace
 			break
-		rows.append(f)
+		if stays: rows.append(f)
 	return rows
 
 

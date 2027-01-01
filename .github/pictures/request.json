@@ -1,1 +1,30 @@
-[{"name": "r4h_gd01", "town": "giant", "cut": "-13,-108,684,327,-0.593,14.8,10,clear,54", "pad": 100, "asks": ["8|h_gd01:-13,-108,684,327,-0.593,14.8,10,clear,54"]}]
+[
+ {
+  "name": "wd_small",
+  "run": "H=$GITHUB_WORKSPACE/.github/pictures; mv $H/send5.sh $H/send5w.sh; printf '#!/bin/bash\\ncase \"$2\" in 8*) exec bash /tmp/pics/live/send5w.sh \"$@\";; *) exec bash /tmp/pics/live/send.sh \"$@\";; esac\\n' > $H/send5.sh; for s in new old; do JOB=\"$(jq -c \".$s\" <<< \"$JOB\")\" bash $H/draw.sh || echo \"$s FAILED\"; done; grep -h '^VIEW\\|^GRAPHICS\\|SHADER ERROR\\|SCRIPT ERROR' $OUT/*.log | cut -c1-240",
+  "new": {
+   "town": "natural",
+   "graphics": "high",
+   "size": "1600x900",
+   "name": "nat_new",
+   "asks": [
+    "3|usual_high_now:65,-224,450,331,0.0;av1_high_now:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+    "at=max 3|usual_max_now:65,-224,450,331,0.0;av1_max_now:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+    "at=ultra 3|usual_ultra_now:65,-224,450,331,0.0;av1_ultra_now:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+    "8|d1_s1:330,-500,190,150,-0.22,13.0,6,clear,55;d1_s2:65,-624,915,141,-0.829,10.1,11,clear,40;d1_s3:71.5,-658.3,4,300,-0.03,10.7,5,clear,60"
+   ]
+  },
+  "old": {
+   "town": "natural",
+   "graphics": "high",
+   "size": "1600x900",
+   "name": "nat_old",
+   "ref": "8121e1f976efe8da4ca21ab63d5700e2277379ba",
+   "asks": [
+    "3|usual_high_was:65,-224,450,331,0.0;av1_high_was:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+    "at=max 3|usual_max_was:65,-224,450,331,0.0;av1_max_was:-186,-303,332.4,133,-0.983,12.75,4,clear,63",
+    "at=ultra 3|usual_ultra_was:65,-224,450,331,0.0;av1_ultra_was:-186,-303,332.4,133,-0.983,12.75,4,clear,63"
+   ]
+  }
+ }
+]

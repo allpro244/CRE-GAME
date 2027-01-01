@@ -13,6 +13,8 @@ cd "$P"
 echo "from the Windows build: $(ls assets | tr '\n' ' ') people: $(ls -la assets/life/people.bin 2>/dev/null | awk '{print $5}')"
 sh tools/fetch-assets.sh
 [ -f assets/life/people.bin ] || { sh tools/fetch-people.sh && blender -b --python blender/people_kit.py > /tmp/people.log 2>&1 && python3 tools/people-tex-clean.py assets/life/people_tex || { echo "no people"; tail -5 /tmp/people.log || true; }; }
+# (a request that brings its own blender/ folder: what the last Windows build left is not taken for it)
+[ -f "$ROOT/.github/pictures/whole" ] && rm -rf assets/props/street_kit assets/life/cars.bin
 [ -d assets/props/street_kit ] || blender -b --python blender/street_kit.py > /tmp/kit.log 2>&1 || tail -5 /tmp/kit.log
 [ -f assets/life/cars.bin ] || blender -b --python blender/life_kit.py > /tmp/life.log 2>&1 || tail -5 /tmp/life.log
 mkdir -p assets/hero; [ -f assets/hero/hero.glb ] || blender -b -P blender/hero_kit.py -- "$P/assets/hero/hero.glb" > /tmp/hero.log 2>&1 || tail -5 /tmp/hero.log
@@ -25,3 +27,4 @@ mkdir -p /tmp/dev
 bash tools/package-mason.sh --linux /tmp/dev 2>&1 | tail -3
 bash tools/shell-dev.sh /tmp/dev
 ls /tmp/dev/addons/mason/bin/* ; ls /tmp/dev/.godot/imported | wc -l; du -sh /tmp/dev assets /tmp/pics/payloads
+ls -la assets/life/cars.bin assets/props/street_kit | head -40; sha256sum assets/life/cars.bin assets/props/street_kit/*.glb | head -40

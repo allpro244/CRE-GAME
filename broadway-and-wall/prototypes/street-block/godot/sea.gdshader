@@ -204,7 +204,7 @@ void wakes(vec2 at, vec2 dx, vec2 dy, float deep, inout vec2 slope, inout float 
 		vec2 way_here = vec2(out_.x + lane * out_.y, grow.x + lane * grow.y);
 		way_here *= inversesqrt(dot(way_here, way_here));      // round the town and away from it
 		float rise = r - out_.x - lane * out_.y;
-		// (it steers a gentle bend now one way, now the other: boats.gd _course)
+		// (it steers a gentle bend now one way, now the other: boats.gd _process)
 		float bends = TAU * max(round(whole_lane / 430.0), 1.0) / whole_lane;
 		float off = (rise - b.w * 13.0 * sin(bends * (run.x + lane * run.y) + 2.1 * float(i))) * way_here.x;      // beside its way, outward
 		float side = abs(off);
@@ -326,7 +326,7 @@ void fragment() {
 		float small = mix(0.5, patches(mat2(vec2(0.0270, -0.0160), vec2(0.0160, 0.0270)) * bent + vec2(0.9 * middling, 0.0)), own.z);
 		gust = smoothstep(0.24, 0.74, 0.46 * large + 0.31 * middling + 0.23 * small);
 		slick = (1.0 - smoothstep(0.0, 0.035, abs(0.6 * large + 0.4 * middling - 0.48))) * smoothstep(0.35, 0.70, swirl) * smoothstep(0.25, 0.60, small) * own.y;
-		mud = 0.35 * drift + 0.35 * swirl + 0.30 * middling;
+		mud = 0.28 * drift + 0.28 * swirl + 0.26 * middling + 0.18 * small;
 	}
 	// Along the shore the town breaks the wind: some 40 m of calmer water, in which the banks stand.
 	float lee = smoothstep(0.0, 0.5, sh.g * (0.5 + 0.9 * swirl));
@@ -375,7 +375,7 @@ void fragment() {
 		}
 		// (From 300 m up and more a pixel holds a few waves, and the mean of their slopes came out half as uneven as photos show them: 1.1
 		// parts in a hundred from one pixel to the next, where New York's water has 1.5 to 2.5.)
-		slope *= 1.0 + 0.7 * smoothstep(0.4, 2.5, deep);
+		slope *= 1.0 + 0.8 * smoothstep(0.2, 1.1, deep);
 	} else {
 		rest += (WAVES + RIPPLES - 0.6 * 0.0252) * blow;
 		few(at, pixel, sqrt(0.6 * blow) * (1.0 - 0.75 * still), slope, rest);
@@ -458,8 +458,12 @@ void fragment() {
 	hidden = max(hidden, 0.85 * foot);
 
 	// What it gives back itself: more where the mud of the rivers drifts in it, and over a beach where one sees the sand.
-	// (Clear it is a dark green, with their mud in it olive. Slips and streams too: their mouths lie open on the harbour.)
-	vec3 body = worked_out ? mix(vec3(0.0290, 0.0345, 0.0260), vec3(0.0440, 0.0410, 0.0255), smoothstep(0.15, 0.85, mud)) : SEA_BODY * (0.84 + 0.32 * drift);
+	// (Clear it is a dark green, with their mud in it olive. Slips and streams too: their mouths lie open on the harbour. That is
+	// looked down on, by 25 degrees and more: across it two photos of a clear day from the air have the river blue from bank to bank, a
+	// color 22 and 33 strong (CIELAB), where the sky it mirrors came to 14 on that olive.)
+	float under = smoothstep(0.20, 0.44, -ray.y);
+	vec3 body = worked_out ? mix(mix(vec3(0.0225, 0.0330, 0.0410), vec3(0.0285, 0.0335, 0.0240), under), mix(vec3(0.0370, 0.0440, 0.0425), vec3(0.0540, 0.0560, 0.0315), under),
+		smoothstep(0.28, 0.72, mud)) : SEA_BODY * (0.84 + 0.32 * drift);
 	body = mix(body, vec3(0.060, 0.060, 0.041), 0.75 * (1.0 - still) * soft * smoothstep(0.03, 0.55, sh.g));
 	body = mix(body, vec3(0.13, 0.16, 0.135), 0.8 * green);      // air under the surface
 	body *= 1.0 - 0.35 * foot;
@@ -493,7 +497,7 @@ void fragment() {
 	IRRADIANCE = city_shade(VERTEX, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, INV_VIEW_MATRIX);
 	float white = foam * (1.0 - frozen);
 	// (foam mirrors nothing. A lid of cloud is pale as it is)
-	float pale = mix(SEA_PALE, 0.75, smoothstep(0.2, 0.6, -ray.y)) * (park_pond ? 0.0 : 1.0) * (1.0 - frozen) * exp(-4.0 * day_sun.w);
+	float pale = mix(SEA_PALE, 0.75, under) * (park_pond ? 0.0 : 1.0) * (1.0 - frozen) * exp(-4.0 * day_sun.w);
 	float none = 1.0 - (1.0 - white) * (1.0 - hidden) * (1.0 - pale);
 	RADIANCE = vec4((walls * hidden + sky_green(skyward) * pale * (1.0 - hidden)) * (1.0 - white) / max(none, 1e-4), none);
 	steep = slope;

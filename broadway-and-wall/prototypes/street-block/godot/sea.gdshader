@@ -311,26 +311,26 @@ void fragment() {
 	// bend round each other (the photos' water is even to 2 parts in a hundred on a calm river, 13 in the harbour).
 	float drift = patches(at * 0.0021 + 3.0);
 	float swirl = worked_out ? patches(at.yx * 0.0017 + 9.0) : drift;
-	float gust = 1.0 - drift;
+	float gust = mix(1.0 - drift, 0.5, smoothstep(150.0, 450.0, deep));
 	float slick = 0.0;
 	float mud = drift;
 	if (worked_out && still < 0.5) {
 		// A breeze comes down on a harbor in gusts. Where one touches, the water roughens in a ragged patch 30 to 200 m across and mirrors
 		// a higher, deeper part of the sky; between them it lies smoother and paler. Three sizes, each turned another way and bent by the
 		// currents' shapes, so that none of it runs on as a stripe; each goes over into its mean before a pixel loses it. Where two
-		// currents meet, what floats there smooths the water in a thin crooked seam, in pieces.
+		// currents meet, what floats there smooths the water in a crooked band of some 25 m, in pieces (a thin one is a scratch from the air).
 		vec3 own = 1.0 - smoothstep(vec3(150.0, 18.0, 7.0), vec3(450.0, 60.0, 24.0), vec3(deep));
 		vec2 bent = at + 260.0 * vec2(swirl, drift) - TIME * vec2(2.9, -1.1);
 		float large = mix(0.5, patches(mat2(vec2(0.0046, -0.0017), vec2(0.0017, 0.0046)) * bent), own.x);
 		float middling = mix(0.5, patches(mat2(vec2(-0.0052, -0.0112), vec2(0.0112, -0.0052)) * bent + vec2(0.8 * large, 0.0)), own.y);
 		float small = mix(0.5, patches(mat2(vec2(0.0270, -0.0160), vec2(0.0160, 0.0270)) * bent + vec2(0.9 * middling, 0.0)), own.z);
 		gust = smoothstep(0.24, 0.74, 0.46 * large + 0.31 * middling + 0.23 * small);
-		slick = (1.0 - smoothstep(0.0, 0.035, abs(0.6 * large + 0.4 * middling - 0.48))) * smoothstep(0.35, 0.70, swirl) * smoothstep(0.25, 0.60, small) * own.y;
+		slick = (1.0 - smoothstep(0.0, 0.10, abs(0.6 * large + 0.4 * middling - 0.48) + 0.10 * (small - 0.5))) * smoothstep(0.35, 0.70, swirl) * smoothstep(0.25, 0.60, small) * own.y;
 		mud = 0.28 * drift + 0.28 * swirl + 0.26 * middling + 0.18 * small;
 	}
 	// Along the shore the town breaks the wind: some 40 m of calmer water, in which the banks stand.
 	float lee = smoothstep(0.0, 0.5, sh.g * (0.5 + 0.9 * swirl));
-	float blow = chop / 0.55 * (worked_out ? (0.50 + 1.05 * gust) * (1.0 - 0.55 * slick) : 0.68 + 0.64 * gust) * (1.0 - 0.65 * lee);
+	float blow = chop / 0.55 * (worked_out ? (0.50 + 1.05 * gust) * (1.0 - 0.34 * slick) : 0.68 + 0.64 * gust) * (1.0 - 0.65 * lee);
 	blow = mix(blow, park_pond ? 0.105 : 0.24, still);
 
 	vec2 swell = vec2(0.0);

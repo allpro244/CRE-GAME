@@ -1523,3 +1523,25 @@ The owner, with a lot from straight above: "fix buildings not taking up their en
 - A landmark has low wings on what its shaft leaves free (`fit::tower` STRIP), and is no wider than its height carries (`mason.gd _as_high`). It takes its form by the ground the plan gave it and stands on all of its lot.
 - `test/godot-fill.mjs` holds the share of the land covered, that every outline stays inside its lot, and that nothing priced moves.
 - Looks only: no price, floor area, zoning or month changes.
+
+## Ten more towers, each unlike the rest, 1 January 2027
+
+The owner: "we could still use alot more variety of towers in all aspects." Eleven were drawn after New York buildings the game had nothing like, scored by a reviewer who had not drawn them, and changed on what it found. Ten went in.
+
+| Design | After | Era | What is its own |
+|---|---|---|---|
+| Blue terracotta tower | McGraw-Hill Building, 1931 | Historic | level window bands in glazed tile, a ribbed fin on top |
+| Colored terracotta lofts | Two Park Avenue, 1927 | Historic | a broad block with one band of colored tile at each step |
+| Orange brick ziggurat | Barclay-Vesey Building, 1926 | Historic | upright brick piers, cut corners, low steps |
+| Clock tower office | Metropolitan Life Tower, 1909 | Historic | four clocks under a steep roof |
+| Copper dome tower | CitySpire, 1987 | Modern | an eight-sided shaft under a dome |
+| Sweeping base office | W. R. Grace Building, 1974 | Modern | a front that curves out to the street |
+| Split pediment tower | 550 Madison Avenue, 1984 | Modern | a gable with a round notch, a tall arched base |
+| Slender brick tower | Carnegie Hall Tower, 1990 | Modern | level bands of stone, a wide metal cornice |
+| Eight-sided slab | the former Pan Am Building, 1963 | Modern | a broad slab folded in at both ends |
+| Steel Sunburst (landmark) | Chrysler Building, 1930 | Landmark | seven steel arches and a needle |
+
+- Six finishes each and four for the landmark: green, blue, red, cream, black, tan and brown walls, so the skyline has real color.
+- Left out: an oval tower after 885 Third Avenue. It read as a drum from the play camera and left the corners of its lot open.
+- `mason.gd USUAL` gives each the years and heights of its own time; `FEW` holds the bold ones to two to four a town.
+- Looks only: no price, floor area, zoning or month changes.

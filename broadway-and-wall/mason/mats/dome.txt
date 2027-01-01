@@ -1,0 +1,95 @@
+# dome: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall c0b08f 0.8 0
+WallF aa9d81 0.8 0
+WallM beae8e 0.8 0
+Band ab9a78 0.8 0
+BandF ab9c7c 0.8 0
+BandM b1a07d 0.8 0
+Stone cbbd9f 0.8 0
+Base ad9d7e 0.85 0 block
+Shade 6d6250 0.8 0
+Copper 4d7866 0.7 0
+CopperF 527a69 0.7 0
+Rib 6b9080 0.7 0
+Gilt b98a35 0.4 0.6
+Bronze 4d3f30 0.45 0.5
+Frame 4b4438 0.45 0.4
+Lamp f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Foot 5f564a 0.5 0
+Board 3a332b 0.6 0
+Awning 2f5a4c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron home 4b4438
+Shop glass low_iron shop 4d3f30
+Lobby glass low_iron lobby 4d3f30
+finish
+Wall 8d7454 0.85 0 brick
+WallF 7f6b51 0.85 0 brick
+WallM 8b7253 0.85 0 brick
+Band 7d6649 0.85 0 brick
+BandF 7d674b 0.85 0 brick
+BandM 81694b 0.85 0 brick
+Stone bca988 0.8 0
+Base 9b8a6d 0.85 0 block
+Copper 48725f 0.7 0
+CopperF 4c7462 0.7 0
+Rib 658a78 0.7 0
+finish
+Wall 83402d 0.85 0 brick
+WallF 764235 0.85 0 brick
+WallM 813e2c 0.85 0 brick
+Band 743626 0.85 0 brick
+BandF 743728 0.85 0 brick
+BandM 783624 0.85 0 brick
+Stone bba98a 0.8 0
+Base a69679 0.85 0 block
+Copper 4b545f 0.7 0
+CopperF 4e5762 0.7 0
+Rib 626c77 0.7 0
+Awning 3a4a60 0.85 0
+finish
+Wall 946858 0.8 0
+WallF 856054 0.8 0
+WallM 926657 0.8 0
+Band 845b4c 0.8 0
+BandF 835c4e 0.8 0
+BandM 885e4e 0.8 0
+Stone a7836f 0.8 0
+Base 78544a 0.85 0 block
+Copper 75613d 0.6 0.1
+CopperF 75623d 0.6 0.1
+Rib 89734c 0.6 0.1
+Foot 4a302a 0.5 0
+Awning 6a3a2c 0.85 0
+Gilt 9a7d42 0.4 0.6
+finish
+Wall c4bdac 0.85 0 brick
+WallF afaa9c 0.85 0 brick
+WallM c2bbab 0.85 0 brick
+Band b3ac9b 0.85 0 brick
+BandF b2ac9d 0.85 0 brick
+BandM b9b2a1 0.85 0 brick
+Stone cec5b3 0.8 0
+Base a8a498 0.85 0 block
+Copper 685038 0.45 0.5
+CopperF 6a5239 0.45 0.5
+Rib 7f6447 0.45 0.5
+Awning 5a4636 0.85 0
+finish
+Wall 737370 0.8 0
+WallF 686968 0.8 0
+WallM 71726f 0.8 0
+Band 646461 0.8 0
+BandF 646563 0.8 0
+BandM 676764 0.8 0
+Stone 888782 0.8 0
+Base 575755 0.85 0 block
+Copper 34383c 0.5 0.4
+CopperF 373c40 0.5 0.4
+Rib 4a4f54 0.5 0.4
+Foot 3c3f42 0.5 0
+Awning 3a4148 0.85 0

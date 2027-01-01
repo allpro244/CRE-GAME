@@ -154,6 +154,6 @@ pub fn owner_sells(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price:
         super::streetloans::owner_tax(s, p, &mut super::lots::TownSnap::new(s, p), &lp, &id, bbl, price)
     };
     let x = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).cloned();
-    super::streetloans::owner_paid(s, &id, x, bbl, price, tax);
+    super::streetloans::owner_paid(s, &id, x, bbl, price, tax, p.get(bbl).map(|r| r.district.as_str()));
     format!("holder:{id}")
 }

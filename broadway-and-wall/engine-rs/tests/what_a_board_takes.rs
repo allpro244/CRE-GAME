@@ -138,7 +138,8 @@ fn a_competitor_pays_what_the_board_takes() {
     let tax = look(|s| engine_rs::month::firmplans::transfer_tax_rate(s));
     println!("{name}: paid {paid:.0}, takes {:.0}, asks {:.0}, closing {cost:.0}; {} firms for sale before", n(q, "keep"), n(q, "ask"), quotes_now.len());
     assert!(paid >= n(q, "keep") && paid <= n(q, "ask"), "not a price the board takes from you");
-    assert!((cost - n(q, "gross") * (0.02 + tax) - n(q, "debt") * 0.01).abs() < 2.0, "a competitor's closing left out the transfer tax");
+    let closing = look(|s| engine_rs::month::closingcost::package(s, n(q, "gross"), q["deeds"].as_array().unwrap().len()));
+    assert!((cost - closing - n(q, "gross") * tax - n(q, "debt") * 0.01).abs() < 2.0, "a competitor's closing left out the transfer tax");
 }
 
 #[cfg(not(test))]

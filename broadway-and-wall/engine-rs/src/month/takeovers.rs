@@ -22,10 +22,10 @@ pub fn fund_cheque(s: &mut GameState, town: &Town, i: usize, need: f64) -> f64 {
     got + draw
 }
 
-/// What buying a company costs over its price: the closing on its buildings, a point on the loans taken on, and the transfer tax,
+/// What buying a company costs over its price: the closing on each of its buildings, as you pay it (closingcost.rs), a point on the loans taken on, and the transfer tax,
 /// which a change of control owes as a deed does (New York's, https://tax.ny.gov/pubs_and_bulls/tg_bulletins/rett/controlling_interest.htm;
 /// you always paid it, a competitor did not).
-fn costs_of(s: &GameState, q: &Quote) -> f64 { round(q.debt * 0.01 + q.gross * (0.02 + firmplans::transfer_tax_rate(s))) }
+pub(super) fn costs_of(s: &GameState, q: &Quote) -> f64 { round(q.debt * 0.01 + super::closingcost::package(s, q.gross, q.deeds) + q.gross * firmplans::transfer_tax_rate(s)) }
 
 /// What the firm's buildings are worth to another: each at the most its own plans would pay. One it has no plan for is worth
 /// what selling it on would leave, to a buyer that would do that (`sells_on`), and rules the company out for any other.

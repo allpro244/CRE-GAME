@@ -415,6 +415,7 @@ pub(crate) fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRe
 /// could close, what took its number to nothing: its money (`purse`) or its own plan for the building.
 fn withdrew_why(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, firm: Option<&str>, price: f64, purse: bool) -> &'static str {
     use crate::month::closing::{close_block, Block};
+    if firm.is_some_and(|f| crate::month::privatebuyers::of_key(f).is_some()) { return if purse { Block::Money } else { Block::Price }.words(); }
     let (Some(ri), Some(rec)) = (s.rivals.iter().position(|r| Some(r.id.as_str()) == firm), rec_of(s, p, bbl)) else { return Block::Closed.words() };
     crate::month::dealview::as_outsider(|| close_block(s, p, ri, &rec, price, false)).unwrap_or(if purse { Block::Money } else { Block::Price }).words()
 }
@@ -434,7 +435,7 @@ pub(crate) fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
     let addr = rec.map_or(bbl.to_string(), |r| r.address);
     let m = s.month.0;
     // (the next best bidder is asked if this one does not close: sales.rs backup_steps_up)
-    let next = bids0.iter().enumerate().find(|(k, x)| *k != i && x.dropped != Some(true) && x.name != b.name).map(|(_, x)| HoldingSaleOfferCover { from: x.name.clone(), price: x.price });
+    let next = bids0.iter().enumerate().find(|(k, x)| *k != i && x.dropped != Some(true) && x.name != b.name).map(|(_, x)| HoldingSaleOfferCover { from: x.name.clone(), price: x.price, id: x.firmId.clone() });
     let answer = crate::month::sales::answer_to_yes(s, p, bbl, b.firmId.as_deref(), b.price.0);
     if let crate::month::sales::Answered::Walks { money: purse } = answer {
         let why = withdrew_why(s, p, bbl, b.firmId.as_deref(), b.price.0, purse);

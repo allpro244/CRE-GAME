@@ -388,8 +388,14 @@ export declare function portfolioPropertyMonthlyCF(s: GameState, parcels: Parcel
  * one number `advanceMonth` charges as G&A and the top bar subtracts — see the
  * long note where the tick charges it.
  */
-/** What a building bought at this price adds to the firm's own G&A, a year. */
+/** The closing costs of `n` buildings (or lots) bought together at this price: the reports and the lawyer on each, and title insurance (closingcost.rs). */
+export declare function closingCosts(s: GameState, price: number, n: number): number;
+/** What a building bought at this price adds to the firm's own G&A, a year, before the staff it takes (nextBuildingStaffYr). */
 export declare function gaAddedYr(price: number): number;
+/** What your asset managers cost a year for one more building, whatever its size: 0 while you look after them yourself (staff.rs). */
+export declare function nextBuildingStaffYr(s: GameState, parcels: ParcelTable): number;
+/** What one more closing costs in your buying staff's time: 0 for the first few in twelve months, which are your own work (staff.rs). */
+export declare function nextClosingStaff(s: GameState, parcels: ParcelTable): number;
 /** What starting one more construction job adds to your staff cost a year. */
 export declare function jobStaffYr(s: GameState): number;
 /** What a building takes off your G&A a year by standing in a district where you run others: one you have, or would buy. */

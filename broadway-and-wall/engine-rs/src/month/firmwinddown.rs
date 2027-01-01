@@ -60,7 +60,7 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Ma
     let you = {
         let mut snap = super::lots::TownSnap::new(s, p);
         let mut dv = super::streetmonth::DeskViews::new(p);
-        super::credit::fundable_now(s, &mut dv, p, &mut snap, true) >= ask * (1.0 + T::BUY_CLOSING)
+        super::credit::fundable_now(s, &mut dv, p, &mut snap, true) >= super::closingcost::all_in(s, ask)
     };
     let mut buyers = if you { 1 } else { 0 };
     let seller = s.rivals[i].id.clone();

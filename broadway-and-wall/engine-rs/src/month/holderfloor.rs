@@ -146,7 +146,7 @@ pub fn holder_accounts(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::
     let net_raw = noi - leasing - capex - ga - interest - amort;
     let (inc_noi, inc_net) = (round(noi), round(net_raw));
     let cash = match s.holderCash.as_ref().and_then(|c| c.get(&h.id)) {
-        Some(k) => max(0.0, round(k.0)),
+        Some(_) => round(super::privatebuyers::purse(s, &h.id)),
         None => round(hb::holder_reserve(inc_noi - inc_net, inc_noi, 0.0)),
     };
     Accounts { assets: round(assets), debt: round(debt), cash, noi: inc_noi, net: inc_net, raw: RawAccounts { assets, debt, noi, leasing, capex, ga, interest, amort } }
@@ -172,17 +172,20 @@ pub fn does_works(s: &GameState, h: &Holder, cond: &str) -> bool {
 /// that would pay are in it only where the owner does them: counted for every owner, one that never would held out for
 /// what the work adds, and no buyer that has yet to pay for it could meet the price.
 pub fn holder_keep(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &DealView, bbl: Option<&str>, premium_override: Option<f64>) -> Keep {
+    holder_keep_on(s, h, rec, view, &Default::default(), bbl, premium_override)
+}
+/// holder_keep of one of many owners reading the same building: `bare` keeps the view of it with no work done, for the next.
+pub(super) fn holder_keep_on(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &DealView, bare: &std::cell::OnceCell<DealView>, bbl: Option<&str>, premium_override: Option<f64>) -> Keep {
     let capital = hl::holder_capital(s, h);
-    let basis: TargetBasis = serde_json::from_value(serde_json::Value::String(T::get(T::CAPITAL_BASIS, capital).unwrap().into())).unwrap();
+    let basis = TargetBasis::from_js(T::get(T::CAPITAL_BASIS, capital).unwrap()).unwrap();
     let rev = bbl.and_then(|b| revealed_premium(s, &h.id, b));
     let premium_pp = premium_override.or(rev).unwrap_or_else(|| hl::holder_premium_pp(s, &h.id, capital));
     let kx = if premium_override.is_none() && rev.is_some() {
         s.holderPrem.as_ref().and_then(|m| m.get(bbl.unwrap())).and_then(|r| r.kx).map_or(1.0, |v| v.0)
     } else { 1.0 };
-    let r_a = firmplans::asset_rate_of(s, capital, basis, premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0;
+    let r_a = firmplans::asset_rate_of(s, capital, basis, premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0 + firmplans::off_grade(capital, view.k, view.short_a);
     let eq_prem = r_a * 100.0 - dealview::equity_base(&s.econ);
-    let as_kept;
-    let view = if view.plant.is_none() || does_works(s, h, view.cond) { view } else { as_kept = DealView { plant: None, ..view.clone() }; &as_kept };
+    let view = if view.plant.is_none() || does_works(s, h, view.cond) { view } else { bare.get_or_init(|| DealView { plant: None, ..view.clone() }) };
     let uw = dealview::value_to(&s.econ, view, &Bidder { lean: 0.0, lease: 1.0, ltv_cap: 0.0, eq_prem, file_spread: 0.0, builds: h.kind == SellerKind::Developer }, None);
     let mgmt = if h.kind == SellerKind::Local || h.kind == SellerKind::Partnership { value::noi_mgmt(rec, &s.econ, view.cond, false, Some(view.cond_idx)) } else { 0.0 };
     let own = if mgmt > 0.0 { hl::self_management_pv(s, h, mgmt, uw.r) } else { 0.0 };
@@ -195,7 +198,7 @@ pub fn reveal_premium(s: &mut GameState, h: &Holder, rec: &ParcelRecord, bbl: &s
     if h.kind == SellerKind::Lender || !(px > 0.0) { return None; }
     let row = T::get(T::CAPITAL_PREMIUM, hl::holder_capital(s, h)).unwrap();
     let (lo, hi) = (row[0], row[1]);
-    let need = px * (1.0 + T::BUY_CLOSING);
+    let need = super::closingcost::all_in(s, px);
     let k = |p: f64| holder_keep(s, h, rec, view, None, Some(p)).k;
     let (mut overpaid, mut kx) = (false, None);
     let pp = if k(lo) < need {
@@ -304,7 +307,7 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
     let t_def = tax_at_k * share.unwrap_or_else(|| lambda_s / max(1e-9, lambda_s + r));
     let lambda_d = match share { Some(sh) if sh > 0.0 => max(0.0, lambda_s / sh - lambda_s - r), _ => 0.0 };
     let f_tax = ht::price_for_net(k - t_def, c, bas.ab, bas.d, rates) + pen / (1.0 - c);
-    let f_exch = (k * (1.0 + T::BUY_CLOSING) + pen) / (1.0 - c);
+    let f_exch = (super::closingcost::all_in(s, k) + pen) / (1.0 - c);
     Some(Floor { tax_at_k, t_def, lambda_s, lambda_d, f_tax, f_exch: Some(f_exch), ..base }.on_tape(s, bbl))
 }
 

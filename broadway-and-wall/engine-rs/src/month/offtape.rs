@@ -80,9 +80,7 @@ pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out:
 }
 
 /// A firm's places for a deal and the equity it has for one (settle's capOf).
-pub(super) fn cap_of(s: &GameState, p: &P, lp: &super::value::LandPx, recs: room::Recs, id: &str) -> (f64, f64) {
-    // (a private owner has the money it has put by, and nobody's time to count)
-    if let Some(who) = super::privatebuyers::of_key(id) { return (f64::INFINITY, super::owners::holder_by_id(s, p, who).map_or(0.0, |h| super::privatebuyers::free(s, &h, None))); }
+pub(super) fn cap_of(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, id: &str) -> (f64, f64) {
     let r = &s.rivals[rival_by_id(s, id).unwrap()];
     (room::deal_room(s, r, None, None), room::equity_room(s, lp, recs, r, None))
 }
@@ -91,7 +89,7 @@ pub(super) fn cap_of(s: &GameState, p: &P, lp: &super::value::LandPx, recs: room
 pub(super) fn caps_of(s: &GameState, p: &P, acc: &[Accept]) -> Vec<(String, (f64, f64))> {
     let mut firms: Vec<&str> = Vec::new();
     for a in acc { if !firms.contains(&a.firm_id.as_str()) { firms.push(&a.firm_id); } }
-    let caps = Town::new(s, p).read(s, |lp, recs, _| lanes::read(s, lp, recs, firms.len(), 4, |lp, recs, k| cap_of(s, p, lp, recs, firms[k])));
+    let caps = Town::new(s, p).read(s, |lp, recs, _| lanes::read(s, lp, recs, firms.len(), 4, |lp, recs, k| cap_of(s, lp, recs, firms[k])));
     firms.into_iter().map(String::from).zip(caps).collect()
 }
 
@@ -541,7 +539,7 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
             let mut caps = caps_of(st, p, &pending);
             let mut cap_of = |fid: &str| -> (f64, f64) {
                 if let Some(c) = caps.iter().find(|x| x.0 == fid) { return c.1; }
-                let c = Town::new(st, p).read(st, |lp, recs, _| cap_of(st, p, lp, recs, fid));
+                let c = Town::new(st, p).read(st, |lp, recs, _| cap_of(st, lp, recs, fid));
                 caps.push((fid.to_string(), c));
                 c
             };

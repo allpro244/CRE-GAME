@@ -30,11 +30,16 @@ vec3 day_sky(vec3 v, vec3 sun, vec3 beam, vec3 level, vec3 top, float gain, floa
 // The light of the air itself from direction `v` (from the eye outwards), for all the light that so much air takes away: bright
 // toward the sun, half as bright away from it, dim looking down, where what it hands on comes up from the streets. `low` what
 // comes from straight below, `level` from the horizon on the side away from the sun, `side` what the sunward side has more.
+//
+// Cameras draw it cooler than it measures, as they do the sky (day_light.gdshaderinc): in eight clear photos of New York the haze
+// over the horizon is blue-grey, by the evening's low sun too, where worked out like this alone it is cream.
+vec3 air_drawn(vec3 beam) { return vec3(0.90, 1.0, 1.0) * mix(vec3(1.0), beam.g / beam, 0.10); }
+
 vec3 air_glow(vec3 v, vec3 sun, vec3 beam, vec3 low, vec3 level, vec3 side, float clear) {
 	float clean = mix(0.07, 0.24, clear);      // the clean air's part of it
 	float c = dot(v, sun);
 	float toward = max(dot(v.xz, sun.xz) * inversesqrt(max(dot(v.xz, v.xz) * dot(sun.xz, sun.xz), 1e-6)), 0.0);
-	return beam * ((1.0 - clean) * 0.95 * air_onward(c) + clean * 0.75 * (1.0 + c * c)) + mix(low, level + side * toward * toward, exp(2.7 * min(v.y, 0.0)));
+	return air_drawn(beam) * (beam * ((1.0 - clean) * 0.95 * air_onward(c) + clean * 0.75 * (1.0 + c * c)) + mix(low, level + side * toward * toward, exp(2.7 * min(v.y, 0.0))));
 }
 
 // how fast each colour goes on its way, against green: small particles take more blue than red, clean air still more so

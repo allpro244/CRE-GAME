@@ -9,11 +9,12 @@ five parts, about 25 minutes in all, each with its own limit:
 | part | what it measures | stopped after |
 |---|---|---|
 | 1. start | launch to the menu, then starting the city, by step | 5 min |
-| 2. graphics | pan, zoom, orbit and low flight at High to Ultra, one orbit at Low and Medium: frame rate, 1% lows, video memory; then what each system costs at Ultra, one switched off at a time | 14.5 min |
+| 2. graphics | pan, zoom, orbit and low flight at High to Ultra, one orbit at Low and Medium: frame rate, 1% lows, video memory; one orbit at Low to Max with the city's look before and with the new one; then what each system costs at Ultra, one switched off at a time | 14.5 min |
 | 3. months | 36 months one after another with no pause, each split into the engine and everything else; then one Skip | 8.5 min |
 | 4. clicks | real mouse clicks. The decisions, owning 10 buildings and again 50: list a building, set the ask, counter a tenant, sign a lease, counter a bid, accept a bid. Owning 50: every desk, tab, file and the Build desk; again while a month and a year run | 11 min |
 | 5. a long game | the same game played on: a year of months with the Build desk open, then month after month towards year 40, as far as the time goes. Its average is the one the speed of a long game is judged by. In its last seconds that game is saved and opened again | 7.5 min |
 
+- **The city's look** (Settings, City look: New or Before) is New in every pass since 1 January 2027. To compare with a run from before that day, read the rows without `photo`: that switch flies the look before. `photolight`, `photoshadows`, `photoair`, `photoglass` and `photoshore` leave one part of the new look out (`PHOTO_LOOK.md`).
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
   one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.
 - The long game's months are in the file before it is saved and opened. A save or an opening that fails, hangs or takes the
@@ -82,7 +83,7 @@ The game also has longer runs of its own, without the launcher's readings:
 
 - **What each system costs.** Three passes (flylow and pan at ultra, flylow at high) are flown again with
   one part switched off each time: `life`, `traffic`, `flow`, `people`, `signs`, `marks`, `labels`,
-  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings`, `webview`, `sites` (cranes, crews and their kit) and what far views and the bounced light leave out since 25 December 2026, drawn again: `farprops`, `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies` (each explained at `godot/bench.gd` CUTS; `farcut` there is all of them), and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. `photo` flies the city look before (Settings, City look), and `photolight`, `photoshadows`, `photoair`, `photocamera`, `photoglass`, `photosea` and `photoshore` leave one part of the new look out (`godot/photo_look.gd` PARTS). Each part off is compared with
+  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings`, `webview`, `sites` (cranes, crews and their kit) and what far views and the bounced light leave out since 25 December 2026, drawn again: `farprops`, `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies` (each explained at `godot/bench.gd` CUTS; `farcut` there is all of them), and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
   the full picture flown before and after it, and those two full-picture passes also show the noise.
 - **[Lighting comparisons](LIGHTING_PLAN.md).** When the parts pass runs at Max, Extreme or Ultra, it also
   measures `cloudvolume` and `exposure` separately. At Medium it compares `fsr2` with bilinear scaling

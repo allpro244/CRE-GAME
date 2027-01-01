@@ -242,7 +242,7 @@ impl BwMason {
     }
     /// What a building measures: its floor area (m2), its height, how high its own paving lies, and in its own metres its
     /// free roofs [x0, y0, x1, y1, z], its doors, the main one first, its boards [x, y, z, the way it looks, w, h],
-    /// and how high each of its legs is (0: none can stand there);
+    /// and how high each of its legs is (0: none can stand there). A building with a `stepped` of 1 also gets
     /// `walls`: the mean colour of its painted walls in linear light, and in alpha the share of its walls that is glass;
     /// `masses`: how its main block steps back, from the ground up: [the corners of that part in the town, the height it reaches].
     #[func]
@@ -253,7 +253,12 @@ impl BwMason {
         let roofs: VarArray = info.trays.iter().map(|t| PackedFloat32Array::from([t.x0 as f32, t.y0 as f32, t.x1 as f32, t.y1 as f32, t.z as f32]).to_variant()).collect();
         let doors: Vec<Vector2> = info.doors.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();
         let boards: VarArray = info.boards.iter().map(|b| PackedFloat32Array::from([b.x as f32, b.y as f32, b.z as f32, b.face as f32, b.w as f32, b.h as f32]).to_variant()).collect();
-        vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "walls" => walls(&m, &s), "masses" => &masses(&m, &s, top), "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards, "eaves" => info.eaves,
-            "wings" => &{ let mut top = vec![0.0f32; s.wings.len()]; for l in s.legs(2) { top[l.of] = l.top as f32 } PackedFloat32Array::from(top) } }
+        let mut all = vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards, "eaves" => info.eaves,
+            "wings" => &{ let mut top = vec![0.0f32; s.wings.len()]; for l in s.legs(2) { top[l.of] = l.top as f32 } PackedFloat32Array::from(top) } };
+        if num(&building, "stepped", 0.0) > 0.0 {
+            all.set("walls", walls(&m, &s));
+            all.set("masses", &masses(&m, &s, top));
+        }
+        all
     }
 }

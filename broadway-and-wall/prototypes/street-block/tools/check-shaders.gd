@@ -7,10 +7,17 @@ func _initialize() -> void:
 	for file in DirAccess.get_files_at("res://"):
 		file = file.trim_suffix(".remap")
 		if not file.ends_with(".gdshader"): continue
-		var material := ShaderMaterial.new()
-		material.shader = load("res://" + file)
-		if material.shader == null: push_error(file + " did not load")
-		else: material.shader.get_shader_uniform_list()
-		n += 1
+		var shader: Shader = load("res://" + file)
+		if shader == null:
+			push_error(file + " did not load")
+			continue
+		# ... and the second shader made of the same text, where it asks for a word of its own (#ifdef PLAIN, #ifdef LAND)
+		for word in ["", "PLAIN", "LAND"]:
+			if word != "" and not shader.code.contains("#ifdef " + word): continue
+			var material := ShaderMaterial.new()
+			material.shader = Shader.new()
+			material.shader.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define " + word) if word != "" else shader.code
+			material.shader.get_shader_uniform_list()
+			n += 1
 	print("SHADERS %d compiled" % n)
 	quit(0 if n > 0 else 1)

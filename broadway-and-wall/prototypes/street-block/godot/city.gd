@@ -516,7 +516,11 @@ func apply_tier(t: int) -> void:
 		scale_3d = float(percent) / 100.0
 	var disabled: Array = overrides.get("disabled", [])
 	# the city's look, New or Before, holds for every tier however it was chosen
+	atmo.PhotoLook.lean = t == 0 or (selected and graphics == "medium")
+	atmo.PhotoLook.apply()
 	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
+	var people = get("life")
+	if is_instance_valid(people) and people.signs: people.signs.dirty = true      # (letters take the light of their street in the one look only)
 	var aa := str(overrides.get("aa", "auto"))
 	# Native FSR2 is opt-in. A change to supersampling restores automatic AA.
 	var native_fsr := aa=="fsr2" and is_equal_approx(scale_3d,1.0)

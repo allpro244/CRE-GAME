@@ -1413,6 +1413,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
 	get_viewport().use_taa = false
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	preload("res://mason.gd").stepped = atmo.lights_streets(tier)
 	rising = preload("res://world.gd").new()
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
@@ -1531,6 +1532,7 @@ func _rest_view(on: bool) -> void:
 func _clear_city() -> void:
 	transit.set_network({})
 	_close_desk()
+	atmo._take_coast(null)
 	if world:
 		world.queue_free()
 		world = null

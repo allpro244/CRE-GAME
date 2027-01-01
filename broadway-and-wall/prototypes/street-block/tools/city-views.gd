@@ -265,6 +265,7 @@ func run() -> void:
 	s.life.flow.process_mode = Node.PROCESS_MODE_DISABLED
 	s.life.people.process_mode = Node.PROCESS_MODE_DISABLED
 	if arg.has("views"): await shoot(arg.views)
+	s.atmo.PhotoLook.told = true      # (from here on the look is this tool's word, whatever the setting says)
 	if arg.has("both"):      # (--both: the same views again in the city's look before, as NAME-before.png)
 		s.atmo.set_photo(false)
 		s.apply_graphics(arg.get("graphics", "max"))

@@ -6,6 +6,14 @@
 # creases (> 32 degrees). The arches are cut round the tires with a gap and a lip.
 
 
+STEEL = (0.56, 0.56, 0.55, 0.0)      # (painted, so without the blue that makes a part chrome in the shader)
+
+
+def as_screen(c):
+    """a Part's colors are read as a screen shows them: what to write for a number that the shader shall get as it is"""
+    return tuple(12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055 for v in c)
+
+
 def wheels2(p, xs, ys, r, w, lo=False, steel=False, dual=False):
     """Tyres with rounded shoulders and a sidewall; alloy rims (a silver face set back in the
     tyre, five dark pockets between its spokes, a centre cap) or steel wheels (a pressed grey
@@ -24,13 +32,13 @@ def wheels2(p, xs, ys, r, w, lo=False, steel=False, dual=False):
             # are layered just outside its face, each a little proud of the last)
             face = xo + sx * (w / 2 + 0.008)
             if lo:
-                p.cyl((xo, y, r), r * 0.64, w + 0.008, GREY if steel else RIM, axis="x", seg=10)
+                p.cyl((xo, y, r), r * 0.64, w + 0.008, STEEL if steel else RIM, axis="x", seg=10)
                 p.cyl((xo, y, r), r * 0.22, w + 0.014, DARKRIM, axis="x", seg=8)
                 continue
             p.cyl((xo, y, r), r * 0.84, w + 0.004, WALL, axis="x", seg=24)        # the sidewall
             p.cyl((xo, y, r), r * 0.7, w + 0.008, DARKRIM, axis="x", seg=20)      # the rim's lip, in shadow
             if steel:
-                p.cyl((xo, y, r), r * 0.64, w + 0.012, GREY, axis="x", seg=20)
+                p.cyl((xo, y, r), r * 0.64, w + 0.012, STEEL, axis="x", seg=20)
                 for k in range(6):
                     a = k * math.pi / 3 + 0.26
                     p.cyl((face, y + r * 0.44 * math.cos(a), r + r * 0.44 * math.sin(a)), r * 0.055, 0.004, DARKRIM, axis="x", seg=8)
@@ -65,6 +73,7 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
     axle_f = h - oh_f
     wheel_y = axles if axles is not None else (axle_f, axle_f - wb)
     bus = kind == "bus"
+    skin = PAINT if kind != "cab" else (0.0, 1, 1, 1.0)      # (a cab's own paint, without red: the shader gives most of them white, whatever color the box's band has)
     N = 34 if lo else 72
     ys = [-h + L * (0.5 - 0.5 * math.cos(math.pi * i / (N - 1))) for i in range(N)]
 
@@ -151,6 +160,9 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
     H = len(rings[0][0]) // 2 + 1                   # points in a half ring
     K = len(rings[0][0])
 
+    # (the glass of a cab says where its front is and how high its panes begin: godot/life_vehicle.gdshaderinc through_cab)
+    cab_glass = as_screen(((y0 + h) / 8.0, 0.0, belt / 4.0)) + (0.75,)
+
     def region(jj, ym, g):
         if jj == 0:
             return BLACK
@@ -164,10 +176,10 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
                     # the door's window and a small quarter window behind its B pillar; panel after
                     door0 = cf - 0.12; b_pil = cf - 1.0
                     if ym > door0 or ym < b_pil - (0.45 if van else 0.0):
-                        return PAINT
-                    if abs(ym - b_pil) < 0.05:
+                        return skin
+                    if van and abs(ym - b_pil) < 0.05:
                         return BLACK
-                    return GLASS
+                    return GLASS if van else cab_glass      # (the shader draws the frame of a cab's panes)
                 # side glass, with the A, B and C pillars
                 pillar = ym > cf - 0.09 or ym < cr + 0.12 or abs(ym - (crt + cft) / 2 + 0.05) < 0.06
                 if hatch:
@@ -176,8 +188,8 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
                     return BLACK                    # the B pillar
                 return PAINT if pillar else GLASS
             if jj in (8, 9) and (ym > cft - 0.01 or ym < crt + 0.01):
-                return GLASS                        # windscreen, rear screen
-        return PAINT
+                return GLASS if kind != "cab" else cab_glass if ym > 0 else skin      # windscreen, rear screen (a cab has a wall there)
+        return skin
 
     for i in range(len(rings) - 1):
         r0, g0, ya = rings[i]
@@ -202,7 +214,7 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
             f.smooth = False
             caps.append(f)
             for l in f.loops:
-                l[col] = PAINT
+                l[col] = skin
         except ValueError:
             pass
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
@@ -391,7 +403,20 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
             # the mirror on its arm by the A pillar; door handles on the shoulder
             big = kind in ("cab", "bus")
             mz = belt + (0.5 if big else 0.1)
-            if big:
+            if kind == "cab":
+                # a truck's are as large as a tray, on two arms; the seams of its doors, and their step
+                xm = halfw(cf)
+                p.box((s * (xm + 0.24), cf + 0.04, mz), (0.24, 0.07, 0.44), BLACK)
+                p.box((s * (xm + 0.24), cf - 0.002, mz), (0.20, 0.008, 0.40), (0.30, 0.31, 0.33, 0.0))
+                for dz in (-0.16, 0.18):
+                    p.bar(Vector((s * (xm - 0.02), cf - 0.06, mz + dz)), Vector((s * (xm + 0.20), cf + 0.04, mz + dz)), 0.022, BLACK)
+                for yy, z0 in ((cf - 1.06, 1.18), (cf - 0.06, 1.24)):
+                    p.box((s * (halfw(yy) - 0.002), yy, (z0 + belt) / 2), (0.012, 0.009, belt - z0), BLACK)
+                p.box((s * (halfw(0) - 0.06), cf - 1.28, 0.72), (0.16, 0.30, 0.05), STEEL)
+                # the amber lights along its roof that a truck this wide must show
+                for x in (0.16, 0.86) if s > 0 else (-0.16, -0.86):
+                    p.box((x, cft - 0.16, roof + 0.012), (0.10, 0.05, 0.035), AMBER)
+            elif big:
                 p.box((s * (halfw(cf) + 0.2), cf - 0.12, mz), (0.06, 0.08, 0.3), BLACK)
                 p.bar(Vector((s * (halfw(cf) - 0.02), cf - 0.1, mz - 0.04)), Vector((s * (halfw(cf) + 0.18), cf - 0.12, mz - 0.01)), 0.02, BLACK)
             else:
@@ -459,7 +484,7 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
         for front in ((True, False) if kind != "cab" else (True,)):
             bp = path(0.0, 0.92, front, n)
             full = [(-x, y, -nx, ny) for (x, y, nx, ny) in reversed(bp[1:])] + bp
-            band(full, sill - 0.05, sill + 0.15, 0.007, 0.04, PAINT)
+            band(full, sill - 0.05, sill + 0.15, 0.007, 0.04, skin)
             band(full, sill - 0.07, sill - 0.01, 0.01, 0.04, BLACK)
         # the intake under the plate, with its mesh
         ih = F["ih"]

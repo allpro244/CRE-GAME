@@ -6735,7 +6735,8 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if not own.is_empty():
 			whole.append(own)
 			if _capture_field:
-				_field_plates.append(own)
+				# (and each of its steps with its own height, for when the map takes plain plates: mason.gd field)
+				_field_plates.append(own.merged({"steps": mason.tiers(own, h)}))
 			_reno_whole(mb, own, bbl)
 			if bool(it.get("fresh", false)):
 				_bunting(mb, mason._ring(own), gk, bbl)

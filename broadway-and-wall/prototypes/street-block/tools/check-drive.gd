@@ -57,6 +57,20 @@ func run() -> void:
 		if "where" in parts:                       # for tools/steps/drive.mjs
 			for e in s.world.streets.cars_near(Vector2.ZERO, 1e5).slice(0, 8):
 				print("WHERE CAR=%.2f,%.2f,%.2f  %s" % [e[4].origin.x, -e[4].origin.z, atan2(e[4].basis.x.x, e[4].basis.x.z), e[0]])
+			var waits := {}                        # where cars stand at the lamps, and for how many seconds of a minute
+			begin_traffic()
+			s.set_walking(true, {"at": Vector2.ZERO, "yaw": 0.0})
+			live_go(0.5)
+			for i in 60:
+				CLOCK.t += 1.0
+				for c in s.life.flow.in_pool:
+					var q: Array = s.life.flow.place(c)
+					if s.life.flow.car_state[c] <= 0 or q[2] > 0.05: continue
+					var spot := "%.1f,%.1f,%.2f" % [snappedf(q[0].x, 0.5), snappedf(q[0].y, 0.5), atan2(q[1].y, q[1].x)]
+					waits[spot] = waits.get(spot, 0) + 1
+			var most := waits.keys()
+			most.sort_custom(func(a, b): return waits[a] > waits[b])
+			print("WHERE TAKE='%s'" % ";".join(most.slice(0, 6)))
 		if "town" in parts: part_town()
 		if "frames" in parts: part_frames()
 		if "eye" in parts: part_eye()
@@ -478,8 +492,10 @@ func part_frames() -> void:
 			s.ride.script_ = Callable()
 			way[fps] = path
 			if way == keyed:
-				print("FRAMES at %d: the largest change of speed between two frames %.2f m/s" % [fps, jump])
-				expect(jump < 20.0 / fps + 0.02, "drawn unevenly at %d: %.2f m/s between two frames" % [fps, jump])
+				# (a place is known to the last digit of a 32 bit number, 0.12 mm from 1,024 m out: two of them a frame, both ways)
+				var digit := pow(2.0, floorf(log(maxf(absf(last.x), absf(last.z))) / log(2.0)) - 23.0)
+				print("FRAMES at %d: the largest change of speed between two frames %.2f m/s, %.2f of it the last digit at most" % [fps, jump, 2.83 * digit * fps])
+				expect(jump < 20.0 / fps + 2.83 * digit * fps, "drawn unevenly at %d: %.2f m/s between two frames" % [fps, jump])
 	s.ride.walls = full
 	s.ride.car.body.ground_at = full.height
 	for fps in [30, 97, 240]:
@@ -1063,6 +1079,9 @@ func part_take(payload: String) -> void:
 	var gone := 0
 	var step_in := 0.0
 	var waited := 0.0
+	var turn_in := 0.0
+	var aside := 0.0
+	var asides := 0.0
 	for go_ in 60:
 		if took.size() >= 24: break
 		# he stands at the kerb, and a car comes along
@@ -1090,7 +1109,9 @@ func part_take(payload: String) -> void:
 		var out: int = crowd.extras.size()
 		s.walk_ride()
 		var eye: Vector3 = s.cam.global_position
+		var back: Vector3 = s.cam.global_basis.z
 		t = 0.0
+		var out_s := 0.0
 		var stop := Vector2.INF
 		while t < 14.0 and r.state != r.DRIVE:
 			var q: Array = fl.place(c)
@@ -1107,7 +1128,15 @@ func part_take(payload: String) -> void:
 			if s.cam.global_position.distance_to(eye) > 0.5: print("  the eye moved %.2f m, state %d, %.2f s in it, glide %.2f, clamp %.2f, %s, traffic round it %s" % [s.cam.global_position.distance_to(eye), r.state, r._t, r._glide, r._clamp, what(c), r._sleds.map(func(k): return [k.k.model, snappedf(k.p.distance_to(r.car.body.p), 0.1)])])
 			step_in = maxf(step_in, s.cam.global_position.distance_to(eye))
 			eye = s.cam.global_position
+			if s.cam.global_basis.z.angle_to(back) > deg_to_rad(6.0): print("  the view turned %.1f degrees, state %d, %.2f s in it, glide %.2f" % [rad_to_deg(s.cam.global_basis.z.angle_to(back)), r.state, r._t, r._glide])
+			turn_in = maxf(turn_in, s.cam.global_basis.z.angle_to(back))
+			back = s.cam.global_basis.z
+			if r.car != null:
+				var to_car: Vector3 = r.car.drawn.origin - eye
+				out_s += 1.0 / 60.0 if absf(Vector2(-back.x, -back.z).angle_to(Vector2(to_car.x, to_car.z))) > deg_to_rad(40.0) else 0.0
 		if r.state != r.DRIVE: gone += 1; print("  not taken: state %d after %.1f s, %s" % [r.state, t, what(c)]); continue
+		aside = maxf(aside, out_s)
+		asides += out_s
 		took[model] = took.get(model, 0) + 1
 		longest = maxf(longest, t)
 		expect(drawn_flow(c) == 0, "the traffic still draws the car taken: %d" % drawn_flow(c))
@@ -1118,7 +1147,9 @@ func part_take(payload: String) -> void:
 		live_go(3.0)
 		expect(r.state == r.FOOT, "got out")
 		took[str(c)] = 1
-	print("TAKE %s; %d let go; up to %.1f s until it stood, %.1f s until he drove; the eye moved %.2f m in a frame at most; %d left, %d leapt" % [took, gone, waited, longest, step_in, r.left.size(), crowd.leapt])
+	print("TAKE %s; %d let go; up to %.1f s until it stood, %.1f s until he drove; the eye moved %.2f m in a frame at most and turned %.1f degrees, and lost the car from the picture for %.2f s (%.2f at most); %d left, %d leapt" % [took, gone, waited, longest, step_in, rad_to_deg(turn_in), asides / maxf(1.0, took.size() * 0.5), aside, r.left.size(), crowd.leapt])
+	expect(aside < 1.0, "the car was out of the picture for %.2f s" % aside)
+	expect(turn_in < deg_to_rad(6.0), "the view turned %.1f degrees in a frame" % rad_to_deg(turn_in))
 	expect(took.size() >= 20, "only %d taken" % took.size())
 	expect(gone <= 2, "%d not taken" % gone)
 	# he thinks better of it and runs off: nobody fetches him back, off a roof or through a wall

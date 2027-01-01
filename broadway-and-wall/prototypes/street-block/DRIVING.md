@@ -28,11 +28,15 @@ else about it changes, so it cannot be there twice.
   on the right if the player stands there, and walks off. Those of its platoon behind close the gap. `F` again or walking off lets it go.
 - **What it does.** It follows what is ahead (Treiber's intelligent driver), stops 2 m behind it, or 5 m behind what will not
   move, and after 2.5 s goes round if the other side is free: its whole way is tried first against walls, kerbs, cars and who comes. It
-  keeps to the lamps. Later than the clock, it drives a quarter over the street's pace until it is back, or is the clock's again while nobody sees it.
+  keeps to the lamps, and nobody goes round a queue at one. Two that meet nose to nose: one backs up, at most twice. With no way
+  round it waits. Later than the clock, it drives a quarter over the street's pace until it is back, or is the clock's again while nobody sees it.
+- **How far.** All this holds within 200 m of the eye, for 256 cars at most. With more, the farthest goes back to the clock.
+- **Months.** The page holds the town's life while a month runs. It goes on while the player is at a car or has traffic about him.
 - **Run into,** it slides with its tires locked at 0.7 g, by its mass, against walls and others. After 2.5 s it drives on. Turned
   across the road it stays while it is seen. A parked car, and one the player left, do not give way.
 - **People** see a car coming 1.15 s before it is there and leap to the side that is free. A group goes apart. Each stands a moment, and
-  walks back. Nobody can be inside the car: whoever still would be is moved out of it in that step. A cyclist hops aside the same way.
+  walks back. Nobody can be inside the car: whoever still would be is moved out of it in that step. A cyclist hops aside the same way,
+  or brakes. Whoever has a car standing before them walks round its corners, or turns back where there is no way.
 - **Left about:** a car from the traffic stays where it is left. Past 40 the farthest goes back, out of sight.
 
 While somebody drives, the crowd is laid round the car and the way it goes, 110 m wide, and new ones come only where nobody looks.
@@ -54,12 +58,12 @@ The page sends `walkRide` (F) and `walkReset` (R); Godot answers `ride {ask}`, t
 - One car is drawn as a speck before the eye for a second and a half when street view begins, so the card has the shaders
   ready before the first is got into. Making a car takes about 0.5 ms, in the frame F is pressed.
 - The eye leaves the player's shoulder when F is pressed and is behind the car when the person is in the seat: one glide,
-  over low cars and round walls.
+  over low cars and round walls. The view turns by way of the car, so it stays in the picture, and no faster than 4.5 radians a second.
 
 Work a frame, one thread of the cloud computer, at 60 frames a second: 0.38 ms in the middle and 1.2 ms at most in World
 City (9,996 lots, 12,030 parked cars), the same as in the smallest town. A frame at 60 has 16.7 ms.
-The traffic that reacts adds 0.09 ms in the middle and 0.44 at 99%, with 8 cars off the clock. Car, traffic and people
-together take 1.3 ms in the middle and 1.9 at 99%. With nothing off the clock the traffic's part is one comparison a frame.
+The traffic that reacts adds 0.13 ms in the middle and 0.46 at 99%, with 7 cars off the clock, and 0.5 to 0.8 ms in a jam of 30.
+Car, traffic and people together take 1.3 ms in the middle and 2.0 at 99%. With nothing in the street the traffic's part is one comparison a frame.
 
 ## Why not Godot's own
 
@@ -79,8 +83,8 @@ This model cannot roll over or leave the street, because it has no such motion. 
 
 ## Checks
 
-`tools/check-drive.gd` (parts `car`, `walls`, `frames`, `eye`, `town`, `odd`, `random`, `traffic`, `take`, `people`; no arguments runs all
-of them; the last three want the crowd's figures, `tools/bootstrap.sh`). Run `town` under a card to see what is really drawn:
+`tools/check-drive.gd` (parts `car`, `walls`, `frames`, `eye`, `town`, `odd`, `random`, `traffic`, `take`, `people`, `jam`; no arguments runs all
+of them; the last four want the crowd's figures, `tools/bootstrap.sh`). Run `town` under a card to see what is really drawn:
 
     xvfb-run -a godot --path /tmp/godot-dev --rendering-method forward_plus --script "$PWD/tools/check-drive.gd" -- parts=town
 

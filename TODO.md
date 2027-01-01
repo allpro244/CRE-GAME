@@ -8,6 +8,12 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
 - [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
 
+## Driving (2027-01-01, `broadway-and-wall/prototypes/street-block/DRIVING.md`)
+- [ ] Past 200 m from the eye the traffic keeps to the clock, so it drives through a car the player left in a lane there.
+- [ ] A jam behind a car left across both lanes stays as long as it is watched: nobody turns round or takes another street.
+- [ ] Two people who leap to the same side can stand in each other until they walk on.
+- [ ] Frame rate, a real pad and the cursor in the desktop window are not tried on a PC.
+
 ## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
 - [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
 - [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.

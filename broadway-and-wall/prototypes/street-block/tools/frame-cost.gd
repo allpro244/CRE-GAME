@@ -78,7 +78,7 @@ func _say_sites() -> void:
 func parts_of() -> Dictionary:
 	var w = s.world
 	var out := {"blocks (older walls)": w.chunks.values(), "designed buildings": [w.mason], "roof and wall props": w.props,
-		"streets": [w.streets], "  ground": w.streets.ground_mis, "  trees": w.streets.tree_mmis, "  furniture": w.streets.near_props, "  wear": w.streets.wear_mis,
+		"streets": [w.streets], "  ground": w.streets.ground_mis + w.streets.photo_mis, "  trees": w.streets.tree_mmis, "  furniture": w.streets.near_props, "  wear": w.streets.wear_mis,
 		"building sites": [w.sites], "changed lots' props": w.dyn_prop_mmis.values().reduce(func(a, b): return a + b, []),
 		"cars": [s.life.flow], "people": [s.life.people], "signs": [s.life.signs], "marks": [s.marks]}
 	return out

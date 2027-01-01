@@ -18,7 +18,7 @@ const ROUND_PARK := 30.0         # metres round a park in which the ground is lo
 const PLAZA_M2 := 60.0           # leftover ground smaller than this stays asphalt
 
 var S                            # streets.gd
-var pieces: Array = []           # {a, b, w, mk, half, street, sgn, med, road}: each stretch of street once
+var pieces: Array = []           # {a, b, w, mk, half, street, sgn, med, road, lanes}: each stretch of street once
 var streets: Array = []          # {w, len, kind, side}: a whole street
 var plazas: Array = []           # {ring, area, centre}
 var _at := {}                    # cell -> pieces near it
@@ -234,7 +234,7 @@ func _pieces() -> void:
 
 
 func _add(a: Vector2, b: Vector2, w: float, mk: int) -> void:
-	var p := {"a": a, "b": b, "w": w, "mk": mk, "half": S._paved_half(w), "street": -1, "sgn": 1.0, "med": 0.0, "road": [INF, INF], "open": INF, "thin": false, "id": pieces.size()}
+	var p := {"a": a, "b": b, "w": w, "mk": mk, "half": S._paved_half(w), "street": -1, "sgn": 1.0, "med": 0.0, "road": [INF, INF], "open": INF, "thin": false, "lanes": ["", ""], "id": pieces.size()}
 	pieces.append(p)
 	var n := ceili(a.distance_to(b) / (CELL * 0.5))
 	for k in n + 1:
@@ -403,6 +403,7 @@ func _file_faces() -> void:
 		if x[2] == st.side and not p.thin:
 			if (st.kind == "bus" or (st.kind == "median" and st.w >= BOULEVARD)) and x[3] >= 5.7: kind = "bus"
 			elif st.kind == "bike" and x[3] >= 4.4: kind = "bike"
+		if kind != "": p.lanes[0 if x[2] > 0.0 else 1] = kind
 		_faces[_key(x[0])] = {"kind": kind, "med": p.med, "piece": p, "side": x[2]}
 
 

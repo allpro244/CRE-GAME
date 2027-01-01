@@ -288,6 +288,7 @@ func _take(n: Dictionary) -> void:
 		# the parked one goes and the real one comes in the same frame, in the same place
 		car = _make(n["model"], n["paint"])
 		car.home = n["home"]
+		car.mat.set_shader_parameter("own", fposmod(car.home[4].origin.x * 0.317 + car.home[4].origin.z * 0.731, 1.0))
 		car.body.ground_at = Callable()
 		car.body.place(Vector2.ZERO, n["yaw"])
 		car.body.p = n["at"] + car.body.fwd() * car.body.weight_at

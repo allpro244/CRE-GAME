@@ -38,18 +38,18 @@ static func from_args() -> void:
 # concrete 21 to 38 (C001 to C008), granite 34 to 52 (G001 to G004), brick 13 to 26 (B004 to B013). Paint on the road is what
 # is left of it after some years of wheels.
 const GROUND := {
-	"asphalt": Vector3(0.135, 0.129, 0.118), "avenue": Vector3(0.115, 0.111, 0.104), "alley": Vector3(0.15, 0.141, 0.126),
+	"asphalt": Vector3(0.118, 0.116, 0.114), "avenue": Vector3(0.115, 0.111, 0.104), "alley": Vector3(0.128, 0.125, 0.119),
 	"trench": Vector3(0.062, 0.061, 0.059), "gutter": Vector3(0.17, 0.163, 0.147),
-	"sidewalk": Vector3(0.29, 0.277, 0.252), "kerbstone": Vector3(0.265, 0.258, 0.243), "land": Vector3(0.2, 0.19, 0.172),
+	"sidewalk": Vector3(0.29, 0.277, 0.252), "kerbstone": Vector3(0.30, 0.295, 0.283), "land": Vector3(0.2, 0.19, 0.172),
 	"forecourt": Vector3(0.225, 0.212, 0.19), "plazapave": Vector3(0.27, 0.25, 0.218), "plazastone": Vector3(0.29, 0.278, 0.258),
 	"esplanade": Vector3(0.19, 0.178, 0.16), "coping": Vector3(0.25, 0.24, 0.222), "court": Vector3(0.24, 0.223, 0.19),
 	"grass": Vector3(0.062, 0.085, 0.03), "meadow": Vector3(0.078, 0.1, 0.037),
 	"vacant": Vector3(0.158, 0.136, 0.104), "shoulder": Vector3(0.15, 0.13, 0.096), "soil": Vector3(0.066, 0.051, 0.036),
 	"playsoft": Vector3(0.165, 0.052, 0.032), "buslane": Vector3(0.26, 0.065, 0.05), "bikelane": Vector3(0.075, 0.19, 0.09),
 }
-const WALKS := [Vector3(0.295, 0.283, 0.258), Vector3(0.21, 0.13, 0.094), Vector3(0.245, 0.238, 0.224), Vector3(0.165, 0.166, 0.168),
-	Vector3(0.305, 0.28, 0.238)]
-const PAINT := {"white": Vector3(0.5, 0.49, 0.46), "yellow": Vector3(0.47, 0.3, 0.055)}
+const WALKS := [Vector3(0.295, 0.283, 0.258), Vector3(0.215, 0.158, 0.128), Vector3(0.245, 0.238, 0.224), Vector3(0.198, 0.204, 0.206),
+	Vector3(0.300, 0.280, 0.246)]
+const PAINT := {"white": Vector3(0.58, 0.575, 0.55), "yellow": Vector3(0.56, 0.32, 0.07)}
 
 
 # the measured tones, handed to the paving's materials (streets.gd ground_materials)

@@ -6,6 +6,8 @@
 use engine_rs::month::{self, devplan, firmreview, land, lots, streetread, tables as T};
 use std::io::Read;
 
+/// The town these tests play, at five points in its life.
+const STARTS: [&str; 5] = ["conserve-550991-m000.state.json.gz", "conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz", "conserve-550991-m239.state.json.gz"];
 fn gz(name: &str) -> String {
     let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress").join(name);
     let mut s = String::new();
@@ -18,9 +20,10 @@ fn contracts_pass_the_start_they_were_signed_for() {
     engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
     engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
     let (mut signed, mut fail) = (0, 0);
-    // three years from each of three points in the town's life: a town signs few sites a year since #1997
-    for t in 0..108 {
-        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(["conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz"][t / 36])).unwrap()); }
+    // three years from each of five points in the town's life: a town signs few sites a year since #1997, and fewest once it has
+    // stopped growing
+    for t in 0..36 * STARTS.len() {
+        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(STARTS[t / 36])).unwrap()); }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {
@@ -55,9 +58,9 @@ fn a_site_under_contract_is_off_the_market() {
     // each lot signed since the test began, and its builder
     let mut held: std::collections::BTreeMap<String, String> = Default::default();
     let (mut watched, mut bad) = (0, vec![]);
-    // eleven years from each of two points in the town's life: one of them alone can sign too few to hold
-    for t in 0..264 {
-        if t % 132 == 0 { month::hold_state(serde_json::from_str(&gz(["conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz"][t / 132])).unwrap()); held.clear(); }
+    // (most sites are signed in the first years from each point)
+    for t in 0..36 * STARTS.len() {
+        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(STARTS[t / 36])).unwrap()); held.clear(); }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {

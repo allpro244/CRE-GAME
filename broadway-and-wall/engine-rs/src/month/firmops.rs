@@ -17,7 +17,6 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
-use super::tables as T;
 use super::{lenders, mind, rivaldebt};
 
 const LISTING_TERM_M: f64 = 6.0;
@@ -207,8 +206,6 @@ pub fn reo_term(s: &GameState, lender: &str) -> f64 {
 }
 
 pub const LISTING_TERM: f64 = LISTING_TERM_M;
-#[allow(dead_code)]
-fn _t() -> f64 { T::BUY_CLOSING }
 
 /// `Array.prototype.sort(cmp)` as V8 runs it, where `cmp` returns a JavaScript number. Under 64 elements V8's
 /// TimSort is one run counted from the start (reversed if strictly descending) and a binary insertion sort of

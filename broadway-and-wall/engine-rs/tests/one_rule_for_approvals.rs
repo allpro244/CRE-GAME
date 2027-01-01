@@ -127,9 +127,11 @@ fn a_signed_tenant_gives_you_a_year() {
 /// month it closes on it.
 #[cfg_attr(test, test)]
 fn a_competitor_waits_for_nobody_either() {
-    town();
+    // two years from each of two points while the town still grows
+    let starts: [&[u8]; 2] = [include_bytes!("../regress/conserve-550991-m012.state.json.gz"), include_bytes!("../regress/conserve-550991-m060.state.json.gz")];
     let (mut own, mut signed) = (0, 0);
-    for _ in 0..48 {
+    for t in 0..24 * starts.len() {
+        if t % 24 == 0 { town_at(starts[t / 24]); }
         let (jobs, plans): (HashSet<String>, HashSet<String>) = look(|s| (s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect(), s.cityPlans.iter().flatten().map(|p| p.bbl.clone()).collect()));
         play();
         look(|s| {

@@ -24,9 +24,9 @@ var landmark_bbls: Dictionary = {}   # lots whose landmark form (landmarks.gd) r
 var dyn: Dictionary = {}        # bbl -> dyn item (replaces the payload's volumes on that lot)
 var lot_ring: Dictionary = {}   # bbl -> PackedVector2Array (payload frame)
 var wall_mats: Dictionary = {}
-var trim_mat: StandardMaterial3D
-var roof_mat: StandardMaterial3D
-var site_mat: StandardMaterial3D
+var trim_mat: ShaderMaterial
+var roof_mat: ShaderMaterial
+var site_mat: ShaderMaterial
 var cell_boxes := {}
 var eye_boxes: Array = []   # [footprint, y_lo, y_hi]: awnings and canopies the camera must not sit in or under (eye_outside)
 var prop_meshes: Dictionary = {}
@@ -40,7 +40,7 @@ static func g3(x: float, y: float, h: float) -> Vector3:
 
 # ------------------------------------------------------------------ materials
 
-func _tex(name: String) -> Dictionary:
+static func _tex(name: String) -> Dictionary:
 	return {
 		"diff": load("res://tex/%s_diff.jpg" % name),
 		"nor": load("res://tex/%s_nor.jpg" % name),
@@ -48,28 +48,27 @@ func _tex(name: String) -> Dictionary:
 	}
 
 
-func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> StandardMaterial3D:
+# A plain material of the town, in the kit's shader (kit.gdshader): a photo of stone or wood laid from all three sides with its
+# relief, or one flat colour. (Godot's own plain material knows nothing of the light in the streets: city_light.gd.)
+static func _std(name: String, scale_m: float, tint := Color.WHITE, rough := -1.0) -> ShaderMaterial:
 	var t := _tex(name)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = t["diff"]
-	m.albedo_color = tint
-	m.normal_enabled = true
-	m.normal_texture = t["nor"]
-	m.orm_texture = t["arm"]
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / scale_m
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if rough >= 0.0:
-		m.roughness = rough
+	var m := _flat(tint, rough if rough >= 0.0 else 1.0)
+	m.set_shader_parameter("textured", true)
+	m.set_shader_parameter("relief", true)
+	m.set_shader_parameter("diff", t["diff"])
+	m.set_shader_parameter("nor", t["nor"])
+	m.set_shader_parameter("scale_m", scale_m)
 	return m
 
 
-func _flat(col: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	m.metallic = metal
+static func _flat(col: Color, rough: float, metal := 0.0, painted := false) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://kit.gdshader")
+	m.set_shader_parameter("tint", col)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	m.set_shader_parameter("vcol", painted)      # each corner brings its own colour
+	m.set_shader_parameter("snowy", false)
 	return m
 
 
@@ -88,6 +87,7 @@ func _wall_mat(tex: String, opts: Dictionary) -> ShaderMaterial:
 func _make_materials() -> void:
 	trim_mat = _std("concrete_wall_008", 3.0, Color(0.9, 0.88, 0.84))
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
+	roof_mat.set_shader_parameter("snowy", true)
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
 	await _building_materials()
 
@@ -392,7 +392,17 @@ var fam_id: Dictionary = {}         # family -> row in the shader's tables
 var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, curtain, bay, kind, fh}
 var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
 var cornice_mat: ShaderMaterial     # carved cornice members: dentils, modillions, brackets (trim.gdshader)
-var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
+# A model's own plain colour in that same shader. What shines through, glows or brings a photo of its own stays as it is.
+static var _own_mats := {}
+static func _own(m: Material) -> Material:
+	var s := m as StandardMaterial3D
+	if s == null or s.albedo_texture or s.emission_enabled or s.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return m
+	var key := [s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo]
+	if not _own_mats.has(key): _own_mats[key] = _flat(s.albedo_color, s.roughness, s.metallic, s.vertex_color_use_as_albedo)
+	return _own_mats[key]
+
+
+var band_mat: ShaderMaterial    # cornices, courses, coping: per-building colour by vertex
 var awning_mat: ShaderMaterial
 var lamp_mat: StandardMaterial3D   # downlights in arcade ceilings
 var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
@@ -420,17 +430,17 @@ func _building_materials() -> void:
 		m.set_shader_parameter("fam_fixed", fam_id[name])
 		wall_mats[name] = m
 	band_mat = _std("concrete_wall_008", 3.0)
-	band_mat.vertex_color_use_as_albedo = true
-	ceramic = _flat(Color.WHITE,0.32)
-	ceramic.vertex_color_use_as_albedo = true
-	pier_metal = _flat(Color.WHITE,0.36,0.56)
-	pier_metal.vertex_color_use_as_albedo = true
+	band_mat.set_shader_parameter("vcol", true)
+	ceramic = _flat(Color.WHITE,0.32,0.0,true)
+	pier_metal = _flat(Color.WHITE,0.36,0.56,true)
 	cornice_mat = ShaderMaterial.new()
 	cornice_mat.shader = load("res://trim.gdshader")
 	cornice_mat.set_shader_parameter("tex_diff", load("res://tex/concrete_wall_008_diff.jpg"))
 	roofs_mat = ShaderMaterial.new()
 	roofs_mat.shader = load("res://roofs.gdshader")
-	lamp_mat = _flat(Color(1.0, 0.95, 0.85), 0.3)
+	lamp_mat = StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color(1.0, 0.95, 0.85)
+	lamp_mat.roughness = 0.3
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = Color(1.0, 0.85, 0.62)
 	lamp_mat.emission_energy_multiplier = 2.5
@@ -662,7 +672,7 @@ func _plan_block_families() -> void:
 		if reserved.has(id) or not adjacent.has(id) or b.deco!="" or b.base>0.5: continue
 		var midrise: bool = b.cls=="office" and b.floors>=4 and _top_of(b)<45.0
 		if not midrise and adjacent[id].is_empty() and _top_of(b)<45.0: continue
-		var ring := _ring2(b.ring)
+		var ring := _ring2(b.get("was",b.ring))      # (its look goes by the outline its plan gave it)
 		if ring.size()<3: continue
 		if midrise:
 			if not offices.has(id) or _area(offices[id].ring)<_area(ring): offices[id]={"volume":b,"ring":ring}
@@ -1155,6 +1165,8 @@ func _hang(node: MultiMeshInstance3D, part: String) -> void:
 	if part in HUNG and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
 		thin_boxes.append([node, Vector3.ZERO, -1.0, 2.0*node.multimesh.mesh.get_aabb().end.z])
 
+const PhotoLook := preload("res://photo_look.gd")
+
 # eye, lens and shadow settings of this frame -> each shadow layer's offset in metres and how far off it starts
 static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> Array:
 	var far := minf(sun.directional_shadow_max_distance, cam.far)
@@ -1172,8 +1184,9 @@ static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2,
 		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
 		var b: float = ends[i+1]
 		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
-		# off the wall by so many of the map's pixels, and toward the sun by a share of the layer's depth (atmosphere.gd sun_reach)
-		var toward := sun.shadow_bias*0.01*(2.0*radius+sun.directional_shadow_pancake_size)*maxf(1.0,sun.shadow_blur*(1.0 if sun.light_angular_distance>0.0 else 2.0))
+		# off the wall by so many of the map's pixels, and toward the sun by a share of the layer's depth (atmosphere.gd sun_reach;
+		# the look before never counted that share, and keeps the shadows it had)
+		var toward := 0.0 if not PhotoLook.has("shadows") else sun.shadow_bias*0.01*(2.0*radius+sun.directional_shadow_pancake_size)*maxf(1.0,sun.shadow_blur*(1.0 if sun.light_angular_distance>0.0 else 2.0))
 		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*0.5)+toward, ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
 	return out
 
@@ -1772,6 +1785,7 @@ func _load_finish_meshes() -> void:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
+				for surface in child.mesh.get_surface_count(): child.mesh.surface_set_material(surface, _own(child.mesh.surface_get_material(surface)))
 				finish_meshes[str(child.name)]=child.mesh
 			model.free()
 		if finish_meshes.has("HarborTransom"):
@@ -1963,8 +1977,8 @@ func _row_windows(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 
 const TOWERS := ["terraces","recessed","parkstone","fluted","sculpted","harbor","veil","facet","vault","petal","exchange","prism"]
 var terrace_glass: StandardMaterial3D
-var ceramic: StandardMaterial3D
-var pier_metal: StandardMaterial3D
+var ceramic: ShaderMaterial
+var pier_metal: ShaderMaterial
 
 # Keep the same floor datum through setbacks. Only the exposed faces get
 # projecting work, clear of the storefront or two-storey lobby below.
@@ -4423,6 +4437,25 @@ class ReflectionField:
 				top = maxf(top,minf(tile_tops[key],eye.y)*weight)
 		return top
 
+	# The share of the sky that the street about a spot sees, from the roofs round it: 1 in an open field, 0.1 between towers.
+	func sky_seen(at: Vector2) -> float:
+		var size := image.get_size()
+		var sum := 0.0
+		var ways := 0
+		for spot: Vector2 in [at, at+Vector2(20,0), at-Vector2(20,0), at+Vector2(0,20), at-Vector2(0,20)]:
+			var own := Vector2i(((spot-bounds.position)/texel).floor())
+			if not Rect2i(Vector2i.ZERO,size).has_point(own) or image.get_pixelv(own).r>3.0: continue
+			for k in 8:
+				var way := Vector2.from_angle(TAU*(k+0.5)/8.0)
+				var rise := 0.0
+				for far: float in [5.0,9.0,15.0,24.0,38.0,60.0,95.0]:
+					var px := Vector2i(((spot+way*far-bounds.position)/texel).floor())
+					if px.x<0 or px.y<0 or px.x>=size.x or px.y>=size.y: break
+					rise = maxf(rise,image.get_pixelv(px).r/far)
+				sum += 1.0/(1.0+rise*rise)
+				ways += 1
+		return sum/ways if ways>0 else 0.4
+
 	func _init(rect: Rect2) -> void:
 		bounds = rect
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
@@ -4833,6 +4866,7 @@ func _build_cell(key: String) -> void:
 	var job := _job_start(key)
 	while not _job_step(job):
 		pass
+	_sites_follow(key)
 
 
 # The game's own lots by cell, in the order of `dyn`, while a whole town goes up: a cell need not look through all of them.
@@ -4860,6 +4894,7 @@ func _job_drop() -> void:
 	if _job.get("half", false): _job_step(_job, 0)      # (what waits half made is seen to its end, and thrown away)
 	if _job.get("_capture_field", false):
 		reflection_field.changed[_job["key"]] = true
+	sites.lifted.erase(str(_job.get("key", "")).trim_prefix(SITE))      # (its newest floor is not to come down on a later site)
 	_job = {}
 
 
@@ -4974,20 +5009,6 @@ func _cell_stands(job: Dictionary) -> void:
 	if chunks.has(key):
 		chunks[key].queue_free()
 		chunks.erase(key)
-	if key.begins_with(SITE):
-		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
-	else:
-		# a site that is finished or given up goes as its cell comes up without it
-		for bbl in sites_up.keys():
-			if sites_up[bbl] == key and not _apart(dyn.get(bbl)):
-				sites_up.erase(bbl)
-				if chunks.has(SITE + bbl):
-					chunks[SITE + bbl].queue_free()
-					chunks.erase(SITE + bbl)
-				cell_boxes.erase(SITE + bbl)
-				if reflection_field:
-					reflection_field.replace(SITE + bbl, [])
-				mason.hand_over(SITE + bbl, key)
 	var mi := MeshInstance3D.new()
 	mi.mesh = job["mesh"]
 	add_child(mi)
@@ -5020,6 +5041,39 @@ func _cell_stands(job: Dictionary) -> void:
 		if part is GeometryInstance3D: part.layers = Layers.SMALL
 
 
+# A site stands now, or a cell, and with that a site that is finished or given up goes: at once where the building there is part of
+# the cell's mesh, else when the block that has it is drawn (on a thread: mason.gd). Not in _cell_stands, which has a town going up
+# on another thread beside it.
+func _sites_follow(key: String) -> void:
+	if key.begins_with(SITE):
+		sites_up[key.trim_prefix(SITE)] = cell_of_bbl.get(key.trim_prefix(SITE), "")
+		return
+	for bbl in sites_up.keys():
+		if sites_up[bbl] != key or _apart(dyn.get(bbl)): continue
+		if reflection_field: reflection_field.replace(SITE + bbl, [])
+		if mason.stands(bbl).is_empty(): site_goes(bbl)
+		else: mason.hand_over(bbl, key)
+
+
+# What stands on this lot now is on screen: its site goes, walls, crane and all.
+func site_goes(bbl: String) -> void:
+	if _apart(dyn.get(bbl)): return      # (built on again meanwhile: the new site takes the old one's place)
+	sites_up.erase(bbl)
+	if chunks.has(SITE + bbl):
+		chunks[SITE + bbl].queue_free()
+		chunks.erase(SITE + bbl)
+	cell_boxes.erase(SITE + bbl)
+	mason.place(SITE + bbl, [])
+	sites.drop(bbl)
+
+
+# This lot is a site no longer. What was due of the site is not drawn: there would be nothing in it, and the lot would stand
+# bare until its cell's turn came.
+func site_over(bbl: String) -> void:
+	if _job.get("key", "") == SITE + bbl: _job_drop()
+	if cells_due_set.erase(SITE + bbl): cells_due.erase(SITE + bbl)
+
+
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 
 # The town's lots and volumes, and every kit part that hangs on them: what the street furniture and the cells read.
@@ -5028,12 +5082,15 @@ func _plan_buildings() -> void:
 	await _plan_lots()
 
 
+var town_ground := {}         # lot -> [floors, year, the ground of the town's own building there]
+
 func _plan_lots() -> void:
 	lobby_walls.clear()
 	lobby_points.clear()
 	approach_points.clear()
 	skyline_roofs.clear()
 	roof_clearance.clear()
+	town_ground.clear()
 	var t := _clock()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
@@ -5048,11 +5105,14 @@ func _plan_lots() -> void:
 	var by_lot := {}
 	for b in P["buildings"]:
 		b["r2"] = _ring2(b["ring"])
+		if b.has("was"): b["was2"] = _ring2(b["was"])      # (before it was drawn out to its lot: src/godot/fillLots.ts)
+		if b.has("fill"): b["fill2"] = _ring2(b["fill"])
 		var lot := str(b["bbl"])
 		if lot == "" or str(b["deco"]) != "" or landmark_bbls.has(lot): continue
 		if not by_lot.has(lot): by_lot[lot] = [b]
 		elif float(b["base"]) < float(by_lot[lot][0]["base"]): by_lot[lot].push_front(b)
 		else: by_lot[lot].append(b)
+	for lot in by_lot: town_ground[lot] = [int(by_lot[lot][0].floors), int(by_lot[lot][0].year), mason._ground(by_lot[lot], lot)]
 	await mason.plan(by_lot)
 	await mason.decks(by_lot)
 	for b in P["buildings"]:
@@ -6490,7 +6550,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	# A save can jump straight from construction to a completed assembly,
 	# bypassing the final fit-out frame that normally retires the crane.
 	var bbl := str(it["bbl"])
-	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false):
+	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false) and not sites_up.has(bbl):
 		sites.drop(bbl)
 	if streets != null and streets.edge != null and (float(it.get("h", 0.0)) > 0.0 or it.has("foldedInto")): streets.edge.built(bbl)
 	# Folded deeds suppress the old stock and yard. Only the root emits geometry.
@@ -6530,11 +6590,29 @@ static func _open_site(it: Dictionary) -> bool:
 	return bool(it.get("cons",false)) and float(it.get("prog",0.0))<0.95
 
 
-# The ground a building of the game covers: the desk's footprint, or its lot less the part it leaves open.
+# The ground a building of the game covers: the footprint sent with it, that of the town's own building where it stands as it
+# did, or its lot, less in proportion where the player chose less (`fill`: src/godot/fillLots.ts drawnShare). A planned shop
+# or shed keeps the open ground of its plan.
 func _footing(it: Dictionary, lot: PackedVector2Array) -> PackedVector2Array:
 	if it.get("fp") is Array and (it["fp"] as Array).size() >= 3: return _ccw(_pts(it["fp"]))
-	var cov: float = clamp(float(it.get("cov", 0.78)), 0.3, 1.0)
-	var off := Geometry2D.offset_polygon(_ccw(lot), -sqrt(_area(lot)) * (1.0 - sqrt(cov)) * 0.5)
+	var own: Array = town_ground.get(str(it.get("bbl", "")), [])
+	if not own.is_empty() and own[0] == int(it.get("floors", 1)) and own[1] == int(it.get("year", 0)): return own[2]
+	if it.get("product") != null: return _priced_ground(it, lot)
+	return _drawn_in(lot, maxf(0.15, sqrt(_area(lot)) * (1.0 - sqrt(clampf(float(it.get("fill", 1.0)), 0.3, 1.0))) * 0.5))
+
+
+# The ground its floor area was reckoned on, which chooses how it looks (mason.gd): the same building as before every
+# building was drawn out to its lot (2026-12-31). A design of the player's had its lot drawn in about the middle.
+func _priced_ground(it: Dictionary, lot: PackedVector2Array) -> PackedVector2Array:
+	var cov := sqrt(clampf(float(it.get("cov", 0.78)), 0.3, 1.0))
+	if not it.has("fp"): return _drawn_in(lot, sqrt(_area(lot)) * (1.0 - cov) * 0.5)
+	var middle := _centroid(lot)
+	return _ccw(PackedVector2Array(Array(lot).map(func(p): return middle + (p - middle) * minf(0.97, cov))))
+
+
+func _drawn_in(lot: PackedVector2Array, by: float) -> PackedVector2Array:
+	var off := Geometry2D.offset_polygon(_ccw(lot), -by, Geometry2D.JOIN_MITER)
+	off.sort_custom(func(a, b): return _area(a) > _area(b))
 	return off[0] if off.size() > 0 else lot
 
 
@@ -6771,7 +6849,7 @@ func _corner_square(ring: PackedVector2Array) -> PackedVector2Array:
 
 # Factory north lights. Divide the long edge evenly to avoid a thin
 # final wedge. Interpolate both eaves to respect trapezoidal lots.
-var clerestory: StandardMaterial3D
+var clerestory: ShaderMaterial
 
 # Run the standing seams down the fall line, perpendicular to the ridge.
 # The old concrete trim material hid the folds and used UP on both gables.
@@ -7376,7 +7454,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	if own.is_empty(): fam = mason.wall(fam)
 	else: ring = _ccw(mason._ring(own))
 	# hoarding just inside the lot line, and the dug-over ground inside it
-	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.25)
+	var lo := Geometry2D.offset_polygon(_ccw(lot), -0.1)      # (a building that fills its lot stands 0.15 m in)
 	var lr: PackedVector2Array = _ccw(lo[0]) if lo.size() > 0 else _ccw(lot)
 	_prism(mb, _site_mat("hoard%d" % (int(hs * 6.0) % 6)), lr, 0.0, 2.45, false, Vector2(hs, 0))
 	_prism(mb, _site_mat("dirt"), lr, 0.0, KERB_H + 0.03, true)
@@ -7661,7 +7739,10 @@ func _kit_materials() -> Dictionary:
 
 
 func _railglass() -> StandardMaterial3D:
-	var m := _flat(Color(0.45, 0.55, 0.55, 0.28), 0.04, 0.3)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.45, 0.55, 0.55, 0.28)
+	m.roughness = 0.04
+	m.metallic = 0.3
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
@@ -8270,6 +8351,70 @@ func _since(t: int) -> int:
 	return (_clock() - t) / 1000
 
 
+# The generator stands a square's hall in the middle of the square, also where that is a pond (the Great City's three market
+# houses stood in the water of its green). Such a hall goes ashore: as one, as near as it has dry lawn all round, off the walks.
+static func _ashore(town: Dictionary) -> void:
+	for poly in town["ground"].get("pond", []):
+		var pond := _ring2(poly["r"][0])
+		if pond.size() < 3: continue
+		var middle := _centroid(pond)
+		var reach := 0.0
+		for q in pond: reach = maxf(reach, q.distance_to(middle))
+		var green := PackedVector2Array()
+		for g in town["ground"].get("park", []):
+			if Geometry2D.is_point_in_polygon(middle, _ring2(g["r"][0])): green = _ring2(g["r"][0])
+		var hall := []            # the volumes it is made of, and their corners
+		var feet := PackedVector2Array()
+		var wet := false
+		for b in town["buildings"]:
+			if str(b.get("bbl", "")) != "" or not str(b.get("deco", "")).begins_with("civic"): continue
+			var ring := _ring2(b["ring"])
+			if _centroid(ring).distance_to(middle) > reach + 15.0: continue
+			hall.append(b)
+			for i in ring.size():
+				feet.append(ring[i])
+				feet.append(ring[i].lerp(ring[(i + 1) % ring.size()], 0.5))
+				wet = wet or Geometry2D.is_point_in_polygon(ring[i], pond)
+		if not wet or green.is_empty(): continue
+		var walks := []
+		for l in town["lines"].get("parkpath", []):
+			var w := _ring2(l)
+			for i in w.size() - 1: walks.append([w[i], w[i + 1]])
+		var best := Vector2.INF
+		for room: float in [3.0, 0.0]:      # (beside the walks if there is the room, else across one)
+			for far in range(4, 240, 4):
+				for k in 32:
+					var to := Vector2.from_angle(TAU * k / 32.0) * far
+					if best.is_finite() or not _dry(feet, to, pond, green, walks, room): continue
+					best = to
+				if best.is_finite(): break
+			if best.is_finite(): break
+		if not best.is_finite(): continue
+		for b in hall:
+			var ring := _ring2(b["ring"])
+			var there := []
+			for q in ring: there.append([q.x + best.x, q.y + best.y])
+			b["ring"] = there
+
+
+static func _dry(feet: PackedVector2Array, to: Vector2, pond: PackedVector2Array, green: PackedVector2Array, walks: Array, room: float) -> bool:
+	for f in feet:
+		var q := f + to
+		if Geometry2D.is_point_in_polygon(q, pond) or not Geometry2D.is_point_in_polygon(q, green): return false
+		for i in pond.size():
+			if Geometry2D.get_closest_point_to_segment(q, pond[i - 1], pond[i]).distance_to(q) < 5.0: return false
+		for i in green.size():
+			if Geometry2D.get_closest_point_to_segment(q, green[i - 1], green[i]).distance_to(q) < 7.0: return false
+		if room > 0.0:
+			for w in walks:
+				if Geometry2D.get_closest_point_to_segment(q, w[0], w[1]).distance_to(q) < room: return false
+	if room > 0.0:      # (no walk through the middle of a house either)
+		for w in walks:
+			for i in range(0, feet.size(), 8):
+				if Geometry2D.segment_intersects_segment(w[0], w[1], feet[i] + to, feet[i + 4] + to) != null: return false
+	return true
+
+
 func build(payload: Dictionary) -> void:
 	var from := Time.get_ticks_usec()
 	slice_from = from
@@ -8277,6 +8422,7 @@ func build(payload: Dictionary) -> void:
 	var ph := {}
 	var tp := _clock()
 	P = payload
+	_ashore(P)
 	streets = preload("res://streets.gd").new()      # (in the scene once its ground is laid: until then its thread's)
 	streets.begin(self)
 	for lm in P.get("landmarks", []):
@@ -8374,10 +8520,11 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 			moved.append(bbl)
 	_props_follow_dyn(moved)
 	for bbl in dyn: _site_news(bbl, old.get(bbl), dyn[bbl])
+	for bbl in old:
+		if _apart(old[bbl]) and not _apart(dyn.get(bbl)): site_over(bbl)
 	sites.keep(dyn)
 	for bbl in dyn:
-		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]):
-			touched[SITE + bbl] = true   # (before its cell: the site is up when the old building goes)
+		if _apart(dyn[bbl]) and (not old.has(bbl) or old[bbl] != dyn[bbl]): touched[SITE + bbl] = true
 	for bbl in old:
 		if not dyn.has(bbl) or (old[bbl] != dyn[bbl] and not (_apart(old[bbl]) and _apart(dyn[bbl]))):
 			touched[cell_of_bbl.get(bbl, "")] = true
@@ -8388,7 +8535,8 @@ func set_dyn(items: Array, book := "") -> void:      # (book: the campaign they 
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
 		if reflection_field and key != "": reflection_field.changed[key] = true
-		_queue_cell(key)
+		# (a new site before its cell, which may be due already: the site is up when the old building goes)
+		_queue_cell(key, key.begins_with(SITE) and not _apart(old.get(key.trim_prefix(SITE))))
 
 
 # A site that got on, or a lot whose building is gone, before the player's eyes (sites.gd)
@@ -8426,14 +8574,15 @@ var cells_due_set: Dictionary = {}
 var cells_run := [0, 0, 0.0]   # this run of queued cells: built, frames, worst frame ms (printed when it drains)
 
 
-func _queue_cell(key: String) -> void:
+func _queue_cell(key: String, first := false) -> void:
 	if _job.get("key", "") == key:
 		_job_drop()                      # (half built from what was there before: from the start again)
 	cells_later.erase(key)
 	if key == "" or cells_due_set.has(key):
 		return
 	cells_due_set[key] = true
-	cells_due.append(key)
+	if first: cells_due.push_front(key)
+	else: cells_due.append(key)
 
 
 # Only its shopfronts changed (a tenant, an empty unit). A month changes shops in 60 to 100 of a Great City's 386
@@ -8522,13 +8671,14 @@ func rebuild_due_cells(budgeted: bool, budget := CELL_BUDGET_MS) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	while not cells_due.is_empty():
-		var key: String = cells_due[0]
-		if _job.get("key", "") != key:
+		if not cells_due_set.has(_job.get("key", "")):      # (what is in hand is seen to its end, though a new site went in front)
 			_job_drop()
-			_job = _job_start(key)
+			_job = _job_start(cells_due[0])
+		var key: String = _job["key"]
 		if _job_step(_job, t0 + int(budget * 1000.0) if budgeted else 0):
 			_job = {}
-			cells_due.pop_front()        # (due until it stands: atmosphere.gd waits for the last one)
+			_sites_follow(key)
+			cells_due.erase(key)         # (due until it stands: atmosphere.gd waits for the last one)
 			cells_due_set.erase(key)
 			cells_run[0] += 1
 		if budgeted and (Time.get_ticks_usec() - t0) / 1000.0 >= budget:

@@ -178,7 +178,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                 <Slider label="Floors" value={floors} min={1} max={Math.max(1, d.top)} step={1} onChange={setSize}
                   format={() => `${floors} of ${d.top} floors${plan ? `, ${sf(plan.sf)}` : ""}`} />
               </Row>
-              <Row k="Footprint">
+              <Row k="Floorplate">
                 <Slider label="Lot covered" value={Math.round(cov * 100)} min={Math.round(MIN_COVERAGE * 100)} max={Math.max(Math.round(MIN_COVERAGE * 100) + 1, Math.round(covMax * 100))} step={1}
                   disabled={covMax <= MIN_COVERAGE + 0.005} onChange={(v) => set({ cov: Math.min(covMax, v / 100) })}
                   format={(v) => `${v}% of lot${v >= Math.round(covMax * 100) ? ", max at this height" : ""}`} />

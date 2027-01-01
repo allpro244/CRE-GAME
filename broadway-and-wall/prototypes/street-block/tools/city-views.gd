@@ -1,7 +1,7 @@
 # THE SAME VIEWS OF A CITY, AS THE PLAYER HAS THEM: pictures from the release's renderer with every effect on, for before and
 # after. The town is built once and each view is given --settle frames, so the bounced light and the temporal picture are in.
 #   xvfb-run -a -s '-screen 0 1920x1080x24' godot --path <dev project> --resolution 1600x900 --script <this file> -- \
-#       --city=PAYLOAD.json --out=DIR --views='NAME:x,y,dist,yaw_deg,tilt[,hour[,month[,weather]]];...' [--graphics=max] [--settle=40]
+#       --city=PAYLOAD.json --out=DIR --views='NAME:x,y,dist,yaw_deg,tilt[,hour[,month[,weather[,lens_deg]]]];...' [--graphics=max] [--settle=40]
 #       [--only=roofs.gdshader,mason.gdshader]   only what these shaders draw as it is, all else in a plain tone of its own: a tenth
 #                      of the shaders to compile, so a picture of one part comes in a minute and 3 GB, not five minutes and 12 GB
 #       [--live=DIR]   stay open: look for DIR/go (a list of views on its first line), read the changed shaders and atmosphere.gd again, shoot, take it away
@@ -20,7 +20,7 @@ func wait(n: int) -> void:
 const TONES := {"walls.gdshader": Vector3(0.36, 0.33, 0.28), "trim.gdshader": Vector3(0.4, 0.37, 0.32), "roofs.gdshader": Vector3(0.28, 0.27, 0.25),
 	"ground.gdshader": Vector3(0.14, 0.135, 0.125), "foliage.gdshader": Vector3(0.05, 0.075, 0.025), "distant_tree.gdshader": Vector3(0.05, 0.075, 0.025),
 	"shrub.gdshader": Vector3(0.05, 0.08, 0.03), "water.gdshader": Vector3(0.03, 0.04, 0.045), "sea.gdshader": Vector3(0.035, 0.036, 0.021), "boat.gdshader": Vector3(0.4, 0.38, 0.35), "life_car.gdshader": Vector3(0.3, 0.3, 0.3)}
-const GONE := ["wear.gdshader", "spill.gdshader", "litter.gdshader", "rust.gdshader", "chainlink.gdshader", "chainlink_shadow.gdshader", "snow_overlay.gdshader",
+const GONE := ["wear.gdshader", "spill.gdshader", "litter.gdshader", "rust.gdshader", "chainlink.gdshader", "chainlink_shadow.gdshader",
 	"steam.gdshader", "life_under.gdshader", "sel_line.gdshader", "lot_line.gdshader", "owned_mark.gdshader", "glow.gdshader", "fountain_water.gdshader", "life_flow.gdshader",
 	"weeds.gdshader", "snowbank.gdshader"]
 var _plain := {}
@@ -48,13 +48,28 @@ void fragment() { ALBEDO = mix(tone, pow(COLOR.rgb, vec3(2.2)), painted); ROUGHN
 	if m is BaseMaterial3D:
 		var c: Color = m.albedo_color.srgb_to_linear()
 		tone = Vector3(c.r, c.g, c.b)
+	if file == "kit.gdshader":      # (its tint is made for its picture: without that the tint alone is white)
+		var c: Color = m.get_shader_parameter("tint").srgb_to_linear()
+		tone = Vector3(c.r, c.g, c.b) * (_mean(m.get_shader_parameter("diff")) if m.get_shader_parameter("textured") else Vector3.ONE)
 	var key := file + str(tone)
 	if not _plain.has(key):
 		var p: ShaderMaterial = _plain.solid.duplicate()
 		p.set_shader_parameter("tone", tone)
-		p.set_shader_parameter("painted", 1.0 if file == "mason.gdshader" else 0.0)
+		p.set_shader_parameter("painted", float(file == "mason.gdshader"))
 		_plain[key] = p
 	return _plain[key]
+
+# what a picture gives back on average
+var _means := {}
+func _mean(t: Texture2D) -> Vector3:
+	if not _means.has(t):
+		var im := t.get_image()
+		if im.is_compressed(): im.decompress()
+		im.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+		var c := im.get_pixel(0, 0).srgb_to_linear()
+		_means[t] = Vector3(c.r, c.g, c.b)
+	return _means[t]
+
 
 func only(nodes: Array) -> void:
 	for nd in nodes:
@@ -75,9 +90,10 @@ func only(nodes: Array) -> void:
 			if now != was: mesh.surface_set_material(i, now)
 
 
+var after := ""      # what a picture's name ends in
 func shoot(views: String) -> void:
 	for v in views.split(";", false):
-		var name := v.get_slice(":", 0)
+		var name := v.get_slice(":", 0) + after
 		var n := v.get_slice(":", 1).split(",")
 		s.fly_t = 1.0      # (the flight a town opens with is over)
 		s.focus = Vector3(float(n[0]), 0, -float(n[1]))
@@ -92,6 +108,8 @@ func shoot(views: String) -> void:
 		s.atmo.set_time_of_day(float(n[5]) if n.size() > 5 else 16.5)
 		RenderingServer.render_loop_enabled = false
 		await wait(6)
+		s.cam.fov = float(n[8]) if n.size() > 8 else 72.0      # (how wide the lens sees, as a photo's own; the player's is 72)
+		await wait(1)
 		s.world.rebuild_due_cells(false)
 		s.world.mason.settle(s.cam)
 		s.world.streets.settle()
@@ -245,6 +263,12 @@ func run() -> void:
 	s.life.flow.process_mode = Node.PROCESS_MODE_DISABLED
 	s.life.people.process_mode = Node.PROCESS_MODE_DISABLED
 	if arg.has("views"): await shoot(arg.views)
+	if arg.has("both"):      # (--both: the same views again in the city's look before, as NAME-before.png)
+		s.atmo.set_photo(false)
+		s.apply_graphics(arg.get("graphics", "max"))
+		after = "-before"
+		await shoot(arg.views)
+		after = ""
 	reread()
 	while arg.has("live"):
 		OS.delay_msec(200)

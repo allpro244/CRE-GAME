@@ -1,0 +1,69 @@
+# clocktower: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b9b09b 0.8 0 block
+WallF beb5a0 0.8 0 block
+Stone c4bba5 0.8 0
+Base ab9f88 0.85 0 block
+Panel 8f8674 0.8 0
+Copper 4a7262 0.7 0
+Gilt b98a35 0.4 0.6
+Bronze 4d3f30 0.45 0.5
+Frame 47423b 0.45 0.4
+Dial d9d3c4 0.5 0 lamp
+Hand 1d1d1f 0.5 0
+Rim 6f5530 0.45 0.5
+Lamp f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Foot 5f584e 0.5 0
+Board 3a332b 0.6 0
+Awning 2f5146 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass glass low_iron office 47423b
+Shop glass low_iron shop 4d3f30
+Lobby glass low_iron lobby 4d3f30
+finish
+Wall 87402b 0.85 0 brick
+WallF 8f4d35 0.85 0 brick
+Stone c3b799 0.8 0
+Base b8ac90 0.85 0 block
+Panel 7d705a 0.8 0
+Copper 4a5058 0.7 0
+Awning 5b2a22 0.85 0
+finish
+Wall a5814f 0.85 0 brick
+WallF ab8855 0.85 0 brick
+Stone c8b88f 0.8 0
+Base a8966f 0.85 0 block
+Panel 7c6a48 0.8 0
+Copper 46705e 0.7 0
+finish
+Wall 946a5a 0.8 0 block
+WallF 986d5c 0.8 0 block
+Stone a68672 0.8 0
+Base 7c574a 0.85 0 block
+Panel 684739 0.8 0
+Copper 94702f 0.45 0.5
+Gilt b98a35 0.4 0.6
+Foot 4a302a 0.5 0
+Awning 6a3a2c 0.85 0
+finish
+Wall 5a4030 0.85 0 brick
+WallF 5f4532 0.85 0 brick
+Stone 8f7a5e 0.8 0
+Base 6f5c47 0.85 0 block
+Panel 4a3a2c 0.8 0
+Copper 9a5a34 0.6 0.1
+Foot 3a3029 0.5 0
+Awning 6a4630 0.85 0
+finish
+Wall 6f706d 0.8 0 block
+WallF 727371 0.8 0 block
+Stone 8c8b86 0.8 0
+Base 5e5f5c 0.85 0 block
+Panel 50514f 0.8 0
+Copper 3c4a4c 0.7 0
+Gilt a8843f 0.4 0.6
+Foot 3c3f42 0.5 0
+Awning 2f3d4a 0.85 0

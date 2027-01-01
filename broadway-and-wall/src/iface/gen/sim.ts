@@ -5,6 +5,7 @@ import type * as T from "@/shared/types/engine/sim";
 import { via } from "../runtime";
 
 export const attentionItems: typeof T.attentionItems = via("attentionItems", {"ret":"read","args":["state","parcels"],"none":[]});
+export const closingCosts: typeof T.closingCosts = via("closingCosts", {"ret":"read","args":["state","json","json"],"none":0});
 export const firmBookStress: typeof T.firmBookStress = via("firmBookStress", {"ret":"read","args":["state"],"none":{"label":"","bad":false,"title":""}});
 export const firmOverheadMonthly: typeof T.firmOverheadMonthly = via("firmOverheadMonthly", {"ret":"read","args":["state","parcels"],"none":0});
 export const gaAddedYr: typeof T.gaAddedYr = via("gaAddedYr", {"ret":"read","args":["json"],"none":0});
@@ -12,6 +13,8 @@ export const gaSavedYr: typeof T.gaSavedYr = via("gaSavedYr", {"ret":"read","arg
 export const hangUpOnCall: typeof T.hangUpOnCall = via("hangUpOnCall", {"ret":"state","args":["state","bbl"]});
 export const jobStaffYr: typeof T.jobStaffYr = via("jobStaffYr", {"ret":"read","args":["state"],"none":0});
 export const monthCashBit: typeof T.monthCashBit = via("monthCashBit", {"ret":"read","args":["json"],"none":""});
+export const nextBuildingStaffYr: typeof T.nextBuildingStaffYr = via("nextBuildingStaffYr", {"ret":"read","args":["state","parcels"],"none":0});
+export const nextClosingStaff: typeof T.nextClosingStaff = via("nextClosingStaff", {"ret":"read","args":["state","parcels"],"none":0});
 export const opportunitiesStop: typeof T.opportunitiesStop = via("opportunitiesStop", {"ret":"read","args":["state"],"none":false});
 export const portfolioFreeRent: typeof T.portfolioFreeRent = via("portfolioFreeRent", {"ret":"read","args":["state","parcels"],"none":{"mo":0,"left":0,"until":0}});
 export const portfolioMonthlyCF: typeof T.portfolioMonthlyCF = via("portfolioMonthlyCF", {"ret":"read","args":["state","parcels"],"none":0});

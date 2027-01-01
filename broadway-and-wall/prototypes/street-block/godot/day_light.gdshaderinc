@@ -7,13 +7,14 @@ global uniform vec4 day_level;
 global uniform vec4 day_side;
 global uniform vec4 day_sky_level;
 global uniform vec4 day_sky_top;
+global uniform vec4 day_dome;    // what the whole sky gives level ground; w how clear the air is
 
 vec3 sky_from(vec3 v) {
-	return day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w);
+	return day_sky(v, day_sun.xyz, day_beam.rgb, day_sky_level.rgb, day_sky_top.rgb, day_beam.w, day_sun.w, day_dome.w);
 }
 
 vec3 air_from(vec3 v) {
-	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb);
+	return air_glow(v, day_sun.xyz, day_beam.rgb, day_low.rgb, day_level.rgb, day_side.rgb, day_dome.w);
 }
 
 // THE SEA. Its waves lean every way, by Cox and Munk's measure (1954, from photographs of the sun's glitter): the mean square
@@ -51,7 +52,7 @@ float sun_on_sea(vec3 v, vec3 sun, vec2 slope, float spread) {
 // open water too far off for single waves: all of its light
 vec3 sea_from(vec3 v) {
 	float m = sea_mirror(-v.y, SEA_SLOPES);
-	vec3 light = 4.0 * day_beam.rgb * day_sun.y + 1.35 * day_sky_level.rgb;
+	vec3 light = 4.0 * day_beam.rgb * day_sun.y + day_dome.rgb;
 	return SEA_BODY * (1.0 - m) * light + m * sky_from(sea_sky(vec3(v.x, -v.y, v.z), SEA_SLOPES))
 		+ 4.0 * day_beam.rgb * min(sun_on_sea(v, day_sun.xyz, vec2(0.0), SEA_SLOPES), 2.0);
 }

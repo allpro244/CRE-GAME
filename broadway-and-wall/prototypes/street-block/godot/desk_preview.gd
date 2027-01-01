@@ -519,6 +519,32 @@ func take(request: Dictionary, city: Node3D) -> bool:
 	return not item.is_empty()
 
 
+# THE OUTLINE OF A BUILDING THAT STANDS (shell.gd _cut_out): the building alone, from where the city's camera is, on nothing.
+# White where it is, as large as the window up to 1920 across. Null when it cannot be drawn.
+func outline(bbl: String, city: Node3D, from: Camera3D, window: Vector2) -> Image:
+	if not rebuild(city,{"bbl":bbl,"stands":true}): return null
+	for part in [stage,parcel,selection,leases]: part.hide()
+	light.hide()
+	size = Vector2i(window*minf(1.0,1920.0/maxf(1.0,window.x)))
+	transparent_bg = true
+	camera.environment = null
+	camera.fov = from.fov
+	camera.keep_aspect = from.keep_aspect
+	camera.near = from.near
+	camera.far = from.far
+	camera.global_transform = from.global_transform
+	model.mason.settle(camera)
+	await get_tree().process_frame
+	if is_queued_for_deletion(): return null
+	render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if is_queued_for_deletion(): return null
+	var image := get_texture().get_image()
+	if image==null or image.is_empty(): return null
+	image.convert(Image.FORMAT_LA8)
+	return image
+
+
 const AIMS := ["az","el","zoom","pan","width","height","tier","part","hood","lot","bare"]     # all that aims the camera or changes what it sees
 var shown: Array = []     # the picture the page has: [the view, what is lit under the pointer, what is picked]
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:

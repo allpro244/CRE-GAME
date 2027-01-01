@@ -68,7 +68,7 @@ import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
-import { band, useLabel, occRead } from "@/ui/panels/shared";
+import { band, demandDrivers, demandMove, demandShift, useLabel, occRead } from "@/ui/panels/shared";
 import { readFile, samePick, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench, Short } from "./Bench";
 import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf } from "./Build";
@@ -735,8 +735,8 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   const { rec, h, bbl, memo: m, debt } = f;
   const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
   const value = m ? m.value : cityAppraisal(game, bbl).v;
-  const br = blockReport(game, parcels, rec.block);
-  const drift = br?.drift ?? 0;
+  const br = blockReport(game, parcels, rec.block, rec.bbl);
+  const drift = br ? demandShift(br) : 0;
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, game)) : null;
   // a lot's NOI is the one the ledger books every month (holdingNOIYr): the car park's takings less the tax and insurance;
@@ -1449,7 +1449,7 @@ function PlaceCardRaw({ f, game, parcels, theirs }: { f: FileRead; game: GameSta
     return submarkets(game, parcels, bbls)[0] ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nativeReadsVersion(), parcels, district, game.month]);
-  const br = blockReport(game, parcels, rec.block);
+  const br = blockReport(game, parcels, rec.block, rec.bbl);
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, game)) : null;
   const legs = f.built ? usesOf(rec) : [];
@@ -1480,7 +1480,8 @@ function PlaceCardRaw({ f, game, parcels, theirs }: { f: FileRead; game: GameSta
       </div>
       {br && (
         <KV rows={[
-          ["Hiring nearby", Math.abs(br.hiring) < 0.5 ? "In line with city" : `${br.hiring > 0 ? "Above" : "Below"} city, demand ${points(br.hiring)}`, { warn: br.hiring < -0.5 }],
+          ["Demand since 2000", demandMove(br)],
+          ["Demand drivers", demandDrivers(br)],
           ["5 min walk", `${n(br.jobs)} jobs, ${n(br.residents)} residents, ${sf(br.amenitySf)} retail`],
           br.line && ["Transit", `${br.line.name}${br.line.monthsOut > 0 ? `, opens in ${longFor(br.line.monthsOut)}` : ", open"}. Demand +${br.line.pts}`, { strong: true }],
           f.built && legs.includes("industrial") && [rec.bldgClass === "F9" ? "Workshop and yard" : "Shed and yard", `Lot ${sf(rec.lotArea)}, yard ${sf(Math.max(0, Math.round(rec.lotArea - plate)))}`],

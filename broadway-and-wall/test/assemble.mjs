@@ -96,7 +96,7 @@ if (deeds.length !== 3) {
 {
   const raw = [A, B, C].map((b) => parcels[b]);
   const best = Math.max(...raw.map((p) => p.demandScore));
-  const site = E.resolveRecBare(parcels, { ...g, blockD: {}, landAdj: {} }, parent2);
+  const site = E.resolveRecBare(parcels, { ...g, blockD: {}, blockA: {}, landAdj: {} }, parent2);
   if (site.demandScore !== best) {
     console.error("FAIL site demand is not its best lot's", { site: site.demandScore, lots: raw.map((p) => p.demandScore) });
     process.exit(1);

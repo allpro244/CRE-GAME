@@ -356,7 +356,7 @@
 :root[data-look="new"] .app .tbl.mkt-pics td { height: 40px; line-height: 32px; }
 :root[data-look="new"] .app .card-pic { float: right; margin: 0 0 8px 16px; }
 :root[data-look="new"] .app .modal:has(.card-pic) .modal-sub + * { clear: both; }
-:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -12px 12px -12px auto; }
+:root[data-look="new"] .app .page-property .page-tools:has(> .bld-pic) { display: block; margin: -16px 12px -12px auto; }
 /* ---------- the front page (FrontPage.tsx): a finished tower in the town's paper, and the tower stands in front of it ---------- */
 :root[data-look="new"][data-front="page"] .app > :not(.front-page, .toast-stack, .palette-backdrop, .delivery-ceremony:has(.kbd-card)) { visibility: hidden; }
 :root[data-look="new"] .app .front-page { left: 0; padding: 0; background: transparent; cursor: default; }

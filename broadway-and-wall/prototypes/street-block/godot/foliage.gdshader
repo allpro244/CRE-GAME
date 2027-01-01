@@ -169,8 +169,9 @@ void fragment() {
 		float shoot = abs(fract(along+0.2*(h1(vec2(floor(along),1.7)+own)-0.5))-0.5);
 		if (photo) {
 			// (from the air a bare crown is a haze of twigs: each as wide as a pixel can still hold, until they are too many)
-			float wide = max(0.05*(1.15-rim),0.42*px);
-			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.38*smoothstep(0.25,0.6,px),h1(floor(vec2(along*2.0,uv.x*9.0))+own)));
+			float wide = max(0.032*(1.15-rim),0.30*px);
+			float there = h1(vec2(floor(along),floor(uv.x*7.0))+own);
+			twig = max(twig,step(shoot,wide)*step(rim+shoots,0.92)*step(0.30+0.35*smoothstep(0.12,0.5,px),there))*step(0.36,fract(spray*7.7));
 		} else {
 			twig = max(twig,(1.0-smoothstep(0.02,0.085*(1.15-rim),shoot))*step(rim,0.9)*(1.0-smoothstep(0.12,0.3,px)));
 		}
@@ -220,7 +221,7 @@ void fragment() {
 		float is_twig = step(leafa,0.5)*max(step(0.01,fall),step(0.5,wood));
 		// (ALBEDO carries the sun's share, so the sky's light is divided by it)
 		sunny = max(mix(sunny,0.5+0.5*sunny,is_twig),0.03);
-		ALBEDO = mix(its,vec3(0.155,0.130,0.105)*(0.8+0.4*spray),is_twig)*sunny;
+		ALBEDO = mix(its,vec3(0.112,0.096,0.082)*(0.7+0.6*spray),is_twig)*sunny;
 		NORMAL = normalize((VIEW_MATRIX*vec4(n,0.0)).xyz);
 		BACKLIGHT = vec3(0.50,0.50,0.22)*(1.0-is_twig);
 		ROUGHNESS = mix(0.8,0.55,leafy);

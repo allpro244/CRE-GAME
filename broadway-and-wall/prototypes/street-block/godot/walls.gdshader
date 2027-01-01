@@ -3112,7 +3112,7 @@ void fragment() {
 		float bed = hash(vec2(crs,c.seed*19.0));
 		float courses = 1.0-smoothstep(0.22,0.85,wall_pixel.y/ch);
 		float blocks = courses*(1.0-smoothstep(0.25,0.90,wall_pixel.x/bl));
-		float tone = (bid-0.5)*(0.115+0.075*c.wear)*blocks;
+		float tone = (bid-0.5)*(0.115+0.075*c.wear)*blocks*(photo_look.x>0.5 ? 1.5 : 1.0);
 		base *= vec3(1.0+tone,1.0+tone*0.89,1.0+tone*0.74)*(1.0+0.07*(bed-0.5)*courses);
 		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / ch), 1.0 - fract(m.y / ch)) * ch;
 		// Integrate the actual joint width before the course goes subpixel.
@@ -3133,6 +3133,11 @@ void fragment() {
 		float resolve = 1.0-smoothstep(0.30,0.95,max(wall_pixel.x/0.215,wall_pixel.y/0.067));
 		vec3 fired = vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
 		base *= mix(vec3(1.0,0.99,0.98),fired,resolve);
+	}
+	// (stone, concrete and render: the grain of the design library's, wall_look.gdshaderinc)
+	if (photo_look.x > 0.75 && !all_glass && (li == 3 || li == 4 || li == 6 || li == 7 || li == 10)) {
+		float wide = max(wall_pixel.x, wall_pixel.y);
+		base *= 1.0 + 0.30 * smoothstep(0.003, 0.012, wide) * wall_sand(m, wide);
 	}
 	float grime = 0.3 * STAINS + 0.6 * c.wear;
 	float big = wall_noise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));

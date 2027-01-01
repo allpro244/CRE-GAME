@@ -231,18 +231,18 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 			lean += vec2(head.y, bed.y) * lines;
 		} else alb = brick;
 	} else if (grain == 2) {
-		// Cut stone and terra cotta: blocks 0.45 m high and some 0.95 long, each its own piece (3% in tone, a hair in tilt and
+		// Cut stone and terra cotta: blocks 0.45 m high and some 0.95 long, each its own piece (5% in tone, a hair in tilt and
 		// polish), joints of 7 mm.
 		float row = floor(u.y / 0.45);
 		float x = u.x / 0.95 + 0.5 * mod(row, 2.0) + 0.22 * wall_dice(vec2(row, 7.0)).x;
 		float tone = 1.0 + 0.07 * (csn_noise(u * vec2(0.17, 0.23) + 3.7) - 0.5);
 		float soft = fine ? wall_holds(f, vec2(0.6, 0.4)) : 0.0;
-		if (soft > 0.0) tone += 0.11 * soft * (csn_noise(u * vec2(1.7, 2.6) + 5.0) - 0.5);
+		if (soft > 0.0) tone += 0.14 * soft * (csn_noise(u * vec2(1.7, 2.6) + 5.0) - 0.5);
 		vec3 stone = vec3(tone);
 		float one = wall_holds(f, vec2(0.95, 0.45));
 		if (one > 0.0) {
 			vec3 d = wall_dice(vec2(floor(x), row));
-			stone *= 1.0 + one * ((d.x - 0.5) * 0.11 + (d.y - 0.5) * vec3(0.03, 0.0, -0.04));
+			stone *= 1.0 + one * ((d.x - 0.5) * 0.18 + (d.y - 0.5) * vec3(0.04, 0.0, -0.05));
 			rough += one * 0.08 * (d.z - 0.5);
 			lean = one * 0.014 * (d.zy - 0.5);
 		}
@@ -280,7 +280,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		float soft = fine ? wall_holds(f, vec2(0.7, 0.5)) : 0.0;
 		if (soft > 0.0) {
 			if (matt) {      // stone trim, concrete, render: soft clouds
-				tone += 0.11 * soft * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5);
+				tone += 0.15 * soft * (csn_noise(u * vec2(1.4, 2.1) + 5.0) - 0.5);
 			} else {      // painted iron and sheet metal: smooth, its polish uneven by a few percent, never quite flat
 				vec3 sheet = wall_grit(u * vec2(1.1, 0.9) + 9.0);
 				rough *= 1.0 + 0.14 * soft * (sheet.x - 0.5);
@@ -317,7 +317,7 @@ vec2 wall_face(vec2 u, vec2 f, vec3 kind, float own, inout vec3 alb, inout float
 		}
 	}
 	float wide = max(f.x, f.y);
-	if (fine && (grain == 0 && matt || grain == 2 && kind.x >= 0.66)) alb *= 1.0 + 0.19 * smoothstep(0.003, 0.012, wide) * wall_sand(u, wide);
+	if (fine && (grain == 0 && matt || grain == 2 && kind.x >= 0.66)) alb *= 1.0 + 0.32 * smoothstep(0.003, 0.012, wide) * wall_sand(u, wide);
 	if (grain == 2 && kind.x < 0.66) {
 		// Honed and polished granite: grains of 3 to 8 mm, pale feldspar and dark mica, lying across the stone at no angle of its own.
 		rough *= 0.6;

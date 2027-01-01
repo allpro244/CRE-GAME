@@ -1185,7 +1185,8 @@ func _far_look() -> void:
 		far_shore.begin(_coast[0], _coast[1], _coast[2])
 	if is_instance_valid(far_shore):
 		far_shore.visible = on
-		if on: far_shore.set_tier(0 if PhotoLook.lean else tier)
+		var full: bool = tier == 2 and is_instance_valid(world) and world.get("finish_quality") in ["extreme", "ultra"]
+		if on: far_shore.set_tier(0 if PhotoLook.lean else 3 if full else tier)
 	if is_instance_valid(lens): lens.far = FAR_REACH if on else 9000.0
 
 

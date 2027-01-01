@@ -8,6 +8,7 @@ import { FundClosedCard } from "@/ui/panels/FundDesk";
 import YearReview, { MilestoneFlash, ExitCard, GoalCard } from "@/ui/YearReview";
 import Shortcuts from "@/ui/Shortcuts";
 import AutoPlay from "@/ui/AutoPlay";
+import GameMenu from "@/ui/GameMenu";
 import LeaseToasts from "@/ui/LeaseToasts";
 import PerfPanel from "@/ui/PerfPanel";
 import Sounds from "@/ui/Sounds";
@@ -90,6 +91,8 @@ export default function App() {
   }, [photoFrame]);
   return (
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
+      {/* before every card: the first in this order is the one drawn (hud.css) */}
+      {playing && !photoFrame && <GameMenu />}
       {GODOT && playing && !photoFrame && <ReadsBoundary><GodotHoverCard /></ReadsBoundary>}
       {GODOT && playing && <ReadsBoundary><GodotBadges /></ReadsBoundary>}
       {GODOT && playing && <ReadsBoundary><GodotEventPops /></ReadsBoundary>}

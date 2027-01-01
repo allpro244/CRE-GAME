@@ -14,7 +14,8 @@ about money, floor area rules or the save.
 | `src/stack.rs` | a player's own steps: one stepped building in any design |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
 | `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
-| `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, and what it leaves free |
+| `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, its legs on an odd lot, and what it leaves free |
+| `src/wing.rs` | a building on an L, a T or a U: the design's legs and how they join its main block |
 | `src/roofs/yard.rs` | a small planted place at street level of any outline, in the colours of the rooftops |
 | `src/out.rs`, `src/mats.rs` | from faces to what Godot draws |
 | `src/main.rs`, `src/look.rs` | the tool `mason`: a quick picture, a count of triangles, a list of faces |
@@ -61,10 +62,17 @@ The same lot must always give the same building: chance comes only from `pyrand:
 ## Lots of any shape
 
 A design is drawn for a rectangle and then bent to four corners: the largest plot in the lot with none sharper than 62
-degrees (`fit::seat`). Two things make the rest of the lot good:
+degrees (`fit::seat`). These make the rest of the lot good:
 
-* **A wedge, an L or a notch**: what the plot leaves free is cut into outlines that bulge everywhere (`fit::rest`) and
-  each is paved and planted (`roofs/yard.rs`). A design is used where it covers 58% of the lot and more (`mason.gd COVERED`).
+* **An L, a T, a U**: each leg the plot leaves free is built on too (`fit::wings`, `src/wing.rs`), as a plain block of the same
+  design with the same street level, walls and storeys: it runs into the main block, what either has inside the other is left
+  out, and its roof is one with the main block's or stops at its wall. A leg is as tall as the main block's straight wall
+  beside it, so it ends where that steps back; beside a signature tower it stays low. You write nothing for it: it comes from
+  your design's row in `src/d/mod.rs` (`Plain { shape, edge }`) and from `lot.under`. Look at it with `mason lot`, and
+  `cargo test` stands every design on an L, a T, a U and a leaning L.
+* **A wedge or a notch**, too thin or too pointed for a leg: what is free is cut into outlines that bulge everywhere and each is
+  paved and planted (`roofs/yard.rs`). A design is used where it covers 58% of the lot and more with its legs, its main block 45%
+  (`mason.gd COVERED`, `MAIN`).
 * **A long lot**: one building fills it, however long (`mason.gd LONGEST`): more bays of the same rhythm, never a second
   building beside the first. `cargo test` draws every fourth lot long, up to 190 m.
 * **A narrow or shallow lot**: competitors build 40 floors and more on lots 12 m wide, which leaves a building of 9 m. Each
@@ -144,7 +152,7 @@ alike, and there are rooms behind it. A grain (`brick`,
 `block`, `board`, `leaf`, `gravel`) is what the shader draws close up; `lamp` shines after dark.
 
 The first block names every material. A later one says only what it changes, and the rest is the first's. A design has six,
-or fewer where a sixth would only repeat; a signature tower has one to three.
+or fewer where a sixth would only repeat; a signature tower has one to four.
 
 * Each finish of a design is told from the others on a small picture: another wall, not another trim. Between them there is
   a light one, a dark one, a warm one and a cool one, and all are what a New York street has.

@@ -1,28 +1,36 @@
-//! LIMESTONE SPIRE, after the Empire State Building (1931): stone volumes stacked to a point, dark window strips running
-//! the whole height with metal fins and a stepped metal crest, planted setbacks, a portal on every front, and a glazed
-//! metal lantern with a dome and a mast on top. One shape, one street level.
-//! Each volume is a plan rectangle and a height in floors; walls, slots, parapets and terraces follow from which volume
-//! is on top where (`hm`).
+//! LIMESTONE SPIRE, after the Empire State Building, 350 Fifth Avenue, New York, 1931: a base on the whole plot, one tall
+//! shaft of limestone with dark window strips running its whole height between metal fins, corners that end a few floors
+//! before the middle, and a glazed metal lantern with a dome and a mast on top, on a plot longer than wide over a
+//! penthouse. One shape, one street level; as a wing (`Lot::under`) the same street level and shaft, straight up to a
+//! parapet. Each volume is a plan rectangle and a height in floors; walls, strips, parapets and terraces follow from which
+//! volume is on top where (`hm`). Every size goes by the shaft's narrow side, never by the height: a taller one has a
+//! longer shaft.
 use crate::mesh::*;
-use crate::{Info, Lot};
+use crate::{Foot, Info, Lot, Tray};
 use std::f64::consts::PI;
 
 const FL: f64 = 3.55;
+const GH: f64 = 5.2;
 /// parapet above a roof
 const PAR: f64 = 1.05;
-/// width over depth from which the tower stands a quarter turn round
-const TURN: f64 = 1.45;
+/// the floors behind the tall bays of the street level: the same in the smallest and the tallest, and in a wing
+const TALL: i32 = 2;
+/// how high its own paving lies
+const PV: f64 = 0.14;
+
+/// the level of floor `h` (0 the ground floor)
+fn zf(h: i32) -> f64 { if h <= 0 { 0.0 } else { GH + FL * (h - 1) as f64 } }
+/// the carved band over the tall bays: from, to
+fn band() -> V2 { [zf(TALL) - 0.55, zf(TALL) + 0.45] }
 
 /// A volume: plan corners, height in floors, window strips on its south and north faces, on its east and west faces.
 struct Vol { x0: f64, y0: f64, x1: f64, y1: f64, h: i32, s: Vec<V2>, e: Vec<V2> }
-/// A stretch of parapet: its wall, its ends, whether each end is a corner, its floor. The planting stands behind it.
-struct Edge2 { w: Wall, ua: f64, ub: f64, k0: bool, k1: bool, h: i32 }
-/// The rules of one tower. h = its height without the lantern, k = the scale of its parts, b0 and hr = floors of the base
-/// and of the top roof, xb yb = half the base, bi = the paving in front of it, rx rr = half the top volume, rl lh = half the
-/// lantern's foot and its height, lean = so big and tall that the shelves of its upper spandrels are left out, fins = the
-/// floor up to which the spandrels have fins, pt and cop = parapet thickness and coping height, gx gy = every plan line of
-/// the volumes.
-struct T { w: f64, d: f64, h: f64, k: f64, b0: i32, hr: i32, xb: f64, yb: f64, bi: f64, rx: f64, rr: f64, rl: f64, lh: f64, lean: bool, fins: i32, pt: f64, cop: f64, v: Vec<Vol>, gx: Vec<f64>, gy: Vec<f64> }
+/// The rules of one tower. h = its height without the lantern, n = its floors, k = the scale of its parts, b0 = floors of the
+/// base, xb yb = half the base, ww = how wide the shaft is, tw tl = half the narrow and the long side of the roof the lantern
+/// stands on, up = the floors of the penthouse under it on a long plot, lean = so big and tall that the shelves of its upper spandrels are left out, fins = the floor up to which the
+/// spandrels have fins, pt and cop = parapet thickness and coping height, gx gy = every plan line of the volumes, wing = a
+/// plain block beside a tower.
+struct T { w: f64, d: f64, h: f64, n: i32, k: f64, b0: i32, xb: f64, yb: f64, ww: f64, tw: f64, tl: f64, pent: i32, lean: bool, fins: i32, pt: f64, cop: f64, v: Vec<Vol>, gx: Vec<f64>, gy: Vec<f64>, wing: bool }
 
 fn neg(s: &[V2]) -> Vec<V2> { s.iter().rev().map(|q| [-q[1], -q[0]]).collect() }
 fn or(c: bool, a: f64, b: f64) -> f64 { if c { a } else { b } }
@@ -59,98 +67,121 @@ impl Wall {
     }
 }
 
-/// A clipped cone.
-fn bush(m: &mut Mesh, x: f64, y: f64, z: f64, r: f64, h: f64) {
-    if m.l == 2 && h < 2.0 { return }
-    let n = m.pick(7, 5, 4);
-    let prof: &[V2] = m.pick(&[[0.55, 0.0], [1.0, 0.18], [0.80, 0.5], [0.42, 0.82]], &[[0.85, 0.0], [0.85, 0.45]], &[[0.95, 0.0]]);
-    let ring: Vec<Vec<V3>> = prof.iter().enumerate().map(|(i, q)| ngon(x, y, q[0] * r, n, 0.5 * i as f64).iter().map(|p| at(*p, z + q[1] * h)).collect()).collect();
-    for w in ring.windows(2) {
-        for k in 0..n { let j = (k + 1) % n; m.poly("Leaf", &[w[0][k], w[0][j], w[1][k]]); m.poly("Leaf", &[w[0][j], w[1][j], w[1][k]]) }
-    }
-    let l = &ring[ring.len() - 1];
-    for k in 0..n { m.poly("Leaf", &[l[k], l[(k + 1) % n], [x, y, z + h]]) }
-}
-
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
-    for s in ["Leaf", "Dome"] { m.soft.push(s.into()) }
-    if lot.w > TURN * lot.d {
-        // too wide for a tower that is deeper than wide: the same tower a quarter turn round (every front has its portal)
+    m.soft.push("Dome".into());
+    if lot.w > lot.d {
+        // the tower is drawn deeper than wide: on a wide lot the same tower a quarter turn round (every front has its portal)
         let from = m.pts.len();
-        let info = build(m, Lot { w: lot.d, d: lot.w, ..lot });
+        let mut info = build(m, Lot { w: lot.d, d: lot.w, ..lot });
         for p in &mut m.pts[from..] { *p = [-p[1], p[0], p[2]] }
+        for p in &mut info.doors { *p = [-p[1], p[0]] }
+        for t in &mut info.trays { *t = Tray { x0: -t.y1, x1: -t.y0, y0: t.x0, y1: t.x1, z: t.z } }
+        info.doors = street(&info.doors);
         return info;
     }
     let t = T::new(lot);
-    let mut e = t.walls(m);
-    t.base(m, &mut e);
+    t.walls(m);
+    let doors = t.base(m);
     t.pave(m);
-    t.plant(m, &e);
-    t.lantern(m);
+    let mut trays = vec![];
+    if t.wing { let i = t.pt + 0.2; trays.push(Tray { x0: i - t.xb, y0: i - t.yb, x1: t.xb - i, y1: t.yb - i, z: t.h + 0.07 }) } else { t.lantern(m) }
     let mut area = 0.0;
-    for x in t.gx.windows(2) { for y in t.gy.windows(2) { area += (x[1] - x[0]) * (y[1] - y[0]) * t.hm((x[0] + x[1]) / 2.0, (y[0] + y[1]) / 2.0) as f64 } }
-    Info { area, ..Default::default() }
+    for x in t.gx.windows(2) { for y in t.gy.windows(2) { area += (x[1] - x[0]) * (y[1] - y[0]) * t.hm((x[0] + x[1]) / 2.0, (y[0] + y[1]) / 2.0).min(t.n) as f64 } }
+    Info { area, trays, pave: PV, doors, eaves: t.h, foot: Foot { floors: TALL as u32, z: zf(TALL), each: FL }, ..Default::default() }
+}
+/// The doors on the two streets, south before east, of those of all four fronts.
+fn street(all: &[V2]) -> Vec<V2> {
+    let mut d = all.to_vec();
+    d.sort_by(|a, b| a[1].total_cmp(&b[1]));
+    let south = d.remove(0);
+    d.sort_by(|a, b| b[0].total_cmp(&a[0]));
+    let mut v = vec![south, d[0]];
+    v.extend(&d[1..]);
+    v
 }
 
 impl T {
     // ---------------------------------------------------------------- the volumes: half plan in metres, height in floors
     fn new(lot: Lot) -> T {
-        let (w, d, n) = (lot.w, lot.d, lot.floors as i32);
-        let (sx, sy) = (|v: f64| v * w / 23.4, |v: f64| v * d / 33.4);
-        let k = 1.5f64.min(0.9f64.max((w / 23.4).powf(0.5)));
-        let b0 = if n < 26 { 4 } else if n < 60 { 5 } else { 6 };
-        let fl = |t: f64| round_even(n as f64 * t) as i32;
-        let bi = 0.75 * k; // paving in front of the base
+        let (w, d, n, wing) = (lot.w, lot.d, (lot.floors as i32).max(TALL), lot.under);
+        let k = cl((w / 23.4).sqrt(), 0.9, 1.45);
+        let bi = cl(0.034 * w, 0.45, 1.05); // paving in front of the base
         let (xb, yb) = (w / 2.0 - bi, d / 2.0 - bi);
-        let (a, b, r, ry, py) = (sx(8.25), sy(12.5), sx(3.6), sy(7.9), sy(5.85));
-        let (qy, pxs, pxp) = (b - 1.2 * k, a - 2.4 * k, a - 1.15 * k);
-        let hr = fl(0.955);
-        let hp = (hr - 2).min(fl(0.91));
-        let hv = hp - 1 - (n > 40) as i32;
-        let hq = hv - 1 - (n > 55) as i32;
-        let ht = (hq - 2).min(fl(0.79));
-        let he = (b0 + 3).max(fl(0.255));
-        let hs = (he + 3).max(fl(0.36));
-        // window strips p wide and q apart from u0 to u1, with c0 and c1 of wall left at the ends
-        let auto = |u0: f64, u1: f64, c0: f64, c1: f64, q: f64| strips(u0, u1, c0, c1, 1.85 * k, q);
-        let qq = 0.98 * k;
-        // a tower's or shoulder's own front is never blank: where the usual piers leave no room (small lots, and the short
-        // fronts of a wide one) it has one strip in its middle
-        let front = |u0: f64, u1: f64, c: f64| {
-            let (s, l) = (auto(u0, u1, c, c, qq), u1 - u0);
-            if l < 1.9 || s.len() > 1 || s.first().is_some_and(|q| q[1] - q[0] > 0.29 * l) { return s }
-            let (m, w) = ((u0 + u1) / 2.0, (0.38 * l).max(0.95f64.min(0.45 * l)));
-            vec![[m - w / 2.0, m + w / 2.0]]
-        };
-        let mut v = vec![Vol { x0: -xb, y0: -yb, x1: xb, y1: yb, h: b0, s: vec![], e: vec![] }];
-        fn corners(v: &mut Vec<Vol>, x0: f64, y0: f64, x1: f64, y1: f64, h: i32, s: Vec<V2>, e: Vec<V2>) {
+        let h = zf(n);
+        // window strips between u0 and u1, with c of wall left at the ends
+        let auto = |u0: f64, u1: f64, c: f64| strips(u0, u1, c, c, 1.85 * k, 0.98 * k);
+        // as many of these as fit on a face that ends at u, the last one narrower if need be
+        let fit = |s: &[V2], u: f64, c: f64| -> Vec<V2> { let e = u - c; s.iter().filter_map(|q| { let r = [q[0].max(-e), q[1].min(e)]; if r[1] - r[0] > 0.9 * k { Some(r) } else { None } }).collect() };
+        let mut v = vec![];
+        let (b0, ww, mut tw, mut tl);
+        let mut pent = 0;
+        if wing {
+            b0 = TALL;
+            let c = |l: f64| (0.95 * k).min(l * 0.3);
+            let (s, e) = (auto(-xb, xb, c(xb)), auto(-yb, yb, c(yb)));
+            v.push(Vol { x0: -xb, y0: -yb, x1: xb, y1: yb, h: TALL, s: s.clone(), e: e.clone() });
+            v.push(Vol { x0: -xb, y0: -yb, x1: xb, y1: yb, h: n, s, e });
+            (ww, tw, tl) = (2.0 * xb, xb, yb);
+        } else {
+            b0 = if n < 30 { 3 } else if n < 55 { 4 } else { 5 };
+            // the shaft: the plot less one step, and on a tall broad one a low shoulder in between
+            let step = cl(0.052 * w, 1.15, 3.2);
+            let slim = h / (2.0 * (xb - step));
+            let side = if w > 27.0 && slim > 4.0 && n > 44 { cl(0.055 * w, 1.6, 3.4) } else { 0.0 };
+            let ends = if side > 0.0 { side + cl(0.12 * (d - w), 0.0, 2.6) } else { 0.0 };
+            let (a, b) = (xb - step - side, yb - step - ends);
+            ww = 2.0 * a;
+            // a corner is as wide on both of its fronts; the middle between two of them stands back by the first step
+            let cw = cl(0.56 * a, 3.4, 9.6);
+            let (r, ry) = (a - cw, b - cw);
+            let c = 1.25 * k;
+            // the steps at the top, in floors, from the lowest up: shorter and shorter, and few on a slender or a low one
+            let slender = h > 6.0 * ww;
+            let fl = |t: f64, lo: f64, hi: f64| cl(ww * t / FL, lo, hi);
+            let mut up = if n < 30 { vec![fl(0.40, 3.0, 5.0)] } else if n < 50 || slender && ww < 30.0 { vec![fl(0.60, 4.0, 8.0), fl(0.34, 3.0, 4.0)] } else { vec![fl(0.75, 5.0, 9.0), fl(0.48, 4.0, 6.0), fl(0.28, 3.0, 4.0)] };
+            // (on a plot longer than wide the penthouse stands for the last of them)
+            let long = yb > 1.28 * xb;
+            if long && up.len() > 1 { up.pop(); }
+            let sum: f64 = up.iter().sum();
+            let less = (0.27 * n as f64 / sum).min(1.0);
+            for u in &mut up { *u = (*u * less).round().max(3.0) }
+            let (t1, t2) = (if n < 30 { cl(0.078 * ww, 1.3, 2.5) } else { cl(0.05 * ww, 1.1, 2.4) }, cl(0.066 * ww, 1.4, 3.0));
+            let ht = n - up.iter().sum::<f64>() as i32;
+            // the columns of windows: one set for a front, and every volume has those that fit it
+            let front = |a: f64, r: f64| { let s = auto(r, a, c); let mut v = neg(&s); v.extend(strips(-r, r, 0.35 * k, 0.35 * k, 1.85 * k, 0.98 * k)); v.extend(&s); v };
+            let (s, e) = (front(a, r), front(b, ry));
+            v.push(Vol { x0: -xb, y0: -yb, x1: xb, y1: yb, h: b0, s: vec![], e: vec![] });
+            if side > 0.0 {
+                // (higher at the two ends than along the sides)
+                let up = |t: f64, most: f64| b0 + (cl(ww * t / FL, 6.0, most * n as f64).round() as i32 - b0).max(5);
+                let (hs, he) = (up(1.9, 0.23), up(1.15, 0.15));
+                let (xs, ys) = (a - 0.5 * c, b - 0.5 * c);
+                let (long, short) = (fit(&s, xs, 0.5 * c), fit(&e, ys, 0.5 * c));
+                let out = |l: f64, o: f64| strips(l, l + o, 0.9 * k, 0.9 * k, 1.85 * k, 0.98 * k);
+                for j in [1.0, -1.0] {
+                    let (e, s) = (out(b, ends), out(a, side));
+                    v.push(Vol { x0: -xs, y0: (ry * j).min((b + ends) * j), x1: xs, y1: (ry * j).max((b + ends) * j), h: hs, s: long.clone(), e: if j > 0.0 { e } else { neg(&e) } });
+                    v.push(Vol { x0: (r * j).min((a + side) * j), y0: -ys, x1: (r * j).max((a + side) * j), y1: ys, h: he, s: if j > 0.0 { s } else { neg(&s) }, e: short.clone() })
+                }
+            }
             for i in [1.0, -1.0] { for j in [1.0, -1.0] {
-                let (p, q) = (x0 * i, x1 * i);
-                let (t, u) = (y0 * j, y1 * j);
-                v.push(Vol { x0: p.min(q), y0: t.min(u), x1: p.max(q), y1: t.max(u), h, s: if i > 0.0 { s.clone() } else { neg(&s) }, e: if j > 0.0 { e.clone() } else { neg(&e) } })
+                let one = |s: &[V2], r: f64, i: f64| -> Vec<V2> { let q: Vec<V2> = s.iter().filter(|q| q[0] > r).copied().collect(); if i > 0.0 { q } else { neg(&q) } };
+                v.push(Vol { x0: (r * i).min(a * i), y0: (ry * j).min(b * j), x1: (r * i).max(a * i), y1: (ry * j).max(b * j), h: ht, s: one(&s, r, i), e: one(&e, ry, j) })
             } }
+            let (mut at, mut inn) = (ht, 0.0);
+            for (i, u) in up.iter().enumerate() {
+                at += *u as i32;
+                inn += if i == 0 { t1 } else { t2 };
+                v.push(Vol { x0: inn - a, y0: inn - b, x1: a - inn, y1: b - inn, h: at, s: fit(&s, a - inn, 0.75 * k), e: fit(&e, b - inn, 0.75 * k) })
+            }
+            (tw, tl) = (a - inn, b - inn);
+            // on a plot longer than wide a penthouse in the wall of the shaft, so that the lantern is not lost on a long flat roof
+            if long {
+                pent = if n < 40 { 1 } else { 2 };
+                (tw, tl) = ((0.62 * tw).max(0.27 * ww + 0.6).min(tw - 1.2), 0.6 * tl);
+                v.push(Vol { x0: -tw, y0: -tl, x1: tw, y1: tl, h: n + pent, s: fit(&s, tw, 0.75 * k), e: fit(&e, tl, 0.75 * k) })
+            }
         }
-        let c = 1.4 * k;
-        corners(&mut v, r, ry, a, b, ht, front(r, a, c), front(ry, b, c)); // the four corner towers
-        let (xsa, yea, ys, xe) = (sx(7.05), sy(11.5), b + 0.62 * (yb - b), a + 0.60 * (xb - a));
-        let thin = |u0: f64, u1: f64| if u1 - u0 > 2.7 { auto(u0, u1, 0.9 * k, 0.9 * k, qq) } else { vec![] };
-        corners(&mut v, r, ry, xsa, ys, hs, front(r, xsa, 1.12 * k), thin(b, ys)); // shoulders on the short fronts
-        corners(&mut v, r, ry, xe, yea, he, thin(a, xe), front(ry, yea, 1.12 * k)); // lower shoulders on the long fronts
-        let xq = r + 1.3 * k;
-        v.push(Vol { x0: -xq, y0: -qy, x1: xq, y1: qy, h: hq, s: auto(-r, r, 0.0, 0.0, qq), e: auto(-qy, qy, 1.2 * k, 1.2 * k, qq) });
-        let pav = auto(-py, py, 1.15 * k, 1.15 * k, qq);
-        v.push(Vol { x0: -pxp, y0: -py, x1: pxp, y1: py, h: hv, s: auto(-pxp, pxp, k, k, qq), e: pav.clone() });
-        let yp = ry + 1.25 * k;
-        let mut e = vec![[-ry, -py]];
-        e.extend(pav);
-        e.push([py, ry]);
-        v.push(Vol { x0: -pxs, y0: -yp, x1: pxs, y1: yp, h: hp, s: auto(-pxs, pxs, 1.2 * k, 1.2 * k, qq), e });
-        let (rx, rr) = (sx(4.3).min(xq - 0.5), sy(6.5));
-        v.push(Vol { x0: -rx, y0: -rr, x1: rx, y1: rr, h: hr, s: auto(-rx, rx, 1.15 * k, 1.15 * k, 0.8 * k), e: auto(-rr, rr, 1.15 * k, 1.15 * k, qq) });
-        // the lantern: its foot keeps inside the parapet of the long sides on a wide lot, and it never gets stouter than
-        // some five to one on a broad low tower
-        let lh = (0.245 * n as f64 * FL).max(31.0 * 1f64.min(w / 23.4));
-        let rl = rx.min(rr + 0.95 * k - 0.3).min(lh / 9.5 / 0.52);
         let grid = |f: &dyn Fn(&Vol) -> V2| {
             let mut g: Vec<f64> = v.iter().flat_map(|q| f(q)).map(|c| (c * 1e5).round() / 1e5).collect();
             g.sort_by(|a, b| a.total_cmp(b));
@@ -164,17 +195,22 @@ impl T {
         let fins: i32 = v.iter().map(|q| q.s.iter().chain(&q.e).map(|c| 2.max(round_even((c[1] - c[0]) / k) as i32)).sum::<i32>() * (q.h.min(16) - b0)).sum();
         let lean = (w + d) * n as f64 > 6500.0 || run > 4400;
         let fins = if lean || 3.6 * run as f64 + 20.0 * fins as f64 > 43_000.0 { 11 } else { 16 };
-        T { w, d, h: n as f64 * FL, k, b0, hr, xb, yb, bi, rx, rr, rl, lh, lean, fins, pt: 0.42 * k.sqrt(), cop: 0.34 * k.sqrt(), v, gx, gy }
+        T { w, d, h, n, k, b0, xb, yb, ww, tw, tl, pent, lean, fins, pt: 0.42 * k.sqrt(), cop: 0.34 * k.sqrt(), v, gx, gy, wing }
     }
     /// How many floors stand over this point.
     fn hm(&self, x: f64, y: f64) -> i32 { self.v.iter().filter(|q| q.x0 < x && x < q.x1 && q.y0 < y && y < q.y1).map(|q| q.h).max().unwrap_or(0) }
+    /// Where a wall that stands on a roof of `h` floors begins: a wing's stands on the carved band.
+    fn low(&self, h: i32) -> f64 { if self.wing { band()[1] } else { zf(h) } }
 
     // ---------------------------------------------------------------- one window strip, from its foot to the metal crest in the parapet
     fn strip(&self, m: &mut Mesh, w: Wall, u0: f64, u1: f64, lo: i32, h: i32) {
         let k = self.k;
         let g = 0.55 * k;
-        let (z0, z1) = (lo as f64 * FL, h as f64 * FL);
-        let (zc, head, zs, j, wd, mm) = (z1 + PAR, z1 - 0.55 * FL, z0 + 0.95, 0.20 * k, u1 - u0, 0.32 * k);
+        let (z0, z1) = (self.low(lo), zf(h));
+        // (a wing's strip stands on the band, and the crest of a very low one is smaller)
+        let (zc, head, zs, j, wd, mm) = (z1 + PAR, z1 - (0.55 * FL).min(0.25 * (z1 - z0)), z0 + or(self.wing, 0.35, 0.95), 0.20 * k, u1 - u0, 0.32 * k);
+        if head < zs + 0.8 { return w.f(m, "Stone", u0, u1, 0.0, z0, zc + or(m.l == 2, self.cop, 0.0)) }
+        let first = TALL + ((zs + 0.6 - zf(TALL)) / FL).ceil() as i32;
         let n = 2.max(round_even(wd / k) as i32);
         let top = zc - 0.16 - head;
         let gg = (wd - 2.0 * j) / n as f64;
@@ -213,8 +249,8 @@ impl T {
             w.f(m, "Stone", u0, u1, -0.16, head, zc);
             w.f(m, "Spandrel", u0, u0 + j, -0.20, zs, head);
             w.f(m, "Spandrel", u1 - j, u1, -0.20, zs, head);
-            let mut q = (zs / FL).floor() as i32 + 1;
-            while q as f64 * FL < head - 0.6 { w.f(m, "Spandrel", u0 + j, u1 - j, -g + 0.14, q as f64 * FL - or(q < 16, 0.44, 0.52), q as f64 * FL + 0.48); q += 1 } // (the lower ones are darkened by their fins)
+            let mut q = first;
+            while zf(q) < head - 0.6 { w.f(m, "Spandrel", u0 + j, u1 - j, -g + 0.14, zf(q) - or(q < 16, 0.44, 0.52), zf(q) + 0.48); q += 1 } // (the lower ones are darkened by their fins)
             for i in 1..n { let c = u0 + j + gg * i as f64; w.bx(m, "Metal", c - mm / 2.0, c + mm / 2.0, -g, -0.06, zs, head, "bkt") }
             for i in 0..nf { let c = u0 + 0.15 + f * (i as f64 + 0.5); w.f(m, "Metal", c - f * 0.33, c + f * 0.33, -0.03, head - 0.25, head + top * (0.35 + 0.65 * peak(i))) }
             return;
@@ -229,9 +265,9 @@ impl T {
         w.f(m, "Stone", u0, u1, -0.16, head, zc);
         w.bx(m, "Spandrel", u0, u0 + j, -g, -0.20, zs, head, "bklt");
         w.bx(m, "Spandrel", u1 - j, u1, -g, -0.20, zs, head, "bkrt");
-        let mut q = (zs / FL).floor() as i32 + 1;
-        while q as f64 * FL < head - 0.6 {
-            let (zb, zt) = (q as f64 * FL - 0.52, q as f64 * FL + 0.48);
+        let mut q = first;
+        while zf(q) < head - 0.6 {
+            let (zb, zt) = (zf(q) - 0.52, zf(q) + 0.48);
             w.f(m, "Spandrel", u0 + j, u1 - j, -g + 0.14, zb, zt);
             if q < 16 || !self.lean {
                 w.t(m, "Spandrel", u0 + j, u1 - j, -g, -g + 0.14, zt, u0 + j, u1 - j);
@@ -287,21 +323,11 @@ impl T {
         w.t(m, "Trim", ua - or(k0, 0.12, 0.0), ub + or(k1, 0.12, 0.0), -e, 0.12, z, i0, i1);
         w.b(m, "Stone", i0, i1, -e, z0, z);
     }
-    /// A raised stone block on a corner; u = the corner, s = 1 if the wall runs on towards +u.
-    fn post(&self, m: &mut Mesh, w: Wall, u: f64, s: f64, z: f64, c: f64) {
-        let t = c * 0.86;
-        if m.l == 2 { let (p, q) = (u - s * 0.05, u + s * t); return w.bx(m, "Trim", p.min(q), p.max(q), -t, 0.05, z, z + 0.72 * self.k, "b") }
-        for (t, za, zb, o) in [(t, z, z + 0.55 * self.k, 0.10), (t * 0.62, z + 0.55 * self.k, z + 0.95 * self.k, -0.12)] {
-            let (p, q) = (u - s * o, u + s * t);
-            w.bx(m, "Trim", p.min(q), p.max(q), -t, o, za, zb, "b")
-        }
-    }
-    fn walls(&self, m: &mut Mesh) -> Vec<Edge2> {
+    fn walls(&self, m: &mut Mesh) {
         let (k, pt) = (self.k, self.pt);
-        let mut out = vec![];
         let far = m.l == 2;
         for q in &self.v[1..] {
-            let (z1, h) = (q.h as f64 * FL, q.h);
+            let (z1, h) = (zf(q.h), q.h);
             let zc = z1 + PAR;
             let ze = or(far, zc + self.cop, zc); // far: the wall runs up over the coping
             for side in 0..4 {
@@ -323,7 +349,7 @@ impl T {
                         if !far && cv && u1 - u0 > 1.25 * k && ls.len() == 1 && !ss.is_empty() && h - ls[0] > 5 {
                             // a corner pier with one deep flute
                             let (c, gw, dg) = ((u0 + u1) / 2.0, 0.15 * k, 0.26);
-                            let zl = ls[0] as f64 * FL;
+                            let zl = self.low(ls[0]);
                             let (za, zb) = (zl + 2.2, z1 - 0.9);
                             w.f(m, "Stone", u0, c - gw, 0.0, zl, zc);
                             w.f(m, "Stone", c + gw, u1, 0.0, zl, zc);
@@ -338,7 +364,7 @@ impl T {
                         }
                         if m.l > 0 {
                             // one face down to the lowest roof it meets: what stands in front of it hides the rest
-                            if let Some(l) = ls.iter().min() { w.f(m, "Stone", u0, u1, 0.0, *l as f64 * FL, ze) }
+                            if let Some(l) = ls.iter().min() { w.f(m, "Stone", u0, u1, 0.0, self.low(*l), ze) }
                             continue;
                         }
                         for &(c0, c1, l) in &run {
@@ -346,7 +372,7 @@ impl T {
                             if m1 - m0 < 1e-3 { continue }
                             if m0 == ua && !k0 { m0 -= 0.03 }
                             if m1 == ub && !k1 { m1 += 0.03 }
-                            w.f(m, "Stone", m0, m1, 0.0, l as f64 * FL, ze)
+                            w.f(m, "Stone", m0, m1, 0.0, self.low(l), ze)
                         }
                     }
                     for s in &ss { if let Some(l) = on(s[0], s[1]).min() { self.strip(m, w, s[0], s[1], l, h) } }
@@ -354,20 +380,14 @@ impl T {
                         self.coping(m, w, ua, ub, k0, k1, zc, 0.10, -(pt + 0.07), self.cop);
                         w.b(m, "Stone", ua + or(k0, pt, -0.4), ub - or(k1, pt, -0.4), -pt, z1, zc)
                     }
-                    if side % 2 == 0 && ub - ua > 1.2 && !(far && h * 2 < self.hr) {
-                        if k0 { self.post(m, w, ua, 1.0, zc + self.cop, 1.1 * k) }
-                        if k1 { self.post(m, w, ub, -1.0, zc + self.cop, 1.1 * k) }
-                    }
-                    out.push(Edge2 { w, ua, ub, k0, k1, h })
                 }
             }
         }
-        out
     }
     /// Every flat roof, in strips of one height; at the thinner levels strips that go on in the next row are one.
     fn pave(&self, m: &mut Mesh) {
         let mut open: Vec<(usize, usize, i32, f64)> = vec![]; // from, to, floors, where it began
-        let put = |m: &mut Mesh, (i, e, h, y0): (usize, usize, i32, f64), y1: f64| if h > 0 { let (z, a, b) = (h as f64 * FL + 0.05, self.gx[i], self.gx[e + 1]); m.quad("Pave", [a, y0, z], [b, y0, z], [b, y1, z], [a, y1, z]) };
+        let put = |m: &mut Mesh, (i, e, h, y0): (usize, usize, i32, f64), y1: f64| if h > 0 { let (z, a, b) = (zf(h) + 0.05, self.gx[i], self.gx[e + 1]); m.quad("Pave", [a, y0, z], [b, y0, z], [b, y1, z], [a, y1, z]) };
         for y in self.gy.windows(2) {
             let r: Vec<i32> = self.gx.windows(2).map(|x| self.hm((x[0] + x[1]) / 2.0, (y[0] + y[1]) / 2.0)).collect();
             let mut now = vec![];
@@ -383,148 +403,128 @@ impl T {
         }
         for o in open { put(m, o, self.gy[self.gy.len() - 1]) }
     }
-    /// Clipped hedges behind the parapets, with a cone on the corners of the deep terraces.
-    fn plant(&self, m: &mut Mesh, edges: &[Edge2]) {
-        let (k, pt) = (self.k, self.pt);
-        for &Edge2 { w, ua, ub, k0, k1, h } in edges {
-            let z = h as f64 * FL + 0.05;
-            let mut dep = 9.0f64; // free depth behind the parapet
-            for t in 3..32 { for u in [ua + 0.8, (ua + ub) / 2.0, ub - 0.8] { if ua < u && u < ub { let p = w.p(u, -0.1 * t as f64, 0.0); if self.hm(p[0], p[1]) != h { dep = dep.min(0.1 * t as f64) } } } }
-            let hw = (0.85 * k).min(dep - pt - 0.35);
-            if hw < 0.3 || h == self.hr { continue }
-            let e1 = -pt - 0.08;
-            let e0 = e1 - hw;
-            let (mut g0, mut g1) = (ua + or(k0, -e1, 0.15), ub - or(k1, -e1, 0.15));
-            if w.k % 2 == 1 { g0 += or(k0, hw, 0.0); g1 -= or(k1, hw, 0.0) } // the south and north beds own the corners
-            if g1 - g0 < 0.5 { continue }
-            match m.l {
-                0 => { w.bx(m, "Trim", g0, g1, e0, e1, z, z + 0.42, "b"); w.bx(m, "Green", g0 + 0.1, g1 - 0.1, e0 + 0.1, e1 - 0.1, z + 0.42, z + 0.95, "b") }
-                1 => w.bx(m, "Green", g0, g1, e0, e1, z, z + 0.95, "bflr"),
-                _ => w.t(m, "Green", g0, g1, e0, e1, z + 0.6, g0, g1),
-            }
-            if dep > 2.3 * k && w.k % 2 == 0 {
-                let c = pt + hw + 0.75 * k;
-                for (on, u, s) in [(k0, ua + 0.1, 1.0), (k1, ub - 0.1, -1.0)] {
-                    let (p, r) = (w.p(u + s * c, -c, z), 0.55 * k);
-                    // (not on a terrace too narrow for it, where it would hang over the edge)
-                    if on && ngon(p[0], p[1], r, 8, 0.0).iter().all(|q| self.hm(q[0], q[1]) >= h) { bush(m, p[0], p[1], z, r, 2.3 * k) }
-                }
-            }
-        }
-    }
-
     // ---------------------------------------------------------------- the base: tall bays, a carved band, an attic, a portal a front
-    fn base(&self, m: &mut Mesh, edges: &mut Vec<Edge2>) {
-        let (k, pt) = (self.k, self.pt);
-        let zt = self.b0 as f64 * FL;
-        let (zc, za) = (zt + 1.15, (self.b0 - 2) as f64 * FL - 0.35);
-        let (zb, dp, hd, g) = (za + 1.55, 0.85 * k, zt - 0.35, 0.14);
+    /// Returns the doors of its four fronts: south, east, north, west.
+    fn base(&self, m: &mut Mesh) -> Vec<V2> {
+        let (k, pt, wing) = (self.k, self.pt, self.wing);
+        let zt = zf(self.b0);
+        let [za, zb] = band();
+        // (a wing goes on straight up from the band)
+        let zc = if wing { zb } else { zt + 1.15 };
+        let (dp, hd, g) = ((0.85 * k).min(1.1), zt - 0.35, PV);
         m.bx("Pave", -self.w / 2.0, -self.d / 2.0, 0.0, self.w / 2.0, self.d / 2.0, g, "b"); // paving to the lot line
+        let mut doors = vec![];
         for side in 0..4 {
             let w = Wall { k: side, pl: [-self.yb, self.xb, self.yb, -self.xb][side] };
             let hl = [self.xb, self.yb][side % 2];
-            let (op, pw) = ((3.25 * k).min(hl * 0.32), 1.35 * k); // half the opening, a pylon
+            // half the opening of the portal, a pylon beside it; a wing has bays only, and a door in one of them
+            let (op, pw) = if wing { (0.0, 0.0) } else { ((3.0 * k).min(hl * 0.30), 1.25 * k) };
             let pe = op + pw;
-            let bays = strips(pe, hl, 0.75 * k, 2.0 * k, 2.15 * k, 1.15 * k);
-            let mut s = neg(&bays);
-            s.extend(&bays);
-            if m.l == 2 { self.base_far(m, w, hl, op, pw, zc, za, &s, edges); continue }
+            let s: Vec<V2> = if wing { let q = if side % 2 == 0 { &self.v[0].s } else { &self.v[0].e }; if side > 1 { neg(q) } else { q.clone() } }
+                else { let bays = strips(pe, hl, 0.75 * k, 1.7 * k, 2.15 * k, 1.15 * k); let mut s = neg(&bays); s.extend(&bays); s };
+            let way = if wing { s.len() / 2 } else { usize::MAX };
+            let p = w.p(if wing { (s[way][0] + s[way][1]) / 2.0 } else { 0.0 }, 0.0, 0.0);
+            doors.push([p[0], p[1]]);
+            // the stretches of wall beside the portal: from, to
+            let ends: Vec<(f64, f64, bool, bool)> = if wing { vec![(-hl, hl, true, true)] } else { vec![(-hl, -pe, true, false), (pe, hl, false, true)] };
+            if m.l == 2 { self.base_far(m, w, hl, op, pw, zc, &s, &ends); continue }
             for i in 0..=s.len() {
                 let u0 = if i == 0 { -hl } else { s[i - 1][1] };
                 let u1 = if i == s.len() { hl } else { s[i][0] };
-                for (m0, m1) in [(u0, u1.min(-pe)), (u0.max(pe), u1)] {
+                for (m0, m1) in if wing { [(u0, u1), (0.0, 0.0)] } else { [(u0, u1.min(-pe)), (u0.max(pe), u1)] } {
                     if m1 - m0 < 1e-3 { continue }
                     w.f(m, "Stone", m0, m1, 0.0, g, zc);
                     // the plinth: the south and north fronts own the corners
                     let (own0, own1) = (side % 2 == 1 && m0 < -hl + 1e-3, side % 2 == 1 && m1 > hl - 1e-3);
-                    let l = if (m0 - pe).abs() < 1e-3 { m0 } else if own0 { m0 + 0.3 } else { m0 - 0.12 };
-                    let r = if (m1 + pe).abs() < 1e-3 { m1 } else if own1 { m1 - 0.3 } else { m1 + 0.12 };
+                    let l = if !wing && (m0 - pe).abs() < 1e-3 { m0 } else if own0 { m0 + 0.3 } else { m0 - 0.12 };
+                    let r = if !wing && (m1 + pe).abs() < 1e-3 { m1 } else if own1 { m1 - 0.3 } else { m1 + 0.12 };
                     w.bx(m, "Granite", l, r, -0.3, 0.12, g, m.pick(1.15, 1.32, 0.0), m.pick("b", "bk", ""));
                     if m.near() { w.bx(m, "Granite", l + or(own0, 0.0, 0.05), r - or(own1, 0.0, 0.05), -0.25, 0.07, 1.15, 1.32, "b") }
                 }
             }
-            for &[u0, u1] in &s {
+            for (at, &[u0, u1]) in s.iter().enumerate() {
                 let wd = u1 - u0;
                 let n = 2.max(round_even(wd / (1.1 * k)) as i32);
                 let mm = 0.16 * k;
                 w.r(m, "Stone", u0, -dp, 0.0, g, za);
                 w.l(m, "Stone", u1, -dp, 0.0, g, za);
                 w.d(m, "Trim", u0, u1, -dp, 0.0, za, u0, u1);
-                w.g(m, "Lobby", u0, u1, -dp, g + 0.55, za, [wd, self.h]);
-                w.bx(m, "Granite", u0, u1, -dp, -dp + 0.3, g, g + 0.55, "bklr");
+                w.g(m, "Lobby", u0, u1, -dp, g + if at == way { 0.0 } else { 0.55 }, za, [wd, self.h]);
+                if at == way {
+                    // a wing's door: two leaves under a small metal hood
+                    let c = (u0 + u1) / 2.0;
+                    w.bx(m, "Bronze", c - 0.05, c + 0.05, -dp, -dp + 0.17, g, 3.0, "bkt");
+                    w.bx(m, "Bronze", u0, u1, -dp, -dp + 0.14, g, g + 0.28, "bklr");
+                    w.bx(m, "Metal", u0 + 0.02, u1 - 0.02, -dp, 0.55, 3.0, 3.34, "k");
+                } else { w.bx(m, "Granite", u0, u1, -dp, -dp + 0.3, g, g + 0.55, "bklr") }
                 for i in 0..=n {
                     let c = u0 + mm / 2.0 + (wd - mm) * i as f64 / n as f64;
-                    w.bx(m, "Bronze", c - mm / 2.0, c + mm / 2.0, -dp, -dp + 0.24, g + 0.55, za, if i == 0 { "bktl" } else if i == n { "bktr" } else { "bkt" })
+                    w.bx(m, "Bronze", c - mm / 2.0, c + mm / 2.0, -dp, -dp + 0.24, if at == way && i > 0 && i < n { 3.3 } else { g + if at == way { 0.0 } else { 0.55 } }, za, if i == 0 { "bktl" } else if i == n { "bktr" } else { "bkt" })
                 }
-                for (z, hh, e) in [(4.1, 0.55, 0.34), (4.1 + (za - 4.1) / 2.0 + 0.1, 0.9, 0.16)] { w.bx(m, "Bronze", u0, u1, -dp, -dp + e, z, z + hh, "klr") }
+                for (z, hh, e) in [(4.0, 0.5, 0.34), (zf(1) - 0.15, 0.8, 0.16)] { w.bx(m, "Bronze", u0, u1, -dp, -dp + e, z, z + hh, "klr") }
                 // carved band, then the attic windows with metal fins
                 let g2 = 0.5 * k;
                 w.f(m, "Stone", u0, u1, 0.0, za, zb);
+                if wing { continue }
                 w.bx(m, "Trim", u0 - 0.06, u1 + 0.06, -g2, 0.07, zb, zb + 0.3, "k");
                 w.r(m, "Stone", u0, -g2, 0.0, zb, hd);
                 w.l(m, "Stone", u1, -g2, 0.0, zb, hd);
                 w.d(m, "Stone", u0, u1, -g2, 0.0, hd, u0, u1);
                 w.f(m, "Stone", u0, u1, 0.0, hd, zc);
                 w.g(m, "Glass", u0, u1, -g2, zb + 0.3, hd, [wd, self.h * 1.02]);
-                let mut q = (zb / FL).floor() as i32 + 1;
-                while q as f64 * FL < hd - 0.8 { let z = q as f64 * FL; w.bx(m, "Spandrel", u0, u1, -g2, -g2 + 0.14, z - 0.45, z + 0.45, "klr"); q += 1 }
+                for q in TALL + 1..self.b0 { let z = zf(q); w.bx(m, "Spandrel", u0, u1, -g2, -g2 + 0.14, z - 0.45, z + 0.45, "klr") }
                 for i in 1..n { let c = u0 + wd * i as f64 / n as f64; w.bx(m, "Metal", c - 0.12 * k, c + 0.12 * k, -g2, -0.08, zb + 0.3, hd, "bkt") }
             }
-            if m.near() { m.close_up(|m| for (u0, u1) in [(-hl + 0.25, -pe - 0.1), (pe + 0.1, hl - 0.25)] {
+            if m.near() { m.close_up(|m| for &(q0, q1, _, _) in &ends {
                 // a carved band of diamond studs
-                let (z0, z1) = (za + 0.42, za + 1.18);
+                let (u0, u1, z0, z1) = (q0 + 0.25, q1 - 0.25, za + 0.30, za + 0.86);
                 let n = 1.max(round_even((u1 - u0) / (0.80 * k)) as i32);
                 let (g, zc) = ((u1 - u0) / n as f64, (z0 + z1) / 2.0);
                 for i in 0..n {
                     let (a, b) = (u0 + g * i as f64 + 0.05, u0 + g * (i + 1) as f64 - 0.05);
                     let c = (a + b) / 2.0;
-                    let (q, t) = ([w.p(a, 0.0, zc), w.p(c, 0.0, z0), w.p(b, 0.0, zc), w.p(c, 0.0, z1)], w.p(c, 0.16, zc));
+                    let (q, t) = ([w.p(a, 0.0, zc), w.p(c, 0.0, z0), w.p(b, 0.0, zc), w.p(c, 0.0, z1)], w.p(c, 0.14, zc));
                     for j in 0..4 { m.poly("Trim", &[q[j], q[(j + 1) % 4], t]) }
                 }
             }) }
-            for right in [false, true] {
-                let (q0, q1) = if right { (pe, hl) } else { (-hl, -pe) };
-                self.coping(m, w, q0, q1, !right, right, zc, 0.24, -(pt + 0.07), 0.42);
-                w.b(m, "Stone", q0 + or(right, 0.0, pt), q1 - or(right, pt, 0.0), -pt, zt, zc);
-                if m.near() { for z in [za + 0.18, za + 1.26] { self.coping(m, w, q0, q1, !right, right, z, 0.08, 0.0, 0.14) } }
-                if m.near() { self.coping(m, w, q0, q1, !right, right, zt + 0.22, 0.10, 0.0, 0.22) }
-                edges.push(Edge2 { w, ua: q0, ub: q1, k0: !right, k1: right, h: self.b0 });
-                if side % 2 == 0 { self.post(m, w, or(right, hl, -hl), or(right, -1.0, 1.0), zc + 0.42, 1.7 * k) }
+            for &(q0, q1, k0, k1) in &ends {
+                if m.near() { for z in [za + 0.08, za + 0.96] { self.coping(m, w, q0, q1, k0, k1, z, 0.09, 0.0, 0.14) } } else { for z in [za + 0.02, za + 0.92] { w.f(m, "Trim", q0, q1, 0.06, z, z + 0.2) } }
+                if wing { continue }
+                self.coping(m, w, q0, q1, k0, k1, zc, 0.24, -(pt + 0.07), 0.42);
+                w.b(m, "Stone", q0 + or(k0, pt, 0.0), q1 - or(k1, pt, 0.0), -pt, zt, zc);
+                if m.near() { self.coping(m, w, q0, q1, k0, k1, zt + 0.22, 0.10, 0.0, 0.22) }
             }
-            self.portal(m, w, op, pw, zc, za)
+            if !wing { self.portal(m, w, op, pw, zc, za) }
         }
+        doors
     }
     /// One front of the base for the far level: piers, bays one step deep, the portal as its pylons, its fan and its dark opening.
     #[allow(clippy::too_many_arguments)]
-    fn base_far(&self, m: &mut Mesh, w: Wall, hl: f64, op: f64, pw: f64, zc: f64, za: f64, s: &[V2], edges: &mut Vec<Edge2>) {
-        let (k, zt) = (self.k, self.b0 as f64 * FL);
-        let (pe, ze, zg, g, dp) = (op + pw, zc + 0.42, 1.32, 0.14, 0.85 * k);
+    fn base_far(&self, m: &mut Mesh, w: Wall, hl: f64, op: f64, pw: f64, zc: f64, s: &[V2], ends: &[(f64, f64, bool, bool)]) {
+        let (k, zt, wing, [za, zb]) = (self.k, zf(self.b0), self.wing, band());
+        let (pe, ze, zg, g, dp) = (op + pw, or(wing, zc, zc + 0.42), 1.32, PV, (0.85 * k).min(1.1));
         for i in 0..=s.len() {
             let u0 = if i == 0 { -hl } else { s[i - 1][1] };
             let u1 = if i == s.len() { hl } else { s[i][0] };
-            for (m0, m1) in [(u0, u1.min(-pe)), (u0.max(pe), u1)] { w.f(m, "Granite", m0, m1, 0.0, g, zg); w.f(m, "Stone", m0, m1, 0.0, zg, ze) }
+            for (m0, m1) in if wing { [(u0, u1), (0.0, 0.0)] } else { [(u0, u1.min(-pe)), (u0.max(pe), u1)] } { w.f(m, "Granite", m0, m1, 0.0, g, zg); w.f(m, "Stone", m0, m1, 0.0, zg, ze) }
         }
         for &[u0, u1] in s {
             w.r(m, "Stone", u0, -dp, 0.0, g, za);
             w.l(m, "Stone", u1, -dp, 0.0, g, za);
             w.g(m, "Lobby", u0, u1, -dp, g, za, [u1 - u0, self.h]);
-            w.f(m, "Bays", u0, u1, -dp + 0.2, 3.6, 3.6 + (za - 3.6) * 0.6);
-            w.f(m, "Stone", u0, u1, 0.0, za, za + 1.7);
-            w.g(m, "Glass", u0, u1, 0.0, za + 1.7, zt - 0.35, [u1 - u0, self.h * 1.02]);
+            w.f(m, "Bays", u0, u1, -dp + 0.2, 3.6, 3.6 + (za - 3.6) * 0.45);
+            w.f(m, "Stone", u0, u1, 0.0, za, zb + 0.25);
+            if wing { continue }
+            w.g(m, "Glass", u0, u1, 0.0, zb + 0.25, zt - 0.35, [u1 - u0, self.h * 1.02]);
             let c = (u0 + u1) / 2.0;
-            w.f(m, "Bar", c - (u1 - u0) * 0.25, c + (u1 - u0) * 0.25, 0.1, za + 1.7, zt - 0.35);
+            w.f(m, "Bar", c - (u1 - u0) * 0.25, c + (u1 - u0) * 0.25, 0.1, zb + 0.25, zt - 0.35);
             w.f(m, "Stone", u0, u1, 0.0, zt - 0.35, ze);
         }
-        for right in [false, true] {
-            let (q0, q1) = if right { (pe, hl) } else { (-hl, -pe) };
-            self.rim(m, w, q0, q1, !right, right, zt, ze);
-            for (z0, z1) in [(za + 0.2, za + 1.4), (zc - 0.1, ze)] { w.f(m, "Trim", q0, q1, 0.12, z0, z1) } // the carved band and the coping
-            edges.push(Edge2 { w, ua: q0, ub: q1, k0: !right, k1: right, h: self.b0 });
-            if w.k % 2 == 0 { self.post(m, w, or(right, hl, -hl), or(right, -1.0, 1.0), ze, 1.7 * k) }
-        }
-        let (de, zp, hz, mid) = (1.5 * k, za + 0.55, zc + 1.7 * k + 0.32, op + pw * 0.52);
+        for &(q0, q1, k0, k1) in ends { w.f(m, "Trim", q0, q1, 0.10, za + 0.15, zb - 0.05); if !wing { self.rim(m, w, q0, q1, k0, k1, zt, ze); w.f(m, "Trim", q0, q1, 0.12, zc - 0.1, ze) } }
+        if wing { return }
+        let (de, zp, hz, mid) = (1.5 * k, za + 0.55, zc + 1.2 * k + 0.32, op + pw * 0.52);
         for s in [-1.0, 1.0] {
-            for (a, b, e, top) in [(op, mid, 0.50, zc + 2.6 * k + 0.6), (mid, pe, 0.33, zc + 1.25 * k + 0.3)] { w.bx(m, "Stone", (s * a).min(s * b), (s * a).max(s * b), -de - 0.25, e, g, top, if a == op { "bt" } else if s > 0.0 { "blt" } else { "brt" }); let (u0, u1) = ((s * a).min(s * b), (s * a).max(s * b)); w.t(m, "Trim", u0, u1, -de - 0.25, e, top, u0, u1) }
+            for (a, b, e, top) in [(op, mid, 0.50, zc + 1.9 * k + 0.6), (mid, pe, 0.33, zc + 0.9 * k + 0.3)] { w.bx(m, "Stone", (s * a).min(s * b), (s * a).max(s * b), -de - 0.25, e, g, top, if a == op { "bt" } else if s > 0.0 { "blt" } else { "brt" }); let (u0, u1) = ((s * a).min(s * b), (s * a).max(s * b)); w.t(m, "Trim", u0, u1, -de - 0.25, e, top, u0, u1) }
             w.f(m, "Granite", (s * op).min(s * pe), (s * op).max(s * pe), 0.62, g, 1.5);
         }
         w.bx(m, "Stone", -op, op, -de - 0.25, 0.15, zp, hz, "blrt");
@@ -538,19 +538,19 @@ impl T {
     }
     fn portal(&self, m: &mut Mesh, w: Wall, op: f64, pw: f64, zc: f64, za: f64) {
         let k = self.k;
-        let (pe, g, de, pj, zp, ph) = (op + pw, 0.14, 1.5 * k, 0.50, za + 0.55, 0.46);
+        let (pe, g, de, pj, zp, ph) = (op + pw, PV, 1.5 * k, 0.50, za + 0.55, 0.46);
         let back = -de - 0.25;
         // pylons, stepping up to the middle
         for s in [-1.0, 1.0] {
             let span = |a: f64, b: f64| ((s * a).min(s * b), (s * a).max(s * b));
             let mid = op + pw * 0.52;
-            let top1 = zc + 2.6 * k;
+            let top1 = zc + 1.9 * k;
             let (u0, u1) = span(op, mid);
             w.bx(m, "Stone", u0, u1, back, pj, g, top1, "b");
             w.bx(m, "Trim", u0 - 0.08, u1 + 0.08, back - 0.08, pj + 0.08, top1, top1 + 0.3, "");
             w.bx(m, "Trim", u0 + 0.16, u1 - 0.16, back + 0.3, pj - 0.16, top1 + 0.3, top1 + 0.75, "b");
             let (u0, u1) = span(mid, pe);
-            let top2 = zc + 1.25 * k;
+            let top2 = zc + 0.9 * k;
             w.bx(m, "Stone", u0, u1, back, pj - 0.17, g, top2, "b");
             w.bx(m, "Trim", u0 - or(s < 0.0, 0.08, -0.02), u1 + or(s > 0.0, 0.08, -0.02), back - 0.08, pj - 0.09, top2, top2 + 0.3, "");
             let (u0, u1) = span(op, pe);
@@ -567,7 +567,7 @@ impl T {
             }
         }
         // the header: stone, with a stepped metal fan
-        let hz = zc + 1.7 * k;
+        let hz = zc + 1.2 * k;
         w.bx(m, "Stone", -op, op, back, 0.12, zp, hz, "lr");
         w.bx(m, "Trim", -op, op, back - 0.08, 0.22, hz, hz + 0.32, "lr");
         w.bx(m, "Trim", -op, op, 0.12, 0.24, zp, zp + 0.42, "klr");
@@ -600,32 +600,38 @@ impl T {
         w.bx(m, "Metal", -op + 0.02, op - 0.02, -de, 0.72, z, z + 0.36, "k");
         w.bx(m, "Lamp", -op + 0.25, op - 0.25, 0.72, 0.76, z + 0.08, z + 0.2, "k");
         w.bx(m, "Metal", -op + 0.02, op - 0.02, -de, 0.38, z + 0.36, z + 0.62, "bk");
-        // planters with clipped trees beside the pylons
-        for s in [-1.0, 1.0] {
-            let c = s * (pe + 0.62 * k);
-            w.bx(m, "Granite", c - 0.42, c + 0.42, 0.14, self.bi - 0.02, g, g + 0.62, "b");
-            let p = w.p(c, (self.bi + 0.12) / 2.0, 0.0);
-            bush(m, p[0], p[1], g + 0.62, 0.33, 2.0)
-        }
     }
 
     // ---------------------------------------------------------------- the lantern
+    /// A stone plinth of two steps, a glazed drum between winged buttresses, a gallery, a dome, a mast. All of it goes by the
+    /// width of the shaft: to the top of the dome it is some 0.6 as high, and its foot is about half as wide, on a low tower too.
     fn lantern(&self, m: &mut Mesh) {
-        let k = self.k;
         let l = m.l as usize;
-        let zp = self.hr as f64 * FL + 0.05;
-        let lh = self.lh;
-        let r0 = self.rl * 0.52;
-        let z = |t: f64| zp + lh * t;
-        // stepped stone plinth
-        let octo = |a: f64, c: f64| vec![[-a + c, -a], [a - c, -a], [a, -a + c], [a, a - c], [a - c, a], [-a + c, a], [-a, a - c], [-a, -a + c]];
-        let q = self.rl - self.pt - 0.95 * k;
-        let q2 = q * 0.90;
-        if l == 2 { m.prism("Stone", &octo(q, q * 0.16), zp, z(0.06), Some("Trim"), None) } else {
-            m.prism("Stone", &octo(q, q * 0.16), zp, z(0.035), Some("Trim"), None);
-            m.prism("Trim", &octo(q2, q2 * 0.18), z(0.035), z(0.06), Some("Trim"), None)
+        let zp = zf(self.n + self.pent) + 0.05;
+        // up to the top of the dome, and the mast: a quarter of the whole on a low tower, two fifths on a tall one
+        let up = (0.60 * self.ww).min(self.h * 0.155 - 0.5 * self.pent as f64 * FL);
+        let share = cl(0.25 + 0.004 * (self.n - 20) as f64, 0.25, 0.40);
+        let hc = up / (1.0 - share);
+        let plinth = up * or(self.pent > 0, 0.10, 0.17);
+        let body = up - plinth;
+        // the drum, and how far its buttresses reach: no farther than the roof lets them
+        let room = self.tw - self.pt - 0.4;
+        let r0 = (0.152 * self.ww).min(self.tw * 0.42).min(body / 2.9);
+        let lim = (0.29 * self.ww).min(2.05 * r0).min(1.22 * (room - 0.7));
+        let k = r0 / 3.4; // the scale of its rings
+        let hd = r0 * 0.95; // the dome
+        let gal = body * 0.17; // the gallery under it
+        // (on a plot a little longer than wide the plinth is longer too)
+        let more = or(self.pent > 0, 0.0, (self.tl - self.tw) * 0.72);
+        let octo = |a: f64, c: f64| { let b = a + more; vec![[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]] };
+        let q2 = (0.52 * self.tw).max(lim / 1.22);
+        let q = (q2 * 1.16).max(q2 + 0.7).min(room);
+        let z0 = zp + plinth;
+        if l == 2 { m.prism("Stone", &octo(q, q * 0.16), zp, z0, Some("Trim"), None) } else {
+            m.prism("Stone", &octo(q, q * 0.16), zp, zp + plinth * 0.62, Some("Trim"), None);
+            m.prism("Stone", &octo(q2, q2 * 0.18), zp + plinth * 0.62, z0, Some("Trim"), None)
         }
-        let (z0, z1) = (z(0.06), z(0.40));
+        let z1 = z0 + body - hd - gal;
         if l < 2 { turn(m, "Copper", &[[r0 * 1.12, z0], [r0 * 1.12, z0 + 0.5 * k], [r0, z0 + 0.8 * k]], 16 >> l, 0.5, true, false) }
         self.drum(m, r0 * 0.93, if l < 2 { z0 + 0.8 * k } else { z0 }, z1, r0 * 0.13);
         for t in [0.36, 0.68] {
@@ -636,9 +642,8 @@ impl T {
                 _ => turn(m, "Copper", &[[r0 * 1.06, z - 0.25 * k], [r0 * 1.06, z + 0.25 * k]], 8, 0.5, false, false),
             }
         }
-        // winged buttresses on the diagonals: three stone-footed metal feathers with rounded shoulders
+        // winged buttresses on the diagonals: three metal feathers with rounded shoulders
         let hz = z1 - z0;
-        let lim = q2 * 1.30;
         let round = [6, 2, 1][l];
         for i in 0..4 {
             let t = PI / 4.0 + i as f64 * PI / 2.0;
@@ -646,7 +651,7 @@ impl T {
             let rs = [r0 * 0.90, r0 + (lim - r0) * 0.34, r0 + (lim - r0) * 0.68, lim];
             for i in 0..3 {
                 let (a0, a1, zt, w) = (or(i == 0, rs[0], rs[i] - 0.02), rs[i + 1], [z1 + 0.02 * hz, z0 + hz * 0.74, z0 + hz * 0.44][i], [0.95, 0.75, 0.55][i] * k / 2.0);
-                let rad = (a1 - a0).min(99.0) * 0.96;
+                let rad = (a1 - a0).min(hz * 0.18) * 0.96;
                 let p = |r: f64, e: f64, z: f64| [o[0] * r + s[0] * e, o[1] * r + s[1] * e, z];
                 // from the foot out, then up and in round the shoulder
                 let mut pr: Vec<V2> = vec![[a0, z0 - 0.1], [a1, z0 - 0.1]];
@@ -665,11 +670,11 @@ impl T {
         if l < 2 { turn(m, "Copper", &[[r0, z1 - 0.3 * k], [r0 * 1.26, z1 + 0.15 * k], [r0 * 1.26, z1 + 0.55 * k], [r0 * 1.16, z1 + 0.55 * k], [r0 * 1.16, z1 + 0.25 * k]], n, ph, true, false) }
         else { turn(m, "Copper", &[[r0 * 1.26, z1], [r0 * 1.26, z1 + 0.5 * k]], n, ph, true, false) }
         let z2 = z1 + 0.25 * k;
-        let z3 = z2 + lh * 0.075;
+        let z3 = z1 + gal - 0.42 * k;
         self.drum(m, r0 * 0.86, z2, z3, r0 * 0.11);
         if l < 2 { turn(m, "Copper", &[[r0 * 0.90, z3 - 0.05], [r0 * 1.04, z3 + 0.05], [r0 * 1.04, z3 + 0.35 * k], [r0 * 0.92, z3 + 0.42 * k]], n, ph, true, false) }
         let z4 = if l < 2 { z3 + 0.42 * k } else { z3 };
-        let hd = r0 * 0.95 + z3 + 0.42 * k - z4;
+        let hd = hd + z3 + 0.42 * k - z4;
         let nd = [7, 4, 3][l];
         let mut dome: Vec<V2> = (0..=nd).map(|j| { let t = j as f64 / nd as f64 * PI * 7.0 / 16.0; [r0 * 0.90 * t.cos(), z4 + hd * t.sin()] }).collect();
         if l == 2 { dome[0][0] = r0 }
@@ -688,14 +693,14 @@ impl T {
         }
         // ringed mast
         let z = z4 + hd * 0.94;
-        let top = zp + lh;
+        let top = zp + hc;
         let (r, zz) = (r0 * 0.27, top - z);
         if l < 2 {
             let n = [12, 6][l];
             turn(m, "Copper", &[[r * 1.35, z - 0.25 * k], [r * 1.35, z + 0.05 * zz], [r, z + 0.06 * zz], [r * 0.86, z + 0.36 * zz]], n, 0.0, true, false);
             turn(m, "Copper", &[[r * 0.62, z + 0.36 * zz], [r * 0.50, z + 0.66 * zz]], [10, 5][l], 0.0, true, false);
             turn(m, "Copper", &[[r * 0.30, z + 0.66 * zz], [r * 0.12, top]], [8, 4][l], 0.0, true, false);
-            for (t, q, hh) in [(0.16, 1.55, 0.03), (0.215, 1.5, 0.03), (0.355, 1.45, 0.035), (0.655, 0.95, 0.03)] {
+            for (t, q, hh) in [(0.16, 1.45, 0.03), (0.355, 1.35, 0.03), (0.655, 0.9, 0.025)] {
                 let za = z + zz * t;
                 if l == 0 { turn(m, "Copper", &[[r * q * 0.8, za - 0.01 * zz], [r * q, za], [r * q, za + hh * zz], [r * q * 0.7, za + hh * zz + 0.01 * zz]], n, 0.0, true, true) }
                 else { turn(m, "Copper", &[[r * q, za - 0.005 * zz], [r * q, za + (hh + 0.005) * zz]], n, 0.0, true, true) }
@@ -704,17 +709,6 @@ impl T {
             // the rings as a little more girth, and a tenth more because a square is narrower than a round of its radius
             let r = r * 1.1;
             turn(m, "Copper", &[[r * 1.35, z - 0.25 * k], [r * 1.2, z + 0.39 * zz], [r * 0.7, z + 0.40 * zz], [r * 0.6, z + 0.68 * zz], [r * 0.33, z + 0.69 * zz], [r * 0.14, top]], 4, 0.0, true, false)
-        }
-        // garden at the two long ends of the platform
-        for s in [-1.0, 1.0] {
-            let (y0, y1) = (q + 0.55 * k, self.rr - self.pt - 0.1);
-            if y1 - y0 <= 0.7 { continue }
-            let (a, b) = ((s * y0).min(s * y1), (s * y0).max(s * y1));
-            let xx = self.rx - self.pt - 0.12;
-            if l == 0 { m.bx("Trim", -xx, a, zp, xx, b, zp + 0.42, "b"); m.bx("Green", -xx + 0.12, a + 0.12, zp + 0.42, xx - 0.12, b - 0.12, zp + 0.62, "b") }
-            else { m.bx("Green", -xx, a, zp, xx, b, zp + 0.62, m.pick("", "b", "blrkf")) }
-            let nt = 3.max((xx * 2.0 / (2.3 * k)) as i32 | 1);
-            for i in 0..nt { bush(m, -xx + 2.0 * xx * (i as f64 + 0.5) / nt as f64, (a + b) / 2.0, zp + 0.6, (0.62 * k).min((b - a) * 0.42), if i != nt / 2 { 2.0 } else { 2.6 } * k) }
         }
     }
     /// A sixteen-sided glazed drum with a metal rib on every corner; fewer sides further off, the ribs then flat on its faces.

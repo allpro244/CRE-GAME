@@ -243,8 +243,8 @@ static func expose(el: float, clear := 1.0) -> float:
 # (HOLD.x; lifted by a third as well, the same wall stood only 3.8 to 1 and the town looked lit from everywhere). That is done to
 # the light and not to the picture, so no edge can have a halo (city_light.gdshaderinc).
 # Down in a street all of it is lifted, by HOLD_NEAR: whoever takes a picture there opens for the shade they stand in. In four
-# daylight photos from streets the road is 7 to 20 times as bright in the sun as in the shade, on the screen; with the lift of the
-# air ours is 17 to 40 times as bright, with this one 9 to 21, and with 1.9 white cars shone in the shade.
+# daylight photos from streets the road is 7 to 26 times as bright in the sun as in the shade, on the screen. With the lift of the
+# air ours was 14 to 32 times as bright, with this one it is 8 to 17, and with 1.9 it was 5 to 12.
 static var HOLD := Vector2(0.95, 0.35)
 static var HOLD_NEAR := 1.5
 

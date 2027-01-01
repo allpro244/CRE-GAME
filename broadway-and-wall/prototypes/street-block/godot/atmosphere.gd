@@ -914,8 +914,9 @@ func _photo_camera(el: float, dull: float) -> void:
 
 # DOWN IN A STREET a photographer opens the lens: half of what is seen from the air lies in the sun, and little of a street does.
 # In 473 daylight pictures of New York the middle one from the air was taken at 14.1 EV and the middle one in a street at 12.6.
-# How far ours may go the road itself says: in four photos from streets it stands at codes 135 to 165 of 255 in the sun and 29 to 68
-# in the shade. With up to 2.4 stops ours came to 190 and 78 and the sky lost its blue; so OPEN stops and no more, at any height.
+# How far ours may go the road itself says: in four photos from streets it stands at codes 119 to 168 of 255 in the sun and 29 to 68
+# in the shade. With up to 2.4 stops ours came to 190 and 78 and the sky lost its blue. So OPEN stops and no more, at any height:
+# that gives 116 to 169 and 27 to 56.
 # Settings without the meter open by up to that, by how much of the sky the houses hide from the place under the camera (0.45 on
 # average in Manhattan, Middel 2018): that is where Ultra's meter stands in the same streets, give or take 0.4 stops.
 const OPEN := 1.3

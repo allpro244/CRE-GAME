@@ -405,8 +405,8 @@ func all_drawn(near := Vector2.INF) -> Dictionary:
 	var st = s.world.streets
 	var lists := {}
 	for key in st.car_lists:
-		if key[0] is bool and key[0] != st._cars_in: continue      # (the rows of the look that is not on)
-		for l in (st.car_lists[key] if key[0] is bool else st.car_lists[key][1]): lists[l[0]] = l[2]
+		if not key[0] is String and key[0] != st._cars_in: continue      # (the rows of the look that is not on)
+		for l in (st.car_lists[key][1] if key[0] is String else st.car_lists[key]): lists[l[0]] = l[2]
 	for mm: MultiMesh in lists:
 		if near != Vector2.INF and Vector2(lists[mm].x, lists[mm].z).distance_to(near) > 900.0: continue
 		var rows := card.buffer_get_data(RenderingServer.multimesh_get_buffer_rd_rid(mm.get_rid()), 0, mm.instance_count * 80).to_float32_array()
@@ -453,7 +453,7 @@ func part_town() -> void:
 	for turn in 2:
 		look.on = not look.on
 		st._photo_roads()
-		expect(st._cars_in == look.on, "the other look's cars do not stand")
+		expect((int(st._cars_in) > 0) == look.on, "the other look's cars do not stand")
 		for c in some: expect(c.is_empty() or drawn_or_not(st, c), "a car driven off in stands there again with the other look")
 	expect(look.on == look_was, "the look is not what it was")
 	for c in some: if not c.is_empty(): st.take_car(c, true)

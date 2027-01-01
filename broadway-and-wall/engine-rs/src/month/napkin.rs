@@ -15,12 +15,12 @@ use super::{closingcost, firmplans, mind, room, staff, value};
 use super::tables as T;
 
 /// What a firm reckons a deal by before it works out a plan.
-pub struct Napkin { capital: &'static str, rate: f64, g: f64, staff_yr: f64, bill: f64, lev: room::Borrows, money: f64 }
+pub struct Napkin { capital: &'static str, grade: Option<f64>, rate: f64, g: f64, staff_yr: f64, bill: f64, lev: room::Borrows, money: f64 }
 impl Napkin {
     /// `money`: what the firm can put into a deal today (room.rs deployable).
     pub fn of(s: &GameState, r: &Rival, money: f64) -> Napkin {
         let m = mind::mind_of(s, r);
-        Napkin { capital: m.capital.as_str(), rate: firmplans::asset_rate(s, r, &m), g: dealview::underwritten_growth_pct(&s.econ) / 100.0,
+        Napkin { capital: m.capital.as_str(), grade: m.r#box.grade.map(|v| v.0), rate: firmplans::asset_rate(s, r, &m), g: dealview::underwritten_growth_pct(&s.econ) / 100.0,
             staff_yr: staff::one_building_yr(s, r, false), bill: closingcost::bill(s) + staff::next_closing(s, r), lev: room::borrows(s, r), money }
     }
     /// Whether it could close at this price.
@@ -31,7 +31,7 @@ impl Napkin {
     pub fn worth(&self, v: &DealView) -> f64 { self.worth_with(v, v.stab_pre, 0.0, v.short_a) }
     /// worth, settled at another income after a bill of works, and so many points short of Class A then.
     pub fn worth_with(&self, v: &DealView, stab: f64, works: f64, short_a: f64) -> f64 {
-        let rate = self.rate + firmplans::off_grade(self.capital, v.k, short_a);
+        let rate = self.rate + firmplans::off_grade(self.capital, self.grade, v.k, short_a);
         let cap = max(0.01, rate - self.g + v.tau + (v.prod + v.loc_prem) / 100.0);
         let empty = v.vac_gap.unwrap_or(0.0);
         let wait = empty * v.to_let_y.unwrap_or(0.0) + (v.stab_pre - v.noi_pre - empty) / (T::GAP_CLOSE_YR + rate);

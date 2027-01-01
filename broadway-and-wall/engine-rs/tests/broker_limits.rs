@@ -241,9 +241,9 @@ fn one_counter_to_every_bidder_is_answered_as_each_would_alone() {
 #[cfg_attr(test, test)]
 fn your_broker_counters_every_bid_and_shows_you_the_near_ones() {
     let order = |v: Value| { let r = engine_rs::iface_call("setStanding", &json!([v]).to_string(), false); assert!(!r.starts_with("error"), "{}", &r[..r.len().min(200)]); };
-    // (asked a little over its appraisal: some bids come in near that, some well under)
+    // (asked at about its appraisal: some bids come in near that, some well under)
     let town_at = |on: Option<f64>| {
-        let mine: Vec<(String, f64)> = town(None, None).into_iter().map(|(b, v)| { let ask = (v * 1.05).round(); act("repriceListing", json!([b, ask])).unwrap(); (b, ask) }).collect();
+        let mine: Vec<(String, f64)> = town(None, None).into_iter().map(|(b, v)| { let ask = (v * 1.01).round(); act("repriceListing", json!([b, ask])).unwrap(); (b, ask) }).collect();
         if let Some(w) = on { order(json!({ "counterWithin": w })); }
         mine
     };

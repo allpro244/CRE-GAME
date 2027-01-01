@@ -345,7 +345,7 @@ pub fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec
         || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.iter().flatten().any(|k| k == bbl));
     if taken { return None; }
     let (rec, cleared) = screen(s, mk, super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?)?;
-    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::mind_of(s, r).ltvMax.0 };
+    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::job_ltv(&super::mind::mind_of(s, r)) };
     let x = pricer.price(s, &rec, cleared, false)?;
     if !x.u.financeable && !super::streetread::builds_without_bank(s, r) { return None; }
     let over = x.worth - x.u.plan.land_basis;
@@ -446,7 +446,7 @@ fn taken_lots(s: &GameState) -> FxSet<&str> {
 /// schemes on file as they stand; true where the turn put one there.
 #[allow(clippy::too_many_arguments)]
 fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, ri: usize, lots: &[&'a str], file: &OnFile, screened: &mut FxMap<&'a str, Screened>) -> bool {
-    let ltv_max = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
+    let ltv_max = super::mind::job_ltv(&super::mind::mind_of(s, &s.rivals[ri]));
     let rid = s.rivals[ri].id.clone();
     let month = s.month.0;
     debug_assert_eq!(*file, OnFile::of(s));

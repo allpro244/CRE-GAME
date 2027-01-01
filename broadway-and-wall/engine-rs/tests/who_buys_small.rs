@@ -58,7 +58,7 @@ fn a_small_building_costs_a_big_firm_more_of_its_worth() {
 /// over as Class A for good, and sold it a year later.
 #[cfg_attr(test, test)]
 fn an_institution_asks_more_of_an_ordinary_building() {
-    let more = |short: f64| firmplans::off_grade("core_open_end", "office", short);
+    let more = |short: f64| firmplans::off_grade("core_open_end", None, "office", short);
     assert!(more(0.0) == 0.0 && more(1.0) < 0.002 && more(5.0) < more(15.0) && more(15.0) < more(70.0) && more(70.0) <= 0.04, "{} {} {}", more(1.0), more(15.0), more(70.0));
     town();
     read(|s| {

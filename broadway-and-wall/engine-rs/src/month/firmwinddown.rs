@@ -43,6 +43,7 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Ma
     if s.portfolios.is_none() { s.portfolios = Some(Vec::new()); }
     let gross = super::portfolios::gross_of(s, p, take);
     let reserve = {
+        let _books = super::room::scope_on(s);
         let town = Town::with_market(s, p, m.clone());
         let mut reserve = 0.0;
         for b in take {

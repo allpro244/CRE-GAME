@@ -74,6 +74,13 @@ godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 # a shader that does not compile leaves no other trace than a part of the city drawn flat grey: no build with one
 godot --headless --path . --script "$HERE/tools/check-shaders.gd" > ../export-shaders.log 2>&1 || true
 if grep -q "SHADER ERROR" ../export-shaders.log || ! grep -q "^SHADERS " ../export-shaders.log; then echo "export-shell-godot: FAIL: a shader does not compile (see export-shaders.log)"; exit 1; fi
+# and built as a card builds it, where there is a virtual screen with a Vulkan driver: the check above lets some mistakes through, and the
+# game goes down with such a shader
+if command -v xvfb-run >/dev/null && ls /usr/share/vulkan/icd.d/lvp_icd*.json >/dev/null 2>&1; then
+  xvfb-run -a godot --path . --rendering-method forward_plus --script "$HERE/tools/check-shaders-built.gd" > ../export-shaders-built.log 2>&1 || true
+  if grep -q "^REFUSED\|Error compiling" ../export-shaders-built.log; then echo "export-shell-godot: FAIL: the card's compiler refuses $(grep "^BUILD " ../export-shaders-built.log | tail -1) or one before it (see export-shaders-built.log)"; exit 1; fi
+  grep "^BUILT" ../export-shaders-built.log || echo "export-shell-godot: WARNING: the shaders could not be built here (see export-shaders-built.log)"
+fi
 godot --headless --path . --export-release "Windows" "../windows/$NAME.exe" > ../export-win.log 2>&1 || true
 [ -n "${QUICK:-}" ] || godot --headless --path . --export-release "Linux" ../linux/BroadwayAndWall.x86_64 > ../export-linux.log 2>&1 || true
 # Godot copies both Rust libraries beside the program. Without one the game still opens (no months, or only the old

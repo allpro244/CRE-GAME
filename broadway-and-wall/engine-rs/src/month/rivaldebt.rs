@@ -482,12 +482,14 @@ pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<super::playerq
 #[derive(Clone, Debug)]
 pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64, pub product: String, /** what it lends */ pub amount: f64 }
 
-/// The years a firm means to keep a building it buys: its fund's plan, HOLD_YR where it has none.
-pub(super) fn plan_yr(s: &GameState, r: &Rival) -> f64 { hold_from(s, r, 0.0) }
-fn hold_from(s: &GameState, r: &Rival, gone: f64) -> f64 { match super::mind::mind_of(s, r).holdYears { crate::state::Nullable::Val(y) => max(1.0, y.0 - gone), _ => T::HOLD_YR } }
-/// ... and one it has, from here: its plan less what is gone of it.
+/// The years a firm means to keep a building it buys (mind.rs keeps_yr).
+pub(super) fn plan_yr(s: &GameState, r: &Rival) -> f64 { super::mind::keeps_yr(&super::mind::mind_of(s, r)) }
+/// The years a firm means to keep a building from here: its fund's plan less what is gone of it, or as long as it keeps
+/// buildings where it has no date to sell by (mind.rs keeps_yr).
 pub fn hold_left_yr(s: &GameState, r: &Rival, bbl: &str) -> f64 {
-    hold_from(s, r, r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(0.0, |m| max(0.0, s.month.0 - m.0) / 12.0))
+    let gone = r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(0.0, |m| max(0.0, s.month.0 - m.0) / 12.0);
+    let m = super::mind::mind_of(s, r);
+    if matches!(m.holdYears, crate::state::Nullable::Val(_)) { max(1.0, super::mind::keeps_yr(&m) - gone) } else { super::mind::keeps_yr(&m) }
 }
 /// What a firm pays to pay off the loan on a building before its time, on the loan's own terms: as you and the private
 /// owners do (holderfloor::prepay_penalty).

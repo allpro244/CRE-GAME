@@ -419,7 +419,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             let for_m = month - x.listedM.0;
             let bid = match bids.first() {
                 Some(top) => format!("{} bid{}, best {}, countered at asking by your broker", ns(bids.len() as f64), plural(bids.len() as f64), money(top.price.0)),
-                None => format!("no bids{}", x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() })),
+                None => format!("no bids{}", x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else {
+                    format!(". Broker expects no bid today{}", x.near.map_or(String::new(), |n| format!(", the most any firm would offer is {}", money(n.0))))
+                })),
             };
             out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, {bid}", ns(for_m), plural(for_m), money(x.ask.0))) });
         }

@@ -327,7 +327,7 @@ function CostLines({ game, parcels, h, price }: { game: GameState; parcels: Parc
 // ---------------------------------------------------------------- the closed rows
 
 /** The rows every sale has, listed or not, at the price in hand. */
-function SaleRows({ row, f, game, parcels, h, price, ask, best, word, buyer }: P & { /** what the bidder in hand means to do with it */ buyer?: string; row: Row; h: Holding; /** the price to expect: every head is worked at it */ price: number; /** the asking price, said inside the rows where it is another */ ask: number; /** the broker's estimate */ best: number | null; word: Basis }) {
+function SaleRows({ row, f, game, parcels, h, price, ask, best, near, word, buyer }: P & { /** with no bid expected, the most any firm would offer */ near: number; /** what the bidder in hand means to do with it */ buyer?: string; row: Row; h: Holding; /** the price to expect: every head is worked at it */ price: number; /** the asking price, said inside the rows where it is another */ ask: number; /** the broker's estimate */ best: number | null; word: Basis }) {
   useNativeReads();
   const { rec } = f;
   const v = useMemo(() => { try { return holdVsSell(game, parcels, rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, rec, h, price]);
@@ -378,6 +378,7 @@ function SaleRows({ row, f, game, parcels, h, price, ask, best, word, buyer }: P
             ] as KvRow[] : []),
             ...(f.built ? [["Leased", leasedWords(f, h, game)] as KvRow] : []),
             ...(best !== null && (best <= 0 || usd(best) !== usd(price)) ? [["Best bid, broker's estimate", best > 0 ? usd(best) : "None today"] as KvRow] : []),
+            ...(near > 0 ? [["Most any firm would offer today", usd(near)] as KvRow] : []),
             ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
             ...(atBest ? [["Equity multiple at the best bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, x, tone]): KvRow => ["Investor record at the best bid", x, tone])] : []),
             ...lender,
@@ -395,6 +396,12 @@ const leasedWords = (f: P["f"], h: Holding, game: GameState) => { const u = unit
 function useBestBid({ f, game, parcels }: P, mid: number): number | null {
   const { h, bbl } = f;
   return useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
+}
+
+/** Where that is no bid: the most any firm would offer today, too little for it to send one. 0 while a bid is expected. */
+function useNearBid({ f, game, parcels }: P, ask: number, none: boolean): number {
+  const { h, bbl } = f;
+  return useMemo(() => (none && ask > 0 ? streetBestBid(game, parcels, f.rec, { bbl, ask, cond: h.condition, condIdx: h.condIdx, near: true }) : 0), [nativeReadsVersion(), game, parcels, f.rec, bbl, ask, none, h.condition, h.condIdx]);
 }
 
 /** Two dials for the broker: accept anything at or over, decline anything under. Off by default. */
@@ -462,7 +469,7 @@ function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: R
   const [mode, setMode] = useState<"marketed" | "quiet">("marketed");
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
-  const best = useBestBid({ f, game, parcels }, mid);
+  const best = useBestBid({ f, game, parcels }, mid), near = useNearBid({ f, game, parcels }, mid, best === 0);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
@@ -484,7 +491,7 @@ function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: R
         <div className="pf-ans-h"><b>Asking price</b><span>{mid > 0 ? Math.abs(ask / mid - 1) < 0.005 ? `At ${word.toLowerCase()}` : vsAp(ask, mid, word) : "Appraised at $0"}</span></div>
         <PriceInput label="Asking price" value={ask} onChange={setAsk} min={step} max={Infinity} step={step} />
         <AskCap f={f} game={game} parcels={parcels} ask={ask} />
-        {best !== null && <div className={"pf-ans-note" + (best < mid * 0.95 ? " pf-warn" : "")}>{best > 0 ? `Broker's estimate ${vsAp(best, mid, word)}` : "Broker expects no bid today"}</div>}
+        {best !== null && <div className={"pf-ans-note" + (best < mid * 0.95 ? " pf-warn" : "")}>{best > 0 ? `Broker's estimate ${vsAp(best, mid, word)}` : `Broker expects no bid today${near > 0 ? `. The most any firm would offer is ${usd(near)}` : ""}`}</div>}
         <div className="pf-choices pf-two">
           <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
             blurb="Shown to every buyer." onPick={() => setMode("marketed")} />
@@ -498,7 +505,7 @@ function PriceStep({ f, game, parcels, value, row }: P & { value: number; row: R
           </button>
         </Acts>
       </div>
-      <SaleRows row={row} f={f} game={game} parcels={parcels} h={hm} price={expect} ask={ask} best={best} word={word} />
+      <SaleRows row={row} f={f} game={game} parcels={parcels} h={hm} price={expect} ask={ask} best={best} near={near} word={word} />
       {row("limits", "Broker limits", I.says, () => I.body)}
     </>
   );
@@ -546,6 +553,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
   const writing = counterPx !== null && canCounter, draftPx = writing ? counterPx : allPx;
   // (the month's own estimate at your price, the one Open items gives, till you change the price)
   const today = useBestBid({ f, game, parcels }, sale.ask), best = sale.est ?? today;
+  const nearToday = useNearBid({ f, game, parcels }, sale.ask, best === 0 && sale.est === undefined), near = best === 0 ? sale.near ?? nearToday : 0;
   // (no bid yet: what it should bring, by the broker)
   const price = draftPx ?? (askOpen ? ask : atAsk ? sale.ask : hand ?? (best || sale.ask));
   const from = draftPx !== null ? "Your counter" : askOpen ? "New asking price" : atAsk || (hand === null && !best) ? "Asking price" : hand === null ? "Broker's estimate" : bid ? (sel === top ? "Best bid" : bid.name) : contract ? "Contract price" : "The offer";
@@ -661,7 +669,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         <div className="pf-ans">
           <div className="pf-ans-h"><b>{lost.length ? "No bids left" : "No bids yet"}</b><span>{sale.mode === "marketed" ? "Marketed" : "Off market"}, for sale {forMo < 1 ? "since this month" : `${forMo} mo`}</span></div>
           {lost.length > 0 && <div className="pf-ans-note">{lost.map((b) => `${b.name}: ${endStop(lostBidWords(b.note))}`).join(" ")}</div>}
-          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}{best > 0 && best < (sale.instructions?.declineBelow ?? 0) ? `. Your broker declines bids under ${usd(sale.instructions!.declineBelow!)}` : ""}</div></>}
+          {best !== null && <><div className="pf-ans-v">{best > 0 ? usd(best) : "None"}</div><div className="pf-ans-note">Best bid today, broker's estimate{near > 0 ? `. The most any firm would offer is ${usd(near)}${mid > 0 ? `, ${vs(near)}` : ""}` : ""}{best > 0 && mid > 0 ? `, ${vs(best)}` : ""}{best > 0 && best < (sale.instructions?.declineBelow ?? 0) ? `. Your broker declines bids under ${usd(sale.instructions!.declineBelow!)}` : ""}</div></>}
         </div>
       )}
 
@@ -671,7 +679,7 @@ function ListedStep({ f, game, parcels, value, row }: P & { value: number; row: 
         </button>
       ))}
 
-      <SaleRows row={row} f={f} game={game} parcels={parcels} h={h} price={price} ask={askOpen ? ask : sale.unsolicited ? price : sale.ask} best={best} word={word} buyer={buyer.length > 1 ? buyer.join(" ") : undefined} />
+      <SaleRows row={row} f={f} game={game} parcels={parcels} h={h} price={price} ask={askOpen ? ask : sale.unsolicited ? price : sale.ask} best={best} near={near} word={word} buyer={buyer.length > 1 ? buyer.join(" ") : undefined} />
       {!contract && !sale.unsolicited && row("limits", "Broker limits", <>{I.says}{!I.same && <span className="pf-warn">, not saved</span>}</>, () => I.body)}
       {/* (outside the row: a limit dragged on the ruler is not the broker's until it is saved) */}
       {!contract && !sale.unsolicited && !I.same && <Acts><button type="button" className="btn btn-sm btn-buy" disabled={I.bad} onClick={() => st.setSaleInstructions(bbl, I.ins)}>{I.ins ? "Save limits" : "Remove limits"}</button></Acts>}

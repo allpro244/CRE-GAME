@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9e82e12df74c0b0b",
+  "fnv": "b2b88c605e49d435",
   "month": 1,
   "cash": 2505701,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "dd5e63d46d51964b",
+  "fnv": "0f66788bf5c59caf",
   "month": 13,
   "cash": 1856720.8723672053,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2d1a716c92c75390",
+  "fnv": "8d7dda9078327ad2",
   "month": 61,
   "cash": 1978057.415256112,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bd82c06b8f699bef",
+  "fnv": "4bd81f24aea2ec8a",
   "month": 121,
   "cash": 988518.149067623,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2285: firms of one kind that differ"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8caa087c23f2c127",
+  "fnv": "528331588a4a0a5e",
   "month": 240,
   "cash": 137923.10865860787,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "#2285: firms of one kind that differ"
  }
 }

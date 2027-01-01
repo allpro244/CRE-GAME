@@ -336,16 +336,17 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)
         let li = super::bidround::RoundListing { bbl: rn.bbl.clone(), ask: face, distress: true, open: true, floor: Some(face), ..Default::default() };
         let bids = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None).0 });
-        // the steps take a cheque, not a mortgage: nobody bids past what it can write that day (position.rs deployable)
+        // the steps take a cheque, not a mortgage: nobody bids past what it can write that day (position.rs deployable), its closing costs on top
         let mut room: Vec<(usize, f64)> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none())
-            .map(|b| (b.r, min(b.bid, super::position::deployable(s, &town, &s.rivals[b.r])))).filter(|b| b.1 > face).collect();
+            .map(|b| (b.r, min(b.bid, super::closingcost::price_for(s, super::position::deployable(s, &town, &s.rivals[b.r]))))).filter(|b| b.1 > face).collect();
         room.sort_by(|a, b| b.1.total_cmp(&a.1));
         // the owner's own listing comes down with its title
         s.listings.retain(|l| l.bbl != rn.bbl);
         let month = s.month;
         if let Some(&(t, bid)) = room.first() {
             let price = round(min(bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.1))));
-            super::paper::fund_cheque(s, &town, t, price);
+            let costs = super::closingcost::paid(s, price);
+            super::paper::fund_cheque(s, &town, t, price + costs);
             let mut fr = s.rivals[from].clone();
             fr.bbls.retain(|b| b != &rn.bbl);
             super::firmops::note_lost(s, &mut fr, &rn.bbl);
@@ -354,9 +355,9 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             rivaldebt::drop_deed(s, from, &rn.bbl);
             {
                 let tr = &mut s.rivals[t];
-                tr.cash = JsNum(tr.cash.0 - price);
-                super::cityjobs::note_deployed(tr, price);
-                super::seller::add_cost(tr, &rn.bbl, price, month.0 > 0.0);
+                tr.cash = JsNum(tr.cash.0 - price - costs);
+                super::cityjobs::note_deployed(tr, price + costs);
+                super::seller::add_cost(tr, &rn.bbl, price + costs, month.0 > 0.0);
                 tr.bbls.push(rn.bbl.clone());
                 tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
                 super::transfer::note_deal(tr, &rn.bbl, month.0);

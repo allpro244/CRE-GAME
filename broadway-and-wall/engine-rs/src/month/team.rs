@@ -3,7 +3,7 @@
 //! equity it has to place a year, the size of a deal it does, what it sells,
 //! and from those the closes it plans, the professionals, the deal slots, the
 //! looks and the asset managers that takes. Sized at founding and each January.
-use crate::jsnum::max;
+use crate::jsnum::{max, min};
 use crate::state::types::{GameState, Rival};
 use serde_json::Value;
 use super::{bidder, mind};
@@ -75,7 +75,7 @@ fn opening_deal(s: &GameState, r: &Rival, m: &crate::state::types::FirmMind, aum
 pub struct Team { pub hold_y: f64, pub equity_yr: f64, pub deal: f64, pub deal_equity: f64, pub sells_yr: f64, pub planned: f64, pub acq: f64, pub n: f64, pub slots: f64, pub l: f64, pub am: f64 }
 pub fn team_of(s: &GameState, r: &Rival) -> Team {
     let m = mind::mind_of(s, r);
-    let hold_y = match &m.holdYears { crate::state::Nullable::Val(v) => v.0, _ => T::DIRECT_HOLD_Y };
+    let hold_y = mind::keeps_yr(&m);
     let aum = r.aum.map_or(0.0, |v| v.0);
     let n = r.bbls.len() as f64;
     let h = &m.horizon;
@@ -87,7 +87,9 @@ pub fn team_of(s: &GameState, r: &Rival) -> Team {
         else if let (Some(end), true) = (invest_end, fund_size != 0.0 && !fund_size.is_nan()) { max(0.0, fund_size - r.fundDeployed.map_or(0.0, |v| v.0)) / max(1.0, (end - s.month.0) / 12.0) }
         else { 0.0 };
     let keep = 1.0 - m.ltvTarget.0;
-    let deal = if super::room::played(s) { deal_price(s, &m, max(equity_yr, r.cash.0 + callable) / keep) } else { opening_deal(s, r, &m, aum, n) };
+    // (nor larger than its agreement lets one deal be: a fund held to a tenth of itself a deal makes more of them)
+    let most = min(max(equity_yr, r.cash.0 + callable) / keep, super::fundlimits::firm_deal_price(s, r));
+    let deal = if super::room::played(s) { min(deal_price(s, &m, most), most) } else { opening_deal(s, r, &m, aum, n) };
     let deal_equity = if deal > 0.0 { deal * keep } else { equity_yr / T::CLOSES_PER_PRO };
     let mut sells_yr = n / hold_y;
     if closed {

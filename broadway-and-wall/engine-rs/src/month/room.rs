@@ -194,6 +194,7 @@ pub fn build_equity_of(s: &GameState, r: &Rival, build: f64) -> f64 {
     if !(build > 0.0) { return 0.0; }
     let mut ltc = 0.0;
     for d in open_construction_desks(s) { ltc = max(ltc, d.1); }
+    let ltc = min(ltc, mind::job_ltv(&mind::mind_of(s, r)));
     build * (1.0 - ltc) * sponsor_share_of(s, r)
 }
 /// THE SITES A FIRM ALREADY HAS COME FIRST. The equity its other sites still need before each can start: every lot it holds
@@ -1046,7 +1047,7 @@ fn closes_of(s: &GameState, r: &Rival) -> f64 {
     let end = if closed { bidder::period_end_m(s, r) } else { None };
     let years = match end {
         Some(e) => max(1.0 / 12.0, (e - s.month.0) / 12.0),
-        None => match &m.holdYears { crate::state::Nullable::Val(v) => v.0, _ => T::DIRECT_HOLD_Y },
+        None => mind::keeps_yr(&m),
     };
     n * years
 }
@@ -1070,11 +1071,15 @@ pub fn ticket_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival
 }
 /// ticket_of a firm that can deploy `dep`.
 pub(super) fn ticket_with(s: &GameState, r: &Rival, dep: f64) -> f64 { ticket_on(s, r, cheque_on(dep, closes_of(s, r))) }
-/// The ticket of a firm whose smallest cheque is `e`.
+/// The ticket of a firm whose smallest cheque is `e`. A fund held to a share of itself a deal goes no higher than the purchase
+/// it took its people on for, which its limit lets it close (team.rs): an even share of its money can be more than the limit,
+/// and at the limit itself every building was either too small for the fund or too large for its agreement.
 fn ticket_on(s: &GameState, r: &Rival, e: f64) -> f64 {
-    let e = min(e, super::fundlimits::firm_deal_room(s, r, false));
     let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
-    if e > 0.0 && keep > 0.0 { e / keep } else { e }
+    let price = if e > 0.0 && keep > 0.0 { e / keep } else { e };
+    let most = super::fundlimits::firm_deal_price(s, r);
+    if most.is_infinite() { return price; }
+    min(price, match &r.team { Some(t) => t.deal.map_or(most, |v| min(v.0, most)), None => most })
 }
 
 /// No firm's ticket is over this: the ticket on its cash, its uncalled money and its line at the covenant on all it holds

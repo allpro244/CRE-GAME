@@ -135,7 +135,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
 /// (rivals.ts firmHurdle): the best clearing scheme, and the best hurdle seen.
 fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, site: &ParcelRecord, cls: &str, old_all: f64, oc: f64, ri: usize)
     -> (Option<(super::devplan::Plan, &'static str, f64)>, f64) {
-    let ltc = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
+    let ltc = super::mind::job_ltv(&super::mind::mind_of(s, &s.rivals[ri]));
     let mut best: Option<(super::devplan::Plan, &'static str, f64)> = None;
     let mut max_h = 0.0f64;
     let Some(kr) = super::land::rec_of(site, &s.econ) else { return (None, 0.0) };

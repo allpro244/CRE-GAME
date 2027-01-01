@@ -210,7 +210,7 @@ fn would_be(s: &GameState, row: &str, raised: f64, site: &str) -> Rival {
     let holds = row == "developer_owner";
     let career = format!("Founded by {founder}, a local {}, on {} raised from local and family money",
         if holds { "developer that holds what it builds" } else { "builder that sells what it builds" }, super::demand::money(raised));
-    new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career)
+    new_rival(s, &name, &founder, builder_prof_of(row), row, raised, super::firmentry::founded_ltv(s, &format!("r{}", s.rivals.len()), row), Some(site), &career)
 }
 /// dev.ts newBuilderFirm: an old register's builder becomes a firm, its own habits and its free money.
 fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {

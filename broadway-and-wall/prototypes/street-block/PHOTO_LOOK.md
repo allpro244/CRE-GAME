@@ -13,11 +13,12 @@ Each has an off switch for pictures (`--photo-off=air,shore`) and for the benchm
 | always | sun and sky as New York's weather stations measured them, by the sun's height, the month and the haze; what roads, walks and paint give back of the light | `photo_look.gd` AIRS, GROUND; `day_light.gdshaderinc` | Low |
 | `camera` | exposure that follows the light, the curve of 14 real cameras, a white balance that gets warmer down in a street (not under cloud); from Max up a meter that opens there and shade lifted as photographers lift it | `photo_look.gd` CAMERA, `atmosphere.gd` `_photo_camera`, `_open_up` | Low |
 | `air` | haze from the nearest ground in the picture on, as a photographer sets the black by the blocks in front; bluer and brighter by where one looks (Low and Medium: the engine's fog in the same colours) | `city_air.gd` CLEARED | Low |
-| `shore` | the low city across the water, to the hills (Low and Medium: the land alone; High: houses near the water) | `far_shore.gd` | Low |
+| `shore` | the low city across the water, to the hills: parks, yards, a highway, houses and towers with windows (Low and Medium: the land alone; High: houses near the water). From High up also the town's own shore, laid from the map's lines as sand, rock, bulkheads and brush, and docks that all differ | `far_shore.gd`; `photo_shore.gd`, `streets.gd` | Low |
 | `light` | every spot's own shade: how much sky it sees and what the sunlit walls and paving round it hand on, in cells of air over the town, worked out on the card when the sun or a building changes | `city_light.gd` | Max |
 | `shadows` | small things keep their shadow from higher up: seen from above, the whole shadow map is one layer that ends where the ground leaves the picture | `atmosphere.gd` `sun_reach` | Medium |
 | `glass` | a window mirrors its own street as it stands, and behind it lie a dark room, its shades and its curtains (Low and Medium: the sky and a plain street) | `glass_look.gdshaderinc`, `walls.gdshader` | Low |
-| `sea` | waves the card works out, each with the sky and the town it mirrors; boats and their wakes (Low and Medium: waves of the shader's own, no town in them) | `sea.gdshader`, `sea_waves.gd`, `boats.gd` | Low |
+| `sea` | waves the card works out, mirroring the sky, the town, the shore's trees and the far bank; boats and their wakes (Low and Medium: the shader's own waves, mirroring only the sky) | `sea.gdshader`, `sea_waves.gd`, `boats.gd` | Low |
+| `lots` | empty lots as car parks, yards, wild ground, cleared sites and gardens, yards between houses paved, cars at both curbs, barred corners and nets (Low and Medium: the tones and the markings) | `open_lots.gd`, `open_lot.gdshader`, `photo_streets.gd` | Low |
 
 `--photo-off=tones` and `=sun` leave out the two halves of "always" in a picture.
 
@@ -27,9 +28,10 @@ They come with "always" and have no switch of their own. Each says in its first 
 
 | Surface | Code |
 |---|---|
-| asphalt block by block, crosswalks, markings, sidewalk flags | `paving.gdshader`, `streets.gd` |
-| roofs: their mix, tones, seams and gravel | `roofs.gdshader`, `world.gd` ROOF_TONES |
-| brick, cut stone, concrete, paint | `wall_look.gdshaderinc`, `photo_look.gd` `stone`, `plain_stone` |
+| asphalt street by street, patches, markings and how they wear, sidewalk flags | `street.gdshader`, `photo_streets.gd`, `paving.gdshader` |
+| roofs: their mix, tones, seams and gravel | `roof_look.gdshaderinc`, `roofs.gdshader`, `mason.gdshader` |
+| brick, cut stone, concrete, paint; the joints of bands, sills and copings | `wall_look.gdshaderinc`, `kit.gdshader`, `photo_look.gd` `stone`, `plain_stone` |
+| cars' paint and glass, people's clothes | `life_car.gdshader`, `life_flow.gdshader`, `life_people.gdshader` |
 | crowns, lawns, shrubs, the shadows of far trees | `tree_form.gdshaderinc`, `foliage.gdshader`, `distant_tree.gdshader`, `tree_shade.gdshader`, `ground.gdshader` `lawn_green` |
 
 ## Units

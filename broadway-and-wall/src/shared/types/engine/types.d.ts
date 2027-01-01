@@ -1114,6 +1114,8 @@ export interface Holding {
         again?: boolean;
         /** Marketed with no bid on it: the best bid the broker expected at the month's end. */
         est?: number;
+        /** Where it expected none (`est` 0): the most any firm would offer, too little for it to send a bid. */
+        near?: number;
     /** What it said of the last offer it turned down: roughly what it would take. */
     wants?: string;
         bids?: Bid[];
@@ -4237,7 +4239,7 @@ export interface Rival {
     uncalled?: number;
     /** Commitments of the firm's latest fund (its first close, or its last successor fund). */
     fundSize?: number;
-    /** Its latest fund has the limits yours has (month/fundlimits.rs); a fund raised before them has none. */
+    /** Its latest fund has the limits yours has (month/fundlimits.rs): the most of itself one deal may take, never over yours (1: a save from before managers set their own, held to yours). A fund raised before the limits has none. */
     fundTerms?: number;
     /** Month the latest successor fund closed; its investment period runs from here (else bornM). */
     fundM?: number;

@@ -316,6 +316,7 @@ pub(super) fn limit_max(s: &GameState, lp: &LandPx, recs: Recs, mk: Option<&crat
 
 /// The month's read of the town for the firms' valuations (a land market, a price ruler, records by deed).
 pub(super) fn with_reads<T>(s: &GameState, p: &JsMap<ParcelRecord>, f: impl FnOnce(&LandPx, Recs, Option<&crate::land::market::Market>) -> T) -> T {
+    let _books = super::room::scope_on(s);
     let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
     let mk = super::land::market_of(&s.econ);
     let lp = LandPx::new(&s.econ, mk.as_ref());

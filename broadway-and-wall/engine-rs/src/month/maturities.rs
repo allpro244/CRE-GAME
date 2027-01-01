@@ -298,7 +298,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let loan_basis = min(deed_v, max(0.0, owed));
     if surplus != 0.0 {
         let (px, bid, _) = sold_for_debt(s, town, &rec, deed_v, owed);
-        surplus = if bid { max(0.0, round(px - max(0.0, owed))) } else { 0.0 };
+        // (the lender takes title, so it paid the next bidder's price, and it pays no more than it expects to sell for)
+        surplus = if bid { max(0.0, round(min(px, ask) - max(0.0, owed))) } else { 0.0 };
         paid_out = surplus;
         let to_lien = min(surplus, lien);
         super::orphans::release_frame(s, &bbl, to_lien);

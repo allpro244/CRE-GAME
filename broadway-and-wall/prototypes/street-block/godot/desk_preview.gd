@@ -387,7 +387,7 @@ func _take_look(read: bool) -> bool:
 	_curved = photo
 	var air := camera.environment
 	air.tonemap_mode = city_light.tonemap_mode if not read else Environment.TONE_MAPPER_AGX
-	air.adjustment_color_correction = city_light.adjustment_color_correction if not read else null
+	air.adjustment_color_correction = null if read else PhotoLook.curve() if photo else city_light.adjustment_color_correction      # (not the warm one of a street the eye stands in)
 	for k in ["glow_blend_mode","glow_intensity","glow_bloom","glow_hdr_threshold"]: air.set(k,city_light.get(k))
 	return photo
 

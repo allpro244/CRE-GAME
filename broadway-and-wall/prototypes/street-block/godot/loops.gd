@@ -38,6 +38,8 @@ var demand := PackedFloat32Array()   # per edge, 0-1
 var route := PackedFloat32Array()
 var drive := PackedFloat32Array()
 var slots: Array = []
+var limit := PackedFloat32Array()    # per point of route: how fast its cars go there, m/s
+var lamps := {}                      # loop -> its lights: [where they stop, its group's start in the cycle, its green, where they are past it]
 var waits: Array = []                # where the buses wait, out of traffic.gd's stops
 var stats := {}
 var _cross: Array = []
@@ -306,6 +308,9 @@ func gather() -> void:
 			continue
 		var rb := route.size() / 2
 		route.append_array(o["path"])
+		limit.append_array(o["limit"])
+		for k in 3: limit.append(o["limit"][k])
+		lamps[i] = o["lamps"]
 		for s: Dictionary in o["slots"]:
 			s["route"] = rb
 			s["len"] = o["len"]
@@ -1055,6 +1060,8 @@ func _drive_loop(li: int) -> Dictionary:
 	var pace := rng.randf_range(0.9, 1.06)
 	for t in nt:
 		vl[t] *= pace
+	out["limit"] = vl                    # (for a car that falls behind its lap: flow_live.gd)
+	out["lamps"] = [line, grp, green, past]
 	if line.is_empty():
 		_ring(out, vl, want, rng)
 		return out

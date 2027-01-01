@@ -39,6 +39,11 @@ var spin := PackedFloat64Array([0, 0, 0, 0])     # radians a second
 var turned := PackedFloat64Array([0, 0, 0, 0])   # radians turned so far, for drawing
 var ground := PackedFloat64Array([0, 0, 0, 0])   # the street's height under each, eased over the tyre's own length
 var load_ := PackedFloat64Array([0, 0, 0, 0])    # newtons on the ground
+# A mixer's two rear axles share a beam that tips: the body rides on the middle of the two, and each wheel on its own bit of street.
+# The heights under the near left and right and the far left and right; above that middle, now and a step ago.
+var pair := PackedFloat64Array([0, 0, 0, 0])
+var _tip := Vector4.ZERO
+var _tip_was := Vector4.ZERO
 var slip := PackedFloat64Array([0, 0, 0, 0])     # how far past its grip: 1 is the peak
 var side := PackedFloat64Array([0, 0, 0, 0])     # the tyre's sideways give (it builds up over a short roll)
 var wheel_angle := 0.0      # the front wheels, left positive
@@ -145,6 +150,7 @@ func place(at: Vector2, heading: float, speed := 0.0) -> void:
 	for i in 4:
 		var q := wheel_place(i)
 		ground[i] = float(ground_at.call(q.x, q.y)) if ground_at.is_valid() else 0.0
+		if i > 1 and k.has("twin"): _two(i, INF)
 		hub[i] = ground[i]
 		hub_v[i] = 0.0
 		spin[i] = speed / float(k["wheel"])
@@ -157,6 +163,19 @@ func place(at: Vector2, heading: float, speed := 0.0) -> void:
 	while gear < k["gears"].size() and _rpm_in(gear) > float(k["rpm"]) * 0.55:
 		gear += 1
 	_note(); _was = _now.duplicate()
+	_tip_was = _tip
+
+
+# the street under both of a side's rear wheels, which climb it as one does by `most` at a time
+func _two(i: int, most: float) -> void:
+	var t: float = k["twin"]
+	for far in 2:
+		var q := p + fwd() * (_a[i] + (-t if far else t)) + right() * _b[i]
+		var j := i - 2 + far * 2
+		pair[j] = move_toward(pair[j], float(ground_at.call(q.x, q.y)) if ground_at.is_valid() else 0.0, most)
+	ground[i] = (pair[i - 2] + pair[i]) * 0.5
+	_tip[i - 2] = pair[i - 2] - ground[i]
+	_tip[i] = pair[i] - ground[i]
 
 
 func fwd() -> Vector2:
@@ -194,6 +213,7 @@ func step() -> void:
 	var dt := STEP
 	steps += 1
 	_was = _now.duplicate()
+	_tip_was = _tip
 	var f := fwd()
 	var s := right()
 	var m: float = k["mass"]
@@ -210,6 +230,9 @@ func step() -> void:
 	for i in 4:
 		# the street under the wheel: a round tyre climbs a kerb over its own length, not at a stroke
 		if ground_at.is_valid() and (moved > 1e-5 or steps < 4):
+			if i > 1 and k.has("twin"):
+				_two(i, moved * 0.55 + 0.0002)
+				continue
 			var q := p + f * _a[i] + s * _b[i]
 			var g := float(ground_at.call(q.x, q.y))
 			ground[i] = move_toward(ground[i], g, moved * 0.55 + 0.0002)
@@ -440,6 +463,7 @@ func _note() -> void:
 # forget the step before: after a move that is not driving
 func settle() -> void:
 	_note(); _was = _now.duplicate()
+	_tip_was = _tip
 
 
 # Where the model stands `part` of the way (0 to 1) from the last step but one to the last: [the model's place in the
@@ -457,4 +481,4 @@ func pose(part: float) -> Array:
 	var up := Vector4.ZERO
 	for i in 4:
 		up[i] = q[7 + i] - (q[3] + _a[i] * q[4] - _b[i] * q[5])
-	return [Transform3D(b, at), up, Vector4(q[11], q[12], q[13], q[14]), q[6]]
+	return [Transform3D(b, at), up, Vector4(q[11], q[12], q[13], q[14]), q[6], _tip_was.lerp(_tip, part)]

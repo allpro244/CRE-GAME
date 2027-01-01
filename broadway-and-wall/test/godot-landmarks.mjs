@@ -1,15 +1,12 @@
-// THE GODOT LANDMARKS NEED NO THREE.JS (src/godot/landmarks.ts, src/godot/signature/): the city's
-// signature towers are chosen and planned for Godot without the old map. The bundle of the module
-// must not pull in three, maplibre or anything under src/map/real but the three-free facade
-// families; the plan must be deterministic and must find landmarks in a grown town, each a known
-// form with parts. (That the parts are the old map's own, byte for byte, was checked in the page
-// when the generator moved out of RealCity: 4 metropolis landmarks, identical JSON both ways.)
+// THE OLDER LANDMARK TOWERS A PLAYER CAN BUILD (src/godot/landmarks.ts, src/godot/signature/) are planned for Godot
+// without the old map: the bundle of the module must not pull in three, maplibre or anything under src/map/real but
+// the three-free facade families, and every form on offer stands on some lot, the same each time. No town starts with
+// one: its own towers are whole designs (prototypes/street-block/godot/mason.gd).
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const { makeCity, PROCEDURAL } = await import(join(HERE, "../src/citygen/index.mjs"));
 const out = buildSync({ entryPoints: [join(HERE, "../src/godot/landmarks.ts")], bundle: true, format: "esm", write: false, platform: "node", metafile: true, alias: { "@": join(HERE, "../src") }, logLevel: "error" });
 let fails = 0;
 const fail = (...a) => { fails++; console.error("FAIL", ...a); };
@@ -25,14 +22,6 @@ const PL = await import("data:text/javascript;base64," + Buffer.from(buildSync({
 // A FORM MUST END (plan.ts MAX_OPS, "Invalid array length" on a metropolis lot seeded 1): the
 // stacked forms on an absurd height, and any form held to a tiny cap, are refused, not run away
 const lot = [[0, 0], [40, 0], [40, 30], [0, 30]];
-// Seed 1 used to give the second parcel the Halo crown. Retiring it must
-// leave both neighbours alone and allow the ordinary city building through.
-const lots = Array.from({ length: 3 }, (_, i) => ({
-  b: String(1000001000 + i), c: "office", y: 2005, z0: 0, z1: 180 - i,
-  r: [[0, 0], [0.00045, 0], [0.00045, 0.00038], [0, 0.00038]].map(([x, y]) => [x + i * 0.0007, y]),
-}));
-const cluster = L.landmarks(lots, [0, 0], 1).map(l => l.bbl + ":" + l.key);
-if (cluster.join(",") !== "1000001000:prisms,1000001002:sail") fail("retired crown or changed neighbours", cluster);
 if (known.has("halo")) fail("retired crown offered in Build Desk");
 if (L.signatureParts("old", lot, 180, "office", 2005, { signature: "halo" }, 1)) fail("legacy crown rendered");
 for (const facade of ["harbor#smoke", "garden#warm", "artdeco#midnight"]) {
@@ -44,12 +33,10 @@ if (savedSkin?.fam !== "brick") fail("legacy numeric finish lost its base family
 const legacy = PL.signaturePlan(lot, 180, "glass", 1, "halo", { seed: 1 });
 if (!legacy || legacy.ops.some(p => p.t === "inst") || legacy.ops.length !== 2) fail("legacy floor plates");
 
-// THE TWELVE RETIRED FORMS (signature.ts RETIRED_FORMS): not offered, not handed out, and a saved
-// building that has one is drawn as its stand-in. The second parcel here was a Setback slab.
-const deco = L.landmarks(lots.map((v) => ({ ...v, y: 1940 })), [0, 0], 7).map((l) => l.bbl + ":" + l.key);
-if (deco.join(",") !== "1000001000:ziggurat,1000001002:chateautower") fail("a retired form handed out, or its neighbours changed", deco);
+// THE THIRTEEN RETIRED FORMS (signature.ts RETIRED_FORMS): not offered, and a saved building that has one is
+// drawn as its stand-in
 const retired = Object.entries(S.RETIRED_FORMS);
-if (retired.length !== 12 || S.SIGNATURE_FORMS.length !== 24) fail("the catalogue should be 24 forms and 12 retired", S.SIGNATURE_FORMS.length, retired.length);
+if (retired.length !== 13 || S.SIGNATURE_FORMS.length !== 23) fail("the catalogue should be 23 forms and 13 retired", S.SIGNATURE_FORMS.length, retired.length);
 const saved = (lot, h, signature, facade, stack) => L.signatureParts("saved", lot, h, "office", 2005, { signature, facade, stack }, 1);
 for (const [old, now] of retired) {
   if (known.has(old) || !known.has(now)) fail("a retired form offered, or its stand-in is not", old, now);
@@ -90,26 +77,18 @@ for (const key of ["wave", "vertforest"]) {
 if (PL.signaturePlan(lot, 200, "glass", 12345, "notched", { seed: 1, maxOps: 3 })) fail("a form over its part cap should be refused");
 if (!PL.signaturePlan(lot, 200, "glass", 12345, "notched", { seed: 1 })) fail("a sane notched tower should plan");
 
-let total = 0, most = 0;
-for (const seed of [7, 11, 23]) {
-  const city = makeCity(PROCEDURAL, seed, { size: "city", density: "metropolis" });
-  const ps = Object.values(city.parcels);
-  let lo = 0, la = 0;
-  for (const p of ps) { lo += p.centroid[0]; la += p.centroid[1]; }
-  const origin = [lo / ps.length, la / ps.length];
-  const a = L.landmarks(city.buildings3d, origin, seed), b = L.landmarks(city.buildings3d, origin, seed);
-  if (JSON.stringify(a) !== JSON.stringify(b)) fail("not deterministic", seed);
-  const keys = new Set();
-  for (const l of a) {
-    if (!known.has(l.key)) fail("unknown form", l.key);
-    if (keys.has(l.key)) fail("a form taken twice", l.key);
-    keys.add(l.key);
-    if (!l.parts.length || !l.parts.some((p) => p.t === "vol" || p.t === "loft")) fail("a landmark with no body", l.bbl, l.key);
-    most = Math.max(most, l.parts.length);
-  }
-  total += a.length;
+// every form on offer, on a lot and at a height it suits
+let most = 0;
+for (const f of S.SIGNATURE_FORMS) {
+  const plans = [[40, 40], [80, 45], [60, 60], [28, 28]].flatMap(([w, d]) => [30, 45, 60, 80, 110].filter((n) => n >= f.minFloors).map((n) => () =>
+    L.signatureParts("lot", [[0, 0], [w, 0], [w, d], [0, d]], n * 3.55, "office", 2005, { signature: f.key }, 1)));
+  const plan = plans.find((p) => p()), one = plan?.();
+  if (!one) { fail("a form on offer that stands on no lot", f.key); continue; }
+  if (JSON.stringify(one) !== JSON.stringify(plan())) fail("not the same twice", f.key);
+  if (!one.parts.some((p) => p.t === "vol" || p.t === "loft")) fail("a landmark with no body", f.key);
+  most = Math.max(most, one.parts.length);
 }
-if (!total) fail("no landmarks in three grown towns");
-if (most > PL.MAX_OPS / 4) fail("a real landmark comes near the part cap", most, PL.MAX_OPS);
+if (most > PL.MAX_OPS / 4) fail("a landmark comes near the part cap", most, PL.MAX_OPS);
+
 if (fails) process.exit(1);
-console.log(`godot-landmarks: ${total} landmarks over three towns (at most ${most} parts; cap ${PL.MAX_OPS}), a runaway form refused, planned without three.js (bundle: ${inputs.length} files, none of the old map's renderer)`);
+console.log(`godot-landmarks: ${S.SIGNATURE_FORMS.length} landmarks a player can build (at most ${most} parts; cap ${PL.MAX_OPS}), a runaway form refused, planned without three.js (bundle: ${inputs.length} files, none of the old map's renderer)`);

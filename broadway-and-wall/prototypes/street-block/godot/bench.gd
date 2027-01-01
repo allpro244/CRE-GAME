@@ -473,12 +473,6 @@ func _parts(name: String) -> Array:
 		"ground": return w.streets.ground_mis if w and w.streets else []
 		"wear": return w.streets.wear_mis if w and w.streets else []
 		"sites": return [w.sites] if w else []      # cranes, crews and all that stands on a building site
-		"landmarks":
-			var out := []
-			if w:
-				for ch in w.get_children():
-					if ch.get_script() == preload("res://landmarks.gd"): out.append(ch)
-			return out
 	return []
 
 

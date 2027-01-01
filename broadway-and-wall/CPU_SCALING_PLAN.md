@@ -65,6 +65,7 @@ Graphics may scale freely: they are pictures, not the game.
 | A lot's heights judged on five numbers, renters' looks and loan tails several numbers at a time, the register's columns typed, a building's income read once for all its conditions | done: 14% to 18% less work a month (report section 40) |
 | What Market asks of the rows in view, asked of every listing of the next month before its click | done: a click with Market open draws in about 0.2 s, not 0.3 to 0.4, at year 21 of a Great City (report section 41) |
 | The start of a big town: every building's asking price added up each lender's loans again, and a copied lot table counted the town again for each building asked about; what is on each lender's desk is added up once a pass, the lot table is read where it stands | done: on 4 cores a 10,000 lot town opens in 48 s, not 79, a Great City in 16, not 20; a month 11% shorter on a Great City, 19% on 10,000 lots; the same game byte for byte |
+| A broker's price for a building: the second best bid is found with an early stop, not by asking every firm its bid in full | done: 5% less work a month at year 1 of a Great City, nothing gained by year 30 (from f5b879c) |
 | What one core still plays alone is spread thin (report section 39 has the list): the household register, the month's closings one after another, the firms' turn | open |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

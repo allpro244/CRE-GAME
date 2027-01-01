@@ -224,7 +224,7 @@ pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64
         if best == ask { break; }
     }
     // (a buyer counts on the debt fund only where no other lender writes, as it bids: dealview.rs)
-    if o.standing && !(best > 0.0) { return most_lent_in(s, rooms, value, noi_yr, max_ltv, Ask { standing: false, ..o }); }
+    if o.standing && !(best > 0.0) { return most_lent_in(s, rooms, value, noi_yr, max_ltv, Ask { standing: false, stab: o.stab.or_else(|| o.stab_at?()), stab_at: None, ..o }); }
     (best.floor(), why, who)
 }
 /// What each building of a book sold as one would borrow, on its own share of the price: no lender lends past what it
@@ -249,6 +249,8 @@ pub fn rel_discount_at(s: &GameState, p: &Product, rec: Option<&CreditRecord>) -
 /// What a firm asks the desks for.
 #[derive(Clone, Copy, Default)]
 pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool,
+    /// `stab` read only if a lender on a plan is asked after all (`standing`)
+    pub stab_at: Option<&'a dyn Fn() -> Option<f64>>,
     /// a purchase: the debt fund is asked only where no other lender writes
     pub standing: bool,
     /// the years it means to keep the building from here (none given: HOLD_YR)

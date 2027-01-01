@@ -235,6 +235,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 streetloans::owner_closes(&mut copy,p,&mut snap,&lp,&seller,Some(loan),key,price);
                 json!({"costs":costs,"tax":tax,"penalty":penalty,
                     "cash":copy.holderCash.as_ref().unwrap().get(&seller),
+                    "saved":copy.holderSaved.as_ref().and_then(|m|m.get(&seller)).map_or(0.0,|v|v.usd.0),
                     "loan":copy.streetLoans.as_ref().unwrap().get(key),
                     "deed":copy.streetDeedHolder.as_ref().and_then(|m|m.get(key))})
             }),

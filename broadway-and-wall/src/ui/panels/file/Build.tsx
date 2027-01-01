@@ -77,6 +77,7 @@ import { AssembleHint } from "./Site";
 import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
 import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
+import { demandNow } from "@/iface/gen/demand";
 import { devUseLabel } from "@/ui/panels/shared";
 import { Facts } from "@/ui/Facts";
 import { usd, sf } from "@/ui/format";
@@ -95,11 +96,14 @@ const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
  * YOUR STUDY AFTER THE OWNER'S PROPERTY TAX. The study's `noi` and `yoc` come before tax (its worth already carries the
  * tax in the yield), while every other screen's NOI is after it. The tax is the worth times the owner's tax share, so
  * the income left over the worth is the cap you typed. A rate cap or lock is part of what the building costs you.
+ * LEASED, IT STILL STANDS ON ITS LAND (owner, 2027-01-01): where the site is worth more than the rent is, the building brings what
+ * an appraisal gives it, the rule the one sold empty beside it already had (dev.rs site_once_let, value.rs with_site). `byLand`: so.
  */
-function afterTax(p: DevPlan, y: ReturnType<typeof yourProForma>, hedge = 0) {
+function afterTax(p: DevPlan, y: ReturnType<typeof yourProForma>, hedge = 0, o: Opening = null) {
   if (!y) return null;
   const tax = y.value * p.taxLoadPct / 100, noi = y.noi - tax, spent = p.basisTotal + hedge + y.forgone;
-  return { tax, noi, yoc: spent > 0 ? (noi / spent) * 100 : 0, profit: y.profit - hedge };
+  const own = Math.max(0, y.value), byLand = !!o && o.site > own, value = byLand ? own + o.siteShare * (o.site - own) : y.value;
+  return { tax, noi, value, byLand, yoc: spent > 0 ? (noi / spent) * 100 : 0, profit: y.profit + value - y.value - hedge };
 }
 /**
  * SOLD EMPTY, THE DAY IT OPENS: the engine's appraisal of the finished building (dev.rs opening_value) less what it takes
@@ -1011,7 +1015,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
   strip?: boolean; opening: Opening }) {
   useNativeReads();
   const uses = letsTo(p);
-  const y = yourProForma(p, g), net = afterTax(p, y);
+  const y = yourProForma(p, g), net = afterTax(p, y, 0, opening);
   const missing = stillToFill(p, g);
   // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
   // e-folding months is about 95% let, the form's own reading of "months to let"
@@ -1060,7 +1064,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
         <div className="pf-yours-out">
           <div><span>NOI</span><b>{usd(net!.noi)}</b></div>
           <div><span><Gloss term="yield on cost">Yield on cost</Gloss></span><b>{pct2(net!.yoc)}</b></div>
-          <div><span>Stabilized value</span><b>{usd(y.value)}</b></div>
+          <div><span>Stabilized value</span><b>{usd(net!.value)}</b></div>
           {opening && <div><span title="Sold the day it opens, appraised at today's market">Value, {openedAs(opening)}</span><b>{usd(opening.value)}</b></div>}
         </div>
       ) : null}
@@ -1140,7 +1144,7 @@ function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: Parc
           <td className="mono">{c.demand}</td>
         </tr>
       ))}</tbody></table>
-      <div className="pf-fx-note">Subject demand {Math.round(parcels[bbl]?.demandScore ?? 0)}/100</div></div>
+      <div className="pf-fx-note">Subject demand {Math.round(parcels[bbl] ? demandNow(game, parcels[bbl]) : 0)}/100</div></div>
   );
 }
 
@@ -1226,7 +1230,7 @@ function perFoot(v: number, feet: number): string {
 function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
   useNativeReads();
   const p = d.plan!;
-  const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
+  const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge, d.opening);
   // the worth over the income is your cap, plus the repairs a cheaper build needs sooner (or a better one later)
   const cap = d.draft.study?.cap ?? 0, paid = y && net && y.value > 0 ? (net.noi / y.value) * 100 : cap;
   const gross = p.sf;
@@ -1289,14 +1293,14 @@ function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
       <div className="pf-head">Returns, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table pf-returns pf-ways"><tbody>
         <tr className="pf-colh"><td /><td>Sold {o ? openedAs(o) : "empty"}, at opening</td><td>Sold leased</td></tr>
-        {out("Value", o ? usd(o.value) : "", y ? usd(y.value) : "", { sub: y ? `appraised, or at your ${pct2(cap)} cap rate${Math.abs(paid - cap) >= 0.005 ? ` (${pct2(paid)} after repairs at this quality)` : ""}` : "appraised" })}
-        {out("Value per gross sf", o ? perFoot(o.value, gross) : "", y ? perFoot(y.value, gross) : "")}
+        {out("Value", o ? usd(o.value) : "", net ? usd(net.value) : "", { sub: net?.byLand ? "both on the land's value, more than the rents are worth" : y ? `appraised, or at your ${pct2(cap)} cap rate${Math.abs(paid - cap) >= 0.005 ? ` (${pct2(paid)} after repairs at this quality)` : ""}` : "appraised" })}
+        {out("Value per gross sf", o ? perFoot(o.value, gross) : "", net ? perFoot(net.value, gross) : "")}
         {out("Total cost", paren(full), y ? paren(full) : "")}
         {p.leaseUp >= 500 && out("Lease-up reserve not spent", o ? usd(p.leaseUp) : "", "")}
         {out("Lease-up rent loss", "", y ? paren(y.forgone) : "", { sub: "beyond the reserve" })}
         {out("Profit", o ? plus(o.profit) : "", net ? plus(net.profit) : "", { total: true, bad: [(o?.profit ?? 0) < 0, (net?.profit ?? 0) < 0] })}
         {out("Profit on cost", o ? pct1(o.onCost) : "", net && spent > 0 ? pct1((net.profit / spent) * 100) : "")}
-        {out("Selling costs", o ? paren(o.sell) : "", y && sellAt > 0 ? paren(y.value * sellAt) : "", { sub: "not in profit" })}
+        {out("Selling costs", o ? paren(o.sell) : "", net && sellAt > 0 ? paren(net.value * sellAt) : "", { sub: "not in profit" })}
         <tr><td><Gloss term="yield on cost">Yield on cost</Gloss><span className="pf-sub"> incl. lease-up loss</span></td><td /><td className="mono">{net ? pct2(net.yoc) : ""}</td></tr>
       </tbody></table>
     </div>
@@ -1306,13 +1310,13 @@ function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
 // ---------------------------------------------------------------- the strip: the result, always on screen
 
 /** What a scheme comes to, for the strip and its receipts. */
-interface Figures { area: number; cost: number; yoc: number | null; profit: number | null; empty: number | null; cheque: number; short: number; what: Record<string, string> }
+interface Figures { area: number; cost: number; yoc: number | null; profit: number | null; /** the land brings more than the rent does */ byLand?: boolean; empty: number | null; cheque: number; short: number; what: Record<string, string> }
 function figuresOf(d: DeskScheme): Figures | null {
   const p = d.plan;
   if (!p) return null;
-  const net = afterTax(p, yourProForma(p, d.draft.study), d.hedge);
+  const net = afterTax(p, yourProForma(p, d.draft.study), d.hedge, d.opening);
   return {
-    area: p.sf, cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, empty: atOpening(p, d.opening, d.hedge)?.profit ?? null, cheque: d.need.whole, short: d.short,
+    area: p.sf, cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, byLand: net?.byLand, empty: atOpening(p, d.opening, d.hedge)?.profit ?? null, cheque: d.need.whole, short: d.short,
     // what the player chose, one string a choice: a receipt names the one that changed
     what: {
       use: d.product ? d.product.short : devUseLabel(d.use),
@@ -1436,7 +1440,7 @@ function profitFig(now: Figures | null, opening: Opening) {
   // they can come out alike, and then the second says nothing. Both are in the pro forma.)
   const apart = now?.profit != null && now.empty != null && Math.abs(now.empty - now.profit) > 0.05 * Math.abs(now.profit);
   return now?.profit != null
-    ? stripFig("Profit, leased", signed(now.profit), now.empty != null && apart ? `${signed(now.empty)} if ${as}` : undefined, now.profit < 0, `Sold once leased on your study.${now.empty != null ? ` Or ${as}, the day it opens, appraised at today's market.` : ""} Before selling costs.`, apart && (now.empty ?? 0) < 0)
+    ? stripFig("Profit, leased", signed(now.profit), now.byLand ? "on the land's value" : now.empty != null && apart ? `${signed(now.empty)} if ${as}` : undefined, now.profit < 0, `Sold once leased on your study.${now.empty != null ? ` Or ${as}, the day it opens, appraised at today's market.` : ""} Before selling costs.${now.byLand ? " The land is worth more than this building earns." : ""}`, !now.byLand && apart && (now.empty ?? 0) < 0)
     : stripFig(`Profit, ${as}`, now?.empty != null ? signed(now.empty) : "", "at opening", (now?.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.");
 }
 /**
@@ -1460,6 +1464,9 @@ function Commits({ p, dayOne, margin, extra, staff, game, fund, can, when = "Tod
   );
 }
 
+/** What the total is made of: the land you already own or are buying is in it, and on a dear lot it is most of it (owner, 2027-01-01). */
+const costParts = (p: DevPlan, hedge: number) => { const land = p.landBasis + p.landCarry; return <><span title={`${usd(p.landBasis)} for the land and ${usd(p.landCarry)} to hold it until the building opens.`}>Land {usd(land)}</span><br />Building {usd(p.basisTotal + hedge - land)}</>; };
+
 function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
   useNativeReads();
   const game = useStore((s) => s.game);
@@ -1481,7 +1488,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
       {p ? (
         <div className="pf-strip-figs">
           {stripFig("Equity", pricing ? "…" : usd(d.need.whole), pricing ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : paidFrom(d, game, bbl), !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
-          {stripFig("Total cost", usd(p.basisTotal + d.hedge), `${p.months} mo build`)}
+          {stripFig("Total cost", usd(p.basisTotal + d.hedge), costParts(p, d.hedge))}
           {stripFig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "", now?.yoc != null ? "your study" : ask)}
           {profitFig(now, d.opening)}
         </div>
@@ -2070,11 +2077,11 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const short = plan ? shortBy(game, need, have, purse.fund || !!purse.closed) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
-  const net = plan ? afterTax(plan, yourProForma(plan, study), first) : null;
   const opening = plan ? openingValue(game, parcels, bbl, plan, true) : null;
+  const net = plan ? afterTax(plan, yourProForma(plan, study), first, opening) : null;
   const [taken, take] = useTaken(game);
   const now: Figures | null = plan ? {
-    area: plan.sf, cost: plan.basisTotal + first, yoc: net ? net.yoc : null, profit: net ? net.profit : null, empty: atOpening(plan, opening, first)?.profit ?? null, cheque: need, short,
+    area: plan.sf, cost: plan.basisTotal + first, yoc: net ? net.yoc : null, profit: net ? net.profit : null, byLand: net?.byLand, empty: atOpening(plan, opening, first)?.profit ?? null, cheque: need, short,
     what: { use: target === "mixed" ? "Mixed use" : "Apartments", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);

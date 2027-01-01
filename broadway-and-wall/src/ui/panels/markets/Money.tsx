@@ -94,8 +94,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
   }).sort((a, b) => (a.allIn ?? 99) - (b.allIn ?? 99));
   const spClass: Record<string, string> = { stretched: "warn", "at risk": "neg" };
 
-  const credit = tail.filter((p) => p.creditIdx !== undefined), cost = tail.filter((p) => p.costIdx !== undefined);
-  const cost0 = hist.find((p) => p.costIdx !== undefined)?.costIdx || 1;
+  const credit = tail.filter((p) => p.creditIdx !== undefined);
   const share = (v: number) => `${(book.bal > 0 ? v / book.bal * 100 : 0).toFixed(1)}%`;
   const wallMax = Math.max(1, ...book.wall.map((w) => w.you + w.firms + w.private));
   const W = 368, H = 120, bw = W / WALL_Y;
@@ -156,10 +155,6 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
         <ChartBox title={<>Max <Gloss term="LTV">LTV</Gloss></>}>
           <Bars many wide="lender" rows={rows.filter((x) => x.ltv !== null).map((x) => ({ label: <BankLink name={x.l.name} />, text: `${Math.round(x.ltv! * 100)}%`, parts: [{ label: x.l.name, v: x.ltv!, text: `${Math.round(x.ltv! * 100)}%`, fill: "solid" as const, tip: x.quote?.words }] }))} />
         </ChartBox>
-        {cost.length >= 3 && <ChartBox title="Construction cost and OpEx, start = 100">
-          <LineChart height={112} series={[{ label: "cost", color: "var(--accent)", pts: cost.map((p) => (p.costIdx ?? 0) / cost0 * 100) }]}
-            yFmt={(v) => String(+v.toFixed(1))} xLabels={[monthLabel(cost[0].q), monthLabel(cost[cost.length - 1].q)]} xAt={(i) => monthLabel(cost[i]?.q ?? 0)} />
-        </ChartBox>}
       </div>
 
       <Fold id="markets:money-all" title="All figures">

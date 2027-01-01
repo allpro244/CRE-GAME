@@ -21,6 +21,18 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A loan you hold on a competitor's building still ends on your own bid, with no other bidder (`auction.rs`, `playernotes.rs`), and a competitor pays that loan's month twice: to you and in its own books (`playernotes.rs` `service_notes`, `rivalbook.rs`).
 - [ ] A private owner's missed interest has no count of what would bring its loan current, and its building is sold at the lender's asking price, not at an auction (`streetloans.rs` `foreclose`).
 
+## What moves a block's demand (2026-12-31, `broadway-and-wall/ECONOMY.md`, last section)
+- [ ] The generator's own scores step by 8 to 10 points between neighbouring blocks at the opening (its distances to transit and jobs). That step stays for good: only what is built since moves a block.
+- [ ] The opening's own anchor, a shop's catchment, the mix of trades and where the city puts a school or a park still weigh the blocks within 270 m on a straight line (tables.rs REACH_M), a number with no source. What moves a block's demand goes by how far people walk in Manhattan and has no edge. A shop's catchment can follow once it is read against its own opening and not against its address's rent.
+- [ ] A building on land you have leased out has no rent roll, so it counts at its market's occupancy (month/street.rs read_lot, month/demand.rs people).
+- [ ] The Land lens and the crowds in the street still go by the opening's figures, not today's demand.
+
+## Construction in fast months (2027-01-01, `tools/check-fast-months.gd`)
+- [x] A delivered building's lot stood vacant, and sites stood still, while months ran fast.
+- [ ] `people.gd:251` `_spawn` writes past the end of a list ("Out of bounds set index") when the camera comes to a new place. It was there before.
+- [ ] `tools/check-sites.gd` fails on the metropolis payload ("luffer in a building going up: 6"). It was there before.
+- [ ] Frame rate on the owner's PC was not measured: script time and draw calls a frame were, in the cloud, and are no higher.
+
 ## Quality of life (2026-12-29, `broadway-and-wall/docs/qol/JOBS.md`)
 - [ ] Waits for the owner: the buildings you start with open 28% under the game's own appraisal and jump a year later (job 11). Curing it raises starting net worth and credit, and "too easy" is on hold.
 - [ ] On a standing building the Build desk shows the study only (use, floors, gain or loss), not the full 3D design (job 43).
@@ -30,6 +42,9 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Rescue loan offers hardly ever come: the private lenders want more than they are allowed to charge, and at about 14% an owner who signs every one usually ends poorer (15 of 24 staged games, #2224).
 - [x] The portfolio loan is sized, priced, tested and defaulted on like a loan on one building (`poolquote.rs`, `facility.rs`): its test is paid from cash, then the credit line, a missed payment stays owed, repaying early costs what the loan says, and a default takes six months of notice and 14 to a sale.
 - [x] Your portfolio loan is on its lender's list of loans, and years of borrowing and paying count with that lender: its file is what happened, not a score (`lenderfile.rs`, #2252).
+- [ ] Selling a package (2027-01-01): the page does not say what the sale does to your investor record (each building's own Sell desk does), and a package whose closing failed can't be ended by hand: it tries once more, then ends.
+- [ ] `test/standing-orders.mjs` fails one line, "with a counter at market it signs more and leaves fewer": three towns answer about 30 letters, so it comes out a tie (main of 2027-01-01 too). It needs more towns or a fixed set of letters.
+- [ ] With Demand on, a few tall roof tanks still show in their own color over the demand color.
 - [ ] Not seen on the page, only in tests: the clock stopping when a main tenant leaves a building under contract, and the notice of a cash sweep.
 
 ## What a lender checks before it lends (2026-12-31, `broadway-and-wall/BANKING.md`)
@@ -611,7 +626,7 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [ ] The rent flats bring in sits 7% to 10% under the market rent the game gives for the same building, from the day you buy and all year (70 blocks in two towns, main at f77a5e7d, 91% to 94% let): the mark rose 2% while the rent in place stayed where it was. So new tenants sign under the mark too, and an appraisal that lets the rent climb to the mark counts money that never comes. `flats_mark_psf` in `holding.rs` against what `price_flats` signs in `households.rs`. No test holds this.
 - [ ] Still red in the full suite of 28 December (`d8b9698`), red or shaky on the 27th too, and nowhere else on this list. Not traced.
   - `node test/ownership.mjs`: private operators owe 35.2% of what they own, private owners with the same money 35.3%, where the test wants the operators over them (37.2% and 37.4% the night before).
-  - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back.
+  - `node test/opening-value.mjs`, one line: a few new buildings are worth as much empty as let, or a little more (1 to 3 of every 10 plans in six towns, up to 101% where it was read). It was ticked off above and is back. Read again 2027-01-01: 5 of 18, up to 123%, mostly shops and apartments on cheap lots in the small towns (seed 2, town 5).
   - `pnpm --dir broadway-and-wall run audit --only=7`: new homes lower the rents of the shops beside them. Green on the 27th. One town, whose shops there come to nothing without the homes too, so it may be luck.
   - The others are above under their own names: `rival-builders` (land banks), `economy` (exporters, and the workers short), `null-towns` (`supply-answers`, `late-densify`), `demise` (the tower), `products` (the grocer), the century sign-off items 1, 7 and 8, and the audit's other parts.
 - [ ] New red in the full suite of 30 December, not traced (#2234 and #2235 cured the rest).

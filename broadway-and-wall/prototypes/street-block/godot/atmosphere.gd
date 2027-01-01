@@ -773,7 +773,7 @@ func _frame_work(delta: float) -> void:
 			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
 			# Capture nearby construction only once its meshes have settled.
 			# Keep the water's shared probe on the original vertical datum.
-			var rebuilt: bool = is_instance_valid(world) and world.get("reflection_revision") != null and int(world.reflection_revision)!=_captured_revision and world.cells_due.is_empty()
+			var rebuilt: bool = is_instance_valid(world) and world.get("reflection_revision") != null and int(world.reflection_revision)!=_captured_revision and world.all_stand()
 			var moved := f.distance_to(_probe_at) > (150.0 if tier==2 else 350.0)
 			if (rebuilt or moved) and Time.get_ticks_msec()>=_probe_refresh_ms:
 				_refresh_probe()
@@ -790,7 +790,7 @@ func _refresh_probe() -> void:
 	_probe_at = c
 	_near_in_reflection(c)
 	_probe_refresh_ms = Time.get_ticks_msec()+1500
-	if is_instance_valid(world) and world.get("reflection_revision") != null and world.cells_due.is_empty():
+	if is_instance_valid(world) and world.get("reflection_revision") != null and world.all_stand():
 		_captured_revision = world.reflection_revision
 	_probe_hours = hours
 	# A tiny alternating offset invalidates UPDATE_ONCE when a new

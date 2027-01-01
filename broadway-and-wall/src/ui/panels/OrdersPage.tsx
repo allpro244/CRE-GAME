@@ -13,24 +13,14 @@ import { placeName } from "@/ui/placeName";
 import { MAJOR_LEASES } from "@/ui/advisor";
 import { openViewOn } from "@/ui/panels/shared";
 import { SfLimitStepper } from "./AutoCapStepper";
+import { setCounterOrder, WithinSteps } from "./CounterOrder";
+import { Steps } from "./Steps";
 import "./orders.css";
 
 /** Menus, not figures the engine reads: it takes any. */
 const RENEW_AT = [0.8, 0.85, 0.9, 0.95, 1, 1.05], PARTS_MAX = [25e3, 50e3, 100e3, 250e3, 500e3], KEEP = [100e3, 250e3, 500e3, 1e6, 2.5e6, 5e6];
 
-/** Steps through a menu; past its end is `none`, where the order has an unlimited setting. */
-function Steps<T extends number>({ value, menu, show, none, set, name }: { value: T | undefined; menu: readonly T[]; show: (v: T) => string; none?: string; set: (v: T | undefined) => void; name: string }) {
-  const at = value === undefined ? menu.length : menu.findIndex((x) => x >= value), last = none ? menu.length : menu.length - 1;
-  return (
-    <span className="seg" role="group" aria-label={name}>
-      <button type="button" className="btn btn-sm" aria-label="Lower" disabled={at <= 0} title={at <= 0 ? "Lowest" : undefined} onClick={() => set(menu[at - 1])}>−</button>
-      <span className="btn btn-sm order-at">{value === undefined ? none : show(value)}</span>
-      <button type="button" className="btn btn-sm" aria-label="Higher" disabled={at >= last} title={at >= last ? "Highest" : undefined} onClick={() => set(at + 1 >= menu.length ? undefined : menu[at + 1])}>+</button>
-    </span>
-  );
-}
-
-const WHAT: Record<StandingDid["k"], string> = { renew: "Renewal signed", walked: "Tenant walked from counter", parts: "Part replaced", sweep: "Line of credit paid down" };
+const WHAT: Record<StandingDid["k"], string> = { renew: "Renewal signed", walked: "Tenant walked from counter", parts: "Part replaced", bid: "Offer raised", sweep: "Line of credit paid down" };
 const FIRST = 12;
 
 export function OrdersPage() {
@@ -56,7 +46,7 @@ export function OrdersPage() {
     return head === "parts-due" && h && !h.fundShare && !h.jv && !game.syndications?.[b] ? [{ n: ids.split("+").length, cost: a.cost ?? 0 }] : [];
   }) : [];
   const overN = over.reduce((n, x) => n + x.n, 0);
-  const renew = o.renewAt !== undefined, parts = !!o.parts, keep = o.keep !== undefined;
+  const renew = o.renewAt !== undefined, parts = !!o.parts, keep = o.keep !== undefined, counter = o.counterWithin !== undefined;
   return (
     <div>
       <div className="page-section">
@@ -79,6 +69,12 @@ export function OrdersPage() {
               <td>{flip(parts, "Replace parts when due", () => set({ parts: !parts, partsMax: parts ? undefined : 100e3 }))}</td>
               <td>{parts && <span className="order-lims"><label>Cost <Steps name="Most a part may cost" value={o.partsMax} menu={PARTS_MAX} show={(v) => `Up to ${usd(v)}`} none="Any cost" set={(v) => set({ partsMax: v })} /></label></span>}</td>
               <td>{said("parts", "part", "parts", "")}{overN > 0 && <div className="why-sub">{overN} due over the limit, {usd(over.reduce((n, x) => n + x.cost, 0))}</div>}</td>
+            </tr>
+            <tr>
+              <td><b>Counter offers at asking</b><div className="why-sub">On every listing and package. Buyers may raise, hold or walk</div></td>
+              <td>{flip(counter, "Counter offers at asking", () => setCounterOrder(!counter))}</td>
+              <td>{counter && <span className="order-lims"><label>Show me offers within <WithinSteps /></label></span>}</td>
+              <td>{year("bid").length ? `${year("bid").length} raised into range` : "None"}</td>
             </tr>
             <tr>
               <td><b>Keep cash from the credit line</b><div className="why-sub">Cash over one month of debt service pays the line down. This keeps more</div></td>
@@ -105,7 +101,7 @@ export function OrdersPage() {
               {(all ? log : log.slice(0, FIRST)).map((x, i) => (
                 <tr key={`${x.m}:${x.k}:${x.bbl}:${i}`}>
                   <td>{monthLabel(x.m)}</td><td>{WHAT[x.k]}</td>
-                  <td>{x.bbl && game.holdings[x.bbl] ? <button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(x.bbl!, x.k === "parts" ? "works" : "leasing")}>{at(x.bbl)}</button> : at(x.bbl)}</td>
+                  <td>{x.bbl && game.holdings[x.bbl] ? <button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(x.bbl!, x.k === "parts" ? "works" : x.k === "bid" ? "deal" : "leasing")}>{at(x.bbl)}</button> : at(x.bbl)}</td>
                   <td>{x.name}</td><td className="n">{usd(x.v)}{(x.k === "renew" || x.k === "walked") && "/yr"}</td>
                 </tr>
               ))}

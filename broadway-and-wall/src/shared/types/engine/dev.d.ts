@@ -401,6 +401,20 @@ export declare function replacementCost(rec: {
  * market cards show it.
  */
 export declare function classBuildCostPsf(e: GameState["econ"], k: BuiltClass): number;
+/** classBuildCostPsf by what it pays for ($/gross sf), and the same foot at each height (offices and apartments). `inputs` and `markup` are null on a save with no contractors' book yet. */
+export declare function buildCostRead(e: GameState["econ"], k: BuiltClass): {
+    total: number;
+    /** Materials and site labour. */
+    inputs: number | null;
+    /** The contractor's overhead and profit. */
+    markup: number | null;
+    /** Design, permits, fees and contingency. */
+    soft: number;
+    heights: {
+        floors: number;
+        psf: number;
+    }[];
+};
 /** The same cost per RENTABLE foot (the reference shell's BOMA core loss), the foot rents are quoted on. */
 export declare function classBuildCostPsfRentable(e: GameState["econ"], k: BuiltClass): number;
 /**
@@ -1004,10 +1018,12 @@ export interface StandingOrders {
     parts?: boolean;
     /** ...where it costs this much or less. */
     partsMax?: number;
+    /** Counter every offer under your asking price at that price, and show you the ones within this share of it. */
+    counterWithin?: number;
     /** The cash the line of credit's sweep leaves. */
     keep?: number;
 }
-export interface StandingDid { m: number; k: "renew" | "walked" | "parts" | "sweep"; bbl?: string; name?: string; v: number }
+export interface StandingDid { m: number; k: "renew" | "walked" | "parts" | "bid" | "sweep"; bbl?: string; name?: string; v: number }
 export declare function setStanding(s: GameState, orders: StandingOrders): GameState;
 /**
  * THE HOUSE POLICY, and it applies to the book you already own.
@@ -1280,9 +1296,10 @@ export declare function tierProfit(p: DevPlan): number;
 /**
  * SOLD THE DAY IT OPENS: the finished scheme, empty but for a tenant signed before the start, at the appraisal the engine
  * gives a building you own (dev.rs opening_value), on today's market. `leased` its share let that day (0 to 1), `sellPct`
- * what selling takes of a price, %. `reuse`: a conversion.
+ * what selling takes of a price, %. `site`: what a builder pays for the lot with the finished building on it leased, and
+ * `siteShare` how much of the step up to that buyers pay. `reuse`: a conversion.
  */
-export declare function openingValue(s: GameState, parcels: ParcelTable, bbl: string, plan: DevPlan, reuse?: boolean): { value: number; leased: number; sellPct: number } | null;
+export declare function openingValue(s: GameState, parcels: ParcelTable, bbl: string, plan: DevPlan, reuse?: boolean): { value: number; leased: number; sellPct: number; site: number; siteShare: number } | null;
 /**
  * ...AT WHAT A BUYER PAYS FOR ITS PLANT (2026-12-04). The exit yield is the
  * cap index's, read off trades of the market spec; a buyer of this building

@@ -56,6 +56,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
     let recs = |b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
     let r = &s.rivals[ri];
+    let _books = super::room::scope_on(s);
     super::lanes::read(s, &super::value::LandPx::new(&s.econ, Some(mk)), &recs, items.len(), 1, |lp, _, k| {
         let Item { bbl, rec, land, read, .. } = &items[k];
         let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), ..Default::default() };

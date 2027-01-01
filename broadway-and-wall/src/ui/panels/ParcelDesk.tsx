@@ -55,8 +55,9 @@ import { isMixedUse, mixLabel, mixOf, uses as usesOf, useSf, dominantUse } from 
 import { USE_WORD } from "@/shared/mix";
 import { ownerAt } from "@/iface/gen/ownership";
 import { taxAppealQuote } from "@/iface/gen/tax";
-import { afterCost, cover, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
+import { floorsOf, afterCost, cover, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
 import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, AssembleCard } from "@/ui/panels/PropertyDesks";
+import { LeaveTalks } from "@/ui/panels/SaleConfirm";
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
@@ -617,7 +618,7 @@ function ParcelPanelInner({
       {/* SOMEBODY ELSE'S CRANE. A job on this site that is not yours — named or
           anonymous — is the most important thing on the parcel, because it is
           the space that will be competing with yours the year it opens. */}
-      {on("summary") && !dev && <OthersJob game={game} bbl={selectedBBL} />}
+      {on("summary") && !dev && <OthersJob game={game} bbl={selectedBBL} dated={glance} />}
 
       {on("summary") && !memoed && <Neighbourhood bbl={rec.bbl} block={rec.block} />}
 
@@ -632,11 +633,11 @@ function ParcelPanelInner({
             <div className="grid">
               <Row k="Tenant" v={gl.tenant} />
               {job && !gl.builtM && (
-                <Row k="Under construction" v={`${job.floors} floors, ${job.use}, ${sf(job.sf)}, delivers ${monthLabel(job.deliverM)}`} strong />
+                <Row k="Under construction" v={`${floorsOf(job.floors)}, ${job.use}, ${sf(job.sf)}, delivers ${monthLabel(job.deliverM)}`} strong />
               )}
               {(built?.bldgArea || gl.builtM !== undefined) && (
                 <>
-                  <Row k="Building" v={`${gl.floors ?? built?.floors ?? "?"} floors, ${useLabel(rec)}, ${sf(built?.bldgArea ?? gl.sf ?? 0)}`} strong />
+                  <Row k="Building" v={`${floorsOf(gl.floors ?? built?.floors)}, ${useLabel(rec)}, ${sf(built?.bldgArea ?? gl.sf ?? 0)}`} strong />
                   {gl.builtM !== undefined && <Row k="Opened" v={monthLabel(gl.builtM)} />}
                 </>
               )}
@@ -1002,7 +1003,7 @@ function ParcelPanelInner({
       {on("deal") && !listing && !holding && (() => {
         const offContract = game.talks?.[selectedBBL]?.agreed ? game.talks[selectedBBL] : null;
         // somebody is building here: what it is and when it opens, and no owner to call until then
-        const job = <OthersJob game={game} bbl={selectedBBL} />;
+        const job = <OthersJob game={game} bbl={selectedBBL} dated={glance} />;
         if (!offContract && othersAtWork(game, selectedBBL)) return job;
         return (<>
         {tab === undefined && job}
@@ -1047,6 +1048,7 @@ function ParcelPanelInner({
                   : `${appr.named ? "Near the owner's floor. " : ""}One counter only. Too low can end talks for 6 months or more.`}
               </div>
               <BuyButtons bbl={selectedBBL} price={appr.ask} off closeLabel={`Buy at ${usd(appr.ask)}`} />
+              <div className="btn-row"><LeaveTalks bbl={selectedBBL} /></div>
             </>
           ) : appr && !appr.refused ? (
             /* THE THIRD STATE, WHICH THIS PANEL DID NOT HAVE.
@@ -1068,7 +1070,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                {appr.say ? `“${appr.say}” ` : ""}{appr.endM === undefined ? `Declined ${monthLabel(appr.q)}.` : `Owner ended talks ${monthLabel(appr.endM)}.${appr.lastBid ? ` Your last bid was ${usd(appr.lastBid)}.` : ""}`}{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
+                {appr.say ? `“${appr.say}” ` : ""}{appr.endM === undefined ? `Declined ${monthLabel(appr.q)}.` : `${appr.left ? "You" : "Owner"} ended talks ${monthLabel(appr.endM)}.${appr.lastBid ? ` Your last bid was ${usd(appr.lastBid)}.` : ""}`}{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
               </div>
               <HistoricHere bbl={selectedBBL} />
               <div className="btn-row">
@@ -1098,7 +1100,7 @@ function ParcelPanelInner({
         <div className="deal">
           <div className="deal-head">Construction</div>
           <div className="grid">
-            <Row k="Project" v={`${sf(dev.sf)} ${dev.use}, ${dev.floors} floors`} />
+            <Row k="Project" v={`${sf(dev.sf)} ${dev.use}, ${floorsOf(dev.floors)}`} />
             <Row k="Budget" v={usd(dev.costTotal)} />
             <Row k="Construction loan" v={usd(dev.loanBalance) + " at " + pct(dev.ratePct)} />
             <Row k="Delivers" v={monthLabel(dev.deliverM)} strong />

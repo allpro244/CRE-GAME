@@ -61,7 +61,7 @@ function Standards() {
 }
 
 const loanWords = (l: QuotedLoan | null) => l
-  ? <><b>{usd(l.amount)}</b> at {rate(l.ratePct)}{l.floating ? " floating" : ""}<div className="debt-sub"><BankLink name={l.lender} />, {pc(l.ltv)} LTV</div></>
+  ? <><b>{usd(l.amount)}</b> at {rate(l.ratePct)}{l.floating ? " floating" : ""}<div className="debt-sub"><BankLink plain name={l.lender} />, {pc(l.ltv)} LTV</div></>
   : <span className="neg">None offered</span>;
 
 /** Your buildings that can carry a mortgage, the most valuable first. */
@@ -179,7 +179,7 @@ function Renewal({ d, file }: { d: LoanDue; file?: Workout }) {
   if (!r.covers) return (
     <>
       <span className={r.feePaid ? "" : "neg"}>{usd(r.short)} {r.feePaid ? "due from cash and line" : "short"}</span>
-      <div className="debt-sub"><BankLink name={r.lender} />, {usd(r.most)} at {newRate}</div>
+      <div className="debt-sub"><BankLink plain name={r.lender} />, {usd(r.most)} at {newRate}</div>
       {over}
     </>
   );
@@ -188,7 +188,7 @@ function Renewal({ d, file }: { d: LoanDue; file?: Workout }) {
     <>
       {newRate}{/* a floating rate and a fixed one are not the same price */ r.floating !== d.floating ? `, was ${d.floating ? "floating" : "fixed"}` : Math.abs(up) < 0.005 ? "" : <span className={up > 0 ? "neg" : "pos"}>, {signedBps(up)}</span>}
       {d.overLimit && <div className="neg">Over your {signedBps(d.overLimit.limitBp / 100)} limit. Will not renew automatically.</div>}
-      <div className="debt-sub"><BankLink name={r.lender} />, {r.cashOut ? `${usd(d.balance + r.cashOut)}, the least it lends, ` : ""}fees {usd(r.fee)}{r.feePaid ? "" : <span className="neg">, more than you have</span>}</div>
+      <div className="debt-sub"><BankLink plain name={r.lender} />, {r.cashOut ? `${usd(d.balance + r.cashOut)}, the least it lends, ` : ""}fees {usd(r.fee)}{r.feePaid ? "" : <span className="neg">, more than you have</span>}</div>
     </>
   );
 }

@@ -60,7 +60,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             }
         }
         // the standing orders, set whole: { renewAt, renewMaxSf, parts, partsMax, keep }
-        "setStanding" => { cloned(s); crate::month::standingorders::set(s, arg_obj(a, 0)); }
+        "setStanding" => { cloned(s); crate::month::standingorders::set(s, arg_obj(a, 0)); super::sell::broker_counters_all(s); }
         // dev.ts setFlatsPricing(s, bbl, mode): the flats priced as offices are, or at the set ask
         "setFlatsPricing" => {
             cloned(s);

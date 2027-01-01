@@ -351,18 +351,24 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if walk_flying and str(m.get("k", "")) in ["down", "wheel"]: walk_skip()
 			_page_ptr(m)
 		"walkKeys":
+			walk_paged = true
 			if walking:
 				walk_keys = [] if typing else m.get("keys", [])
 				walk_page = bool(m.get("here", true))
 		"look":
 			if walking: walk_look(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
 		"walkHold":
+			walk_paged = true
 			walk_hold = walking and bool(m.get("on", false))
 			if walk_hold: hover_i = -1
 		"walkUse":
 			if walking: _walk_use()
 		"walkView":
 			if walking: walk_view()
+		"walkRide":
+			if walking: walk_ride()
+		"walkReset":
+			if walking: walk_reset()
 		"typing":
 			typing = bool(m["on"])
 			if typing:
@@ -436,9 +442,14 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			_watch_end()
 			if bbl != "" and world and marks: _watch_site(bbl, bool(m.get("lapse", false)), float(m.get("off", 0.0)))
 			_say_watch()
+		"stand":
+			if walking or world == null or marks == null:
+				if float(m.get("band", 0.0)) > 0.0: _no_outline(m.get("bbl"))
+				return
+			_stand(str(m["bbl"]) if m.get("bbl") != null else "", float(m.get("left", 0.0)), float(m.get("top", 0.0)), bool(m.get("cut", false)), float(m.get("band", 0.0)))
 		"fly":
 			if walking: return     # (a panel opened on the street: the person stays where they are)
-			_watch_end()
+			if not watched.has("still"): _watch_end()     # (beside a page the map's camera goes there underneath)
 			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
 		"fit":
 			set_walking(false)
@@ -446,7 +457,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
-		"walkTo":      # "Walk here" on a building or a lot, or a place on the corner map (metres east, north)
+		"walkTo":      # "Street view" on a building or a lot, or a place on the corner map (metres east, north)
 			_walk_there(str(m.get("bbl", "")), Vector2(m["x"], -m["y"]) if m.has("x") else Vector2.INF)
 		"walkSkip":
 			walk_skip()
@@ -521,6 +532,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 					_build_lens()
 				_build_owned(owned_list)   # --- buildings: the gold follows a delivered or cleared building
 				_build_marks()
+				_stand_again()
 			if life: life.set_dyn(dyn_items)
 
 
@@ -710,6 +722,7 @@ var fps_t := 0.0
 const UI_MAX_FPS := 240
 const PAUSED_CITY_HZ := 12
 const WATCHED_CITY_HZ := 30      # (while the player follows a building site, whatever the clock does)
+const FLYING_CITY_HZ := 60       # (on its way to a building beside a page, and back)
 var city_draw_due_us := 0
 
 func _apply_pause() -> void:
@@ -725,10 +738,14 @@ func _apply_pause() -> void:
 
 
 func _update_paused_city(now_us: int) -> void:
+	if walking and ride and ride.moving():      # (the clock stands still, the car does not)
+		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
+		city_draw_due_us = 0
+		return
 	if now_us < city_draw_due_us:
 		return
 	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
-	city_draw_due_us = now_us + int(1000000.0 / (PAUSED_CITY_HZ if watched.is_empty() else WATCHED_CITY_HZ))
+	city_draw_due_us = now_us + int(1000000.0 / (FLYING_CITY_HZ if watch_left > 0.0 or watched.get("still", 1.0) < 1.0 or watched.has("leave") else WATCHED_CITY_HZ if _touring() else PAUSED_CITY_HZ))
 
 
 const LongFrames := preload("res://long_frames.gd")
@@ -749,6 +766,7 @@ func _frame_work(delta: float) -> void:
 	if not ahead_next.is_empty(): _ask_ahead()
 	_project(delta)
 	transit.visible = not walking and not captions_off
+	beside_page = watched.has("still") and not watched.has("leave")
 	# the frame rate for the game's FPS readout, once a second
 	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)
 	if now - fps_t >= 1.0:
@@ -766,11 +784,17 @@ func _frame_work(delta: float) -> void:
 			mm.position = press_at
 			super._unhandled_input(mm)
 	last_os = p
-	if world: world.sites.resting = paused and watched.is_empty()
-	if not watched.is_empty() and (walking or drag_l and dragged or drag_r or _camera_keys()): _watch_end()
+	if world: world.sites.resting = paused and not _touring()
+	if walking and watched.has("still"):     # (the walk sets off from here, and has its own lens)
+		if watched.band > 0.0: _no_outline(watched.asked)
+		watched = {}
+	# (under the front page the camera stays: the page has the tower's outline cut out of it)
+	if not watched.is_empty() and watched.get("band", 0.0) <= 0.0 and (walking or drag_l and dragged or drag_r or _camera_keys()): _watch_end()
 	super._process(delta)
 	if not watched.is_empty() or watch_left > 0.0:
 		_watch_step(delta)
+		# (city.gd looked under the pointer from the map's own camera)
+		if watched.has("still") and hover_t == 0.0 and not ui_over: hover_i = _pick(_mouse_pos())
 		camera_by = "the tour of a building site"
 		_hold_camera()
 		camera_by = CAMERA_ELSEWHERE
@@ -782,7 +806,7 @@ func _frame_work(delta: float) -> void:
 	if drop_at != Vector2.INF: h = last_hover       # (the person being held has the outline)
 	elif not ui_over and not on_station and not walk_hold:
 		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
-		h = "" if not watched.is_empty() else str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
+		h = "" if _touring() else str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
 		last_hover = h
 		_send({"t": "hover", "bbl": h if h != "" else null})
@@ -805,6 +829,13 @@ func _camera_keys() -> bool:
 func _camera_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: _watch_end()
 	super._camera_input(e)
+	# (a quick drag is over before the next frame)
+	if e is InputEventMouseMotion and (drag_l and dragged or drag_r): _watch_end()
+
+
+# (going round a site, and not resting beside a page)
+func _touring() -> bool:
+	return not watched.is_empty() and not watched.has("still")
 
 
 func _watch_site(bbl: String, again: bool, off: float) -> void:
@@ -819,8 +850,9 @@ func _watch_site(bbl: String, again: bool, off: float) -> void:
 	var wide := 0.0
 	for v in lot: wide = maxf(wide, v.distance_to(c))
 	watched = {"bbl": bbl, "middle": c, "wide": wide, "tall": float(it.get("h", 20.0)), "az": yaw, "lift": 0.5, "u": 0.0, "first": true, "way": 1.0, "pace": 0.0,
-		"from": cam.global_transform, "off": off, "bins": world.sites.skyline(bbl, c, 260.0)}
-	if again and world.sites.play(bbl):
+		"from": cam.global_transform, "lens": cam.fov, "off": off, "bins": world.sites.skyline(bbl, c, 260.0)}
+	if again and not world.sites.play(bbl): _send({"t": "lapse-over"})
+	elif again:
 		if not world.sites.lapsed.is_connected(_lapse_over): world.sites.lapsed.connect(_lapse_over)
 		# (what the building wears waits until it stands)
 		_build_owned(owned_list.filter(func(b): return str(b) != bbl))
@@ -828,17 +860,25 @@ func _watch_site(bbl: String, again: bool, off: float) -> void:
 
 
 func _lapse_over(bbl: String) -> void:
+	_send({"t": "lapse-over"})
 	_build_owned(owned_list)
 	if life and sign_by.has(bbl): life.change_signs([sign_by[bbl]], [])
 
 
 func _watch_end() -> void:
-	if watched.is_empty(): return
+	if watched.is_empty() or watched.has("leave"): return
 	# the map camera takes over where this one looks from
 	focus = Vector3(watched.middle.x, 0, -watched.middle.y)
 	dist = clampf(cam.global_position.distance_to(focus), 60.0, 900.0)
 	yaw = watched.az
+	if watched.has("still"):
+		dist = clampf(watched.wide * 0.5 / tan(deg_to_rad(36.0)), 60.0, 900.0)
+		focus -= Vector3(cos(yaw), 0, -sin(yaw)) * watched.off * watched.wide
+		fly_t = 1.0
+		_stand_leave()
+		return
 	watched = {}
+	if orbit_mix <= 0.0: cam.fov = 72.0
 	watch_last = cam.global_transform
 	watch_left = 0.7
 	if world: world.sites.play_end()
@@ -847,6 +887,193 @@ func _watch_end() -> void:
 
 func _say_watch() -> void:
 	_send({"t": "siteWatch", "bbl": watched.get("bbl")})
+
+
+# A BUILDING BESIDE ITS PAGE ({t:"stand",bbl,left,top,cut}): while its page is open it stands in the town left free, right of `left`
+# and under `top` (fractions of the window), seen from the side that shows most of it, and the camera rests there. The map's own
+# camera waits underneath as the player left it and comes back with the page (no bbl); a drag or the wheel takes over from here.
+const STAND_SECS := 0.9
+const STAND_LENS := 34.0         # degrees across the window: so far off its middle a wide lens leans the walls
+var standing := false            # (the range of its light is being set, not the map camera's)
+
+func _stand_leave() -> void:
+	watched.merge(_pose(), true)
+	watched.still = 1.0
+	watched.leave = true
+
+
+# Where the camera looks from, as a turn round a point in front of it: what it looks at, from which side and how high, and how
+# many metres of it the window takes in.
+func _pose() -> Dictionary:
+	var ahead := -cam.global_basis.z
+	var reach := clampf(-cam.global_position.y / minf(-0.05, ahead.y), 60.0, 3000.0)
+	return {"at": cam.global_position + ahead * reach, "az": atan2(-ahead.x, -ahead.z), "lift": asin(clampf(-ahead.y, -1.0, 1.0)),
+		"wide": 2.0 * reach * tan(deg_to_rad(cam.fov * 0.5)), "fov": cam.fov, "off": 0.0, "down": 0.0}
+
+
+# What stands there: the building, or its site as far as it is up, or the lot with nothing on it. {} without a lot.
+func _stand_of(bbl: String) -> Dictionary:
+	var lot: PackedVector2Array = world.lot_ring.get(bbl, PackedVector2Array())
+	var it: Dictionary = world.dyn.get(bbl, {})
+	if it.has("site"): lot = world._ring2(it.site)
+	if lot.size() < 3: return {}
+	var c: Vector2 = world._centroid(lot)
+	var round := 0.0
+	for v in lot: round = maxf(round, v.distance_to(c))
+	var tall := 4.0
+	var parts: Array = by_bbl.get(bbl, [])
+	if not parts.is_empty():
+		var box: AABB = B[parts[0]]["aabb"]
+		for j in parts: box = box.merge(B[j]["aabb"])
+		c = Vector2(box.get_center().x, -box.get_center().z)
+		round = Vector2(box.size.x, box.size.z).length() * 0.5
+		tall = box.end.y
+	var job: Dictionary = world.sites.jobs.get(bbl, {})
+	if not job.is_empty() and it.get("cons", false): tall = clampf(job.top + 14.0, 16.0, maxf(16.0, float(it.get("h", 20.0)) + 10.0))
+	return {"lot": lot, "c": c, "round": round, "tall": tall}
+
+
+# (the months go on beside an open page: what goes up, comes down or opens there is taken in again)
+func _stand_again() -> void:
+	if not watched.has("still") or watched.has("leave") or watched.band > 0.0: return
+	var now := _stand_of(watched.bbl)
+	if now.is_empty() or absf(now.tall - watched.tall) < maxf(4.0, watched.tall * 0.08): return
+	_stand(watched.bbl, watched.off * 2.0, watched.down * 2.0, watched.cut)
+
+
+# With a `band` (the share of the window's height a page takes at the top, FrontPage.tsx) the building stands a little right of the
+# middle and its head reaches up into the page, as near to `top` as its height lets it; the page gets its outline (_cut_out).
+func _stand(bbl: String, left: float, top: float, cut: bool, band := 0.0) -> void:
+	if bbl == "":
+		if not watched.has("still"): return
+		if cut:
+			watched = {}
+			if orbit_mix <= 0.0: cam.fov = 72.0
+		elif not watched.has("leave"): _stand_leave()
+		return
+	if _touring(): _watch_end()
+	var asked := bbl
+	bbl = marks.roots.get(bbl, bbl)
+	var of := _stand_of(bbl)
+	if of.is_empty():
+		if band > 0.0: _no_outline(asked)
+		return
+	var lot: PackedVector2Array = of.lot
+	var c: Vector2 = of.c
+	var round: float = of.round
+	var tall: float = of.tall
+	var same: bool = watched.has("still") and watched.bbl == bbl
+	# the metres across the window at which it fits in the free part of it
+	var size := get_viewport().get_visible_rect().size
+	var room := Vector2(maxf(0.1, 1.0 - left), maxf(0.1, 1.0 - top) * size.y / maxf(1.0, size.x))
+	if band > 0.0: room = Vector2(0.4, (1.06 - top) * size.y / maxf(1.0, size.x))
+	var wide_at := func(lift: float) -> float:
+		return clampf(maxf(round * 2.2 / (0.62 * room.x), (tall * cos(lift) + round * 2.0 * sin(lift)) / (0.68 * room.y)), 130.0, 1300.0)
+	var lens := 0.5 / tan(deg_to_rad(STAND_LENS * 0.5))
+	# THE SIDE: where the town in front is lowest, two faces in sight and the sun on them, and not far round from here
+	var w := {"bins": world.sites.skyline(bbl, c, 320.0)}
+	var n: int = w.bins.size()
+	var far: float = wide_at.call(deg_to_rad(36.0)) * lens
+	_watch_ways(w, tall * 0.4, far)
+	var low: PackedFloat32Array = w.needs
+	_watch_ways(w, maxf(tall * 0.6, tall - 12.0), far)
+	var high: PackedFloat32Array = w.needs
+	var to_sun := atan2(sun.global_basis.z.x, sun.global_basis.z.z)
+	var edge := Vector2.ZERO
+	for k in lot.size():
+		var e: Vector2 = lot[(k + 1) % lot.size()] - lot[k]
+		if e.length() > edge.length(): edge = e
+	var square := atan2(edge.x, -edge.y)
+	var near: float = watched.az if same else yaw
+	var az := near
+	var lift := 0.6
+	var best := INF
+	for k in n:
+		var side := PI * 0.5 + TAU * k / n
+		var up := clampf(low[k], deg_to_rad(26.0), deg_to_rad(50.0))
+		var cost := up
+		if low[k] > deg_to_rad(50.0):
+			up = clampf(high[k], deg_to_rad(40.0), deg_to_rad(68.0))
+			cost = 0.6 + up
+		cost += 0.16 * (1.0 - cos(side - to_sun)) + (0.8 if same else 0.2) * absf(wrapf(side - near, -PI, PI)) / PI
+		cost += 0.3 * maxf(0.0, 1.0 - absf(wrapf(side - square, -PI * 0.25, PI * 0.25)) / deg_to_rad(28.0))
+		# (a roof close under the camera fills the picture: so many times larger than what it stands before)
+		var back: float = wide_at.call(up) * lens
+		var eye := Vector2(back * cos(up), tall * 0.5 + back * sin(up))
+		var close := 1.5
+		for d in range(-2, 3):
+			for o in w.bins[posmod(k + d, n)]:
+				if o.x < eye.x: close = maxf(close, back / maxf(1.0, eye.distance_to(o)))
+		cost += 0.5 * minf(close - 1.5, 2.0)
+		if cost < best:
+			best = cost; az = side; lift = up
+	# from the building before it, or from the map's own camera (which may be on its way somewhere itself)
+	var from := {}
+	if watched.has("still") or watch_left > 0.0: from = _pose()
+	watch_left = 0.0
+	var off := left * 0.5
+	var down := top * 0.5
+	if band > 0.0:
+		var share: float = (tall * cos(lift) + round * 2.0 * sin(lift)) / wide_at.call(lift) * size.x / maxf(1.0, size.y)
+		off = 0.05
+		var head := maxf(top, band - 0.55 * share)
+		if head > 0.19: head = maxf(head, 0.27)     # (too low to part the headline: clear of it)
+		down = head + share * 0.5 - 0.5
+	watched = {"bbl": bbl, "still": 1.0 if cut else 0.0, "middle": c, "at": Vector3(c.x, tall * 0.5, -c.y), "az": az, "lift": lift,
+		"wide": wide_at.call(lift), "fov": STAND_LENS, "off": off, "down": down, "from": from, "tall": tall, "cut": cut, "band": band, "asked": asked, "top": top, "size": size}
+
+
+# after the map camera has its place for this frame: between there and here
+func _stand_step(delta: float) -> void:
+	var w := watched
+	if orbit_mix <= 0.0: cam.fov = 72.0
+	w.still = clampf(w.still + delta / STAND_SECS * (-1.0 if w.has("leave") else 1.0), 0.0, 1.0)
+	if w.still <= 0.0 and w.has("leave"):
+		watched = {}
+		return
+	var a: Dictionary = w.get("from", {})
+	if a.is_empty() or w.has("leave"): a = _pose()
+	var u := smoothstep(0.0, 1.0, w.still)
+	cam.fov = lerpf(a.fov, w.fov, u)
+	var wide := exp(lerpf(log(a.wide), log(w.wide), u))
+	var far := wide * 0.5 / tan(deg_to_rad(cam.fov * 0.5))
+	var lift := lerpf(a.lift, w.lift, u)
+	var az := lerp_angle(a.az, w.az, u)
+	var at: Vector3 = (a.at as Vector3).lerp(w.at, u)
+	var x := Transform3D(Basis(), at + Vector3(sin(az) * cos(lift), sin(lift), cos(az) * cos(lift)) * far).looking_at(at, Vector3.UP)
+	var size := get_viewport().get_visible_rect().size
+	if w.band > 0.0 and w.size != size:     # (a window of another shape: framed and cut out again)
+		_stand(w.asked, 0.0, w.top, true, w.band)
+		return
+	x.origin += x.basis.y * lerpf(a.down, w.down, u) * wide * size.y / maxf(1.0, size.x) - x.basis.x * lerpf(a.off, w.off, u) * wide
+	cam.global_transform = x
+	standing = true
+	_set_map_lighting_range(far)
+	standing = false
+	if w.band > 0.0 and w.still >= 1.0 and not w.has("told") and not world.sites.jobs.has(w.bbl):     # (the building is drawn, not its site)
+		w.told = true
+		_cut_out(w)
+
+
+func _no_outline(bbl: Variant) -> void:
+	_send({"t": "outline", "bbl": bbl, "mask": "", "l": 0.5, "r": 0.5, "top": 1.0})
+
+
+# The outline of the building in front of a page: what it covers of the window, drawn by itself from this very place.
+func _cut_out(w: Dictionary) -> void:
+	var desk := preload("res://desk_preview.gd").new()
+	add_child(desk)
+	desk.setup(world, env)
+	var seen: Image = await desk.outline(w.bbl, world, cam, w.size)
+	desk.queue_free()
+	if not is_same(w, watched): return     # (it went, or another stands there by now)
+	var size := Vector2(seen.get_size()) if seen else Vector2.ONE
+	var head := seen.get_region(Rect2i(0, 0, int(size.x), ceili(size.y * w.band))).get_used_rect() if seen else Rect2i()
+	if head.size.x <= 0:
+		_no_outline(w.asked)
+		return
+	_send({"t": "outline", "bbl": w.asked, "mask": Marshalls.raw_to_base64(seen.save_png_to_buffer()),
+		"l": head.position.x / size.x, "r": head.end.x / size.x, "top": head.position.y / size.y})
 
 
 const WATCH_LIFT := 0.96         # ~55 degrees: from any steeper the tour looks down on a roof, and it turns back instead
@@ -873,6 +1100,9 @@ func _watch_step(delta: float) -> void:
 	if watched.is_empty():
 		watch_left = maxf(0.0, watch_left - delta)
 		cam.global_transform = watch_last.interpolate_with(cam.global_transform, 1.0 - smoothstep(0.0, 0.7, watch_left))
+		return
+	if watched.has("still"):
+		_stand_step(delta)
 		return
 	var w := watched
 	# what there is of it now, and its crane over it
@@ -903,12 +1133,13 @@ func _watch_step(delta: float) -> void:
 	w.az = fposmod(w.az + delta * w.pace, TAU)
 	yaw = w.az
 	w.lift = lerpf(w.lift, clampf(w.needs[here.call(w.az)], deg_to_rad(24.0), deg_to_rad(72.0)), 1.0 - exp(-1.5 * delta))
+	w.u = minf(1.0, w.u + delta / 1.6)
+	if orbit_mix <= 0.0: cam.fov = lerpf(w.lens, 72.0, smoothstep(0.0, 1.0, w.u))     # (from beside a page it sets off with that lens)
 	# (from round its top deck, looking at the middle of it)
 	var eye := Vector3(at.x, aim, at.z) + Vector3(sin(w.az) * cos(w.lift), sin(w.lift), cos(w.az) * cos(w.lift)) * far
 	var x := Transform3D(Basis(), eye).looking_at(at, Vector3.UP)
 	if w.off != 0.0:   # (beside the panels, as a flight lands)
 		x.origin -= x.basis.x * w.off * 2.0 * far * tan(deg_to_rad(cam.fov * 0.5))
-	w.u = minf(1.0, w.u + delta / 1.6)
 	cam.global_transform = w.from.interpolate_with(x, smoothstep(0.0, 1.0, w.u))
 	_set_map_lighting_range(far)
 
@@ -1031,17 +1262,24 @@ func _walk_say(delta: float) -> void:
 	_at_t = 0.0
 	var on: Vector3 = hero.at if hero and hero.active else walk_pos
 	var q := Vector2(on.x, on.z)
-	if _drop_ready() and (_at_named == Vector2.INF or q.distance_to(_at_named) > 3.0 or _at_said.is_empty()):
+	var in_car: bool = ride != null and ride.driving()
+	if _drop_ready() and (_at_named == Vector2.INF or q.distance_to(_at_named) > (15.0 if in_car else 3.0) or _at_said.is_empty()):
 		_at_named = q
 		var near: String = dropper.name_at(q)
 		if near != "": _at_name = near          # (out in the open: the last address still says where)
-	var now := [snappedf(q.x, 0.1), snappedf(-q.y, 0.1), snappedf(wrapf(yaw, -PI, PI), 0.01), _at_name]
+	var now := [snappedf(q.x, 0.1), snappedf(-q.y, 0.1), snappedf(wrapf(ride.car.body.yaw if in_car else yaw, -PI, PI), 0.01), _at_name]
 	if now == _at_said: return
 	_at_said = now
 	_send({"t": "walkAt", "x": now[0], "y": now[1], "yaw": now[2], "label": now[3]})
 
 
+# drive.gd: the line to press a key for, or how fast the car goes
+func _ride_say(what: Dictionary) -> void:
+	_send(what.merged({"t": "ride"}))
+
+
 func _walk_use() -> void:
+	if ride and ride.driving(): return
 	# the building in the middle of the picture, or one just beside it
 	var size := get_viewport().get_visible_rect().size
 	for off in [Vector2.ZERO, Vector2(0, 0.06), Vector2(-0.06, 0), Vector2(0.06, 0), Vector2(0, 0.14), Vector2(-0.12, 0.06), Vector2(0.12, 0.06)]:
@@ -1134,12 +1372,12 @@ func _build_owned(bbls: Array) -> void:
 				for c in [Vector2(t[0], t[1]), Vector2(t[2], t[1]), Vector2(t[2], t[3]), Vector2(t[0], t[3])]:
 					var q: Vector2 = world.mason.spot(m, c)
 					r.append(Vector2(q.x, -q.y))
-				vols.append([r, float(t[4]) + float(m.z), false])
-			if vols.is_empty() and not m.is_empty(): edges = world.mason.edge(m, str(b))     # (it finishes its own roof)
+				vols.append([r, float(t[4]) + float(m.z) + _rim(true), false])
+			if vols.is_empty() and not m.is_empty(): edges = _raised(world.mason.edge(m, str(b)), _rim(true))     # (it finishes its own roof)
 			if m.is_empty():
 				for j in by_bbl.get(str(b), []):
 					var top := float(B[j]["b"]["height"])
-					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
+					vols.append([B[j]["ring"], top + _rim(false), not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
 		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0)), "fund": float(st.get("fund", 0.0))})
 	marks.set_owned(entries)
@@ -1161,16 +1399,26 @@ func _roof_edge(bbl: String) -> Array:
 		if str(it["bbl"]) == bbl and (bool(it.get("cons", false)) or float(it.get("h", 0.0)) <= 0.0): return []
 	var m: Dictionary = world.mason.stands(bbl) if world else {}
 	if not m.is_empty():
-		return world.mason.edge(m, bbl).map(func(run): return Array(run).map(func(p): return p + Vector3(0.0, 0.8, 0.0)))
+		return _raised(world.mason.edge(m, bbl), 0.8 + _rim(true))
 	var runs := []
 	for j in by_bbl.get(bbl, []):
-		var top := float(B[j]["b"]["height"]) + 1.25
+		var top := float(B[j]["b"]["height"]) + 1.25 + _rim(false)
 		var run := []
 		for p in B[j]["ring"]: run.append(Vector3(p.x, top, p.y))
 		if run.size() > 2:
 			run.append(run[0])
 			runs.append(run)
 	return runs
+
+
+func _raised(runs: Array, by: float) -> Array:
+	return runs.map(func(run): return Array(run).map(func(p): return p + Vector3(0.0, by, 0.0)))
+
+
+# A lens put its lids over the roofs, or took them off (city.gd): the gold, the chosen roof's edge, the pins and the filter.
+func _lens_lids() -> void:
+	_build_owned(owned_list)
+	_build_marks()
 # --- end buildings
 
 
@@ -1229,6 +1477,7 @@ func _load_world() -> void:
 
 
 func _set_map_lighting_range(distance_m: float) -> void:
+	if watched.has("still") and not standing: return     # (the map's camera, underneath: what is seen is the other one's)
 	super._set_map_lighting_range(distance_m)
 	if world:
 		world.set_detail_lens(cam.fov)
@@ -1386,6 +1635,8 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	same_city = false
 	if stands:
 		return
+	var same_town: bool = not C.is_empty() and C.get("source", {}).get("name") == payload.get("source", {}).get("name") and C.get("source", {}).get("seed") == payload.get("source", {}).get("seed")
+	if ride: ride.town_goes() if same_town else ride.forget()
 	if world:
 		world.queue_free()
 		world = null
@@ -1429,6 +1680,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	for label in place_labels:
 		if label.get_meta("kind") == "station":
 			label.position = transit.label_position(label.position)
+	if ride: ride.town_stands()
 	world.slice_ms = 0.0
 	world.process_mode = Node.PROCESS_MODE_INHERIT
 	rising = null
@@ -1519,6 +1771,7 @@ func _rest_view(on: bool) -> void:
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
 func _clear_city() -> void:
+	if ride: ride.forget()
 	transit.set_network({})
 	_close_desk()
 	if world:
@@ -1897,11 +2150,11 @@ func _build_marks() -> void:
 		for e in marks_msg.get("sale", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
+				pin_list.append([at + Vector3(0, 4.5 if lens_lids or (world and world.mason.topped(str(e[0]))) else 1.5, 0), SALE_COL.get(str(e[1]), SALE_COL["built"]), "sale"])
 		for e in marks_msg.get("firm", []):
 			var at := _anchor(str(e[0]))
 			if at != Vector3.INF:
-				pin_list.append([at + Vector3(0, 4.5 if world and world.mason.topped(str(e[0])) else 1.8, 0), Color("#f07a12"), str(e[1])])
+				pin_list.append([at + Vector3(0, 4.5 if lens_lids or (world and world.mason.topped(str(e[0]))) else 1.8, 0), Color("#f07a12"), str(e[1])])
 	pin_zoom = -99.0
 	_size_pins()
 	# the filter: kept lots stay, the rest go dim; one firm lit orange, your book gold

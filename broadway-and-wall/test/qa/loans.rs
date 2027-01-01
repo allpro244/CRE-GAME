@@ -20,7 +20,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "quote"|"streetQuote"=>{
             let (p,price,noi,klass,plan,cond)=(sheet(key),num(a,0),num(a,1),a[2].as_str(),stab(&a[3]),a[4].as_str());
             let q=if name=="quote" { playerquote::quote(s,&p,price,noi,klass,plan,cond,a[5].as_f64(),a[6].as_f64()) } else {
-                let (principal,rate,_)=quote::street_quote_why(s,&p,price,noi,klass,plan.map(|v|v.value),cond);
+                let (principal,rate,_)=quote::street_quote_why(s,&p,price,noi,klass,plan,cond);
                 let own=quote::LossAt{yield_pct:Some(100.0*noi/price),rate_pct:None};
                 let size=|by:f64|playerquote::size_rest_full(s,&p,by,price,noi,rate,plan,&playerquote::Backing{kinds:&[playerquote::Kind{klass,condition:cond,w:1.0}],spread:1.0,parts:true});
                 let q=size(quote::stated_ltv(s,&p,klass,cond,0.0,own,1.0,false)*price);
@@ -111,8 +111,8 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
         "tickWorkouts"=>desks(g,playerworkout::tick_workouts),
         "reinstateFundedForeclosures"=>desks(g,playerworkout::reinstate_funded_foreclosures),
         "settleForeclosures"=>{ lots::with_parcels(|p|auction::settle_foreclosures(g,p)); Value::Null }
-        // (price, noiYr, lev, condition, klass, stab, guarantor's net worth, spec, appraisal): the note, or null
-        "originate"=>json!(balloon::originate(g,&sheet(key),num(a,0),num(a,1),num(a,2),a[3].as_str(),a[4].as_str(),stab(&a[5]),a[6].as_f64(),a[7].as_f64(),a[8].as_f64(),None)),
+        // (price, noiYr, lev, condition, klass, stab, guarantor's net worth, unused, appraisal): the note, or null
+        "originate"=>json!(balloon::originate(g,&sheet(key),num(a,0),num(a,1),num(a,2),a[3].as_str().into(),a[4].as_str(),stab(&a[5]),a[6].as_f64(),None,a[8].as_f64(),None)),
         // a purchase of `deeds` (bbl, price) counted towards the open 1031s
         "exchangeReplacement"=>{
             let deeds:Vec<(String,f64)>=serde_json::from_value(a[0].clone()).expect("deeds");

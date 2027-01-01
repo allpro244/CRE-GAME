@@ -343,7 +343,7 @@ pub fn use_cost_psf(u: usize, floors: f64, plate_sf: f64, gsf: f64) -> f64 {
 }
 /// `use_cost_psf`, its floor's `size_cost` at hand.
 #[inline]
-pub(super) fn use_cost_sized(u: usize, floors: f64, sized: f64, gsf: f64) -> f64 {
+pub(crate) fn use_cost_sized(u: usize, floors: f64, sized: f64, gsf: f64) -> f64 {
     let c = HARD_COST_PSF[u] * construction_type_mult(u, floors) * height_cost(u, floors) * sized;
     if u == INDUSTRIAL && floors > 1.0 && gsf > 0.0 { c + STOCK_SLAB_PSF * (1.0 - 1.0 / floors) + FREIGHT_LIFT / gsf } else { c }
 }

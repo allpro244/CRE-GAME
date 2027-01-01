@@ -26,6 +26,7 @@ import { NetWorthCard } from "@/ui/why/NetWorthWhy";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, readsMissed, withReadStatus } from "@/iface/runtime";
+import { Mark } from "@/ui/kit/Mark";
 import "@/ui/vitals/vitals.css";
 
 /** What to call each room in the Back button. Built from the nav itself so a
@@ -435,7 +436,7 @@ export default function TopBar() {
     (game.loc?.balance ?? 0) > 0 && { id: "loc", label: "Line of credit", value: `${usd(game.loc!.balance)} drawn`, note: `${locRate(game).toFixed(2)}%`, go: () => setPage("debt", "Line of credit") },
     !!game.fund && !game.fund.settled && { id: "fund", label: "Fund cash", value: usd(game.fund.cash), go: () => setPage("investors", "Funds") },
     !!standing && { id: "rank", label: "Rank", value: `${standing.rank} of ${standing.of}`, note: dRank !== 0 && `${dRank > 0 ? "up" : "down"} ${Math.abs(dRank)}`, go: () => { openViewOn("players", "street"); setPage("players"); } },
-    occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => setPage("leasing") },
+    occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => { openViewOn("leasing", "vacant"); setPage("leasing"); } },
     { id: "jobs", label: "Jobs", value: game.econ.phase, go: () => setPage("economy") },
     // (a long address on the Back button takes its place on a narrow bar)
     { id: "rate", label: "Base rate", value: pct(game.econ.indexRate), note: dRateBp !== null && `${dRateBp > 0 ? "+" : ""}${dRateBp} bps in 12 mo`, go: () => setPage("economy") },
@@ -448,7 +449,7 @@ export default function TopBar() {
         {late && (
           <div className="bar-name">
             <span className="bar-name-game">Broadway &amp; Wall</span>
-            {game?.firm && <span className="bar-name-firm">{[game.firm.name, manifest?.city ?? currentCity(), game.setup?.sandbox && "Sandbox"].filter(Boolean).join(", ")}</span>}
+            {game?.firm && <span className="bar-name-firm"><Mark kind="you" name={game.firm.name} />{[game.firm.name, manifest?.city ?? currentCity(), game.setup?.sandbox && "Sandbox"].filter(Boolean).join(", ")}</span>}
           </div>
         )}
         {game && <BackButton />}

@@ -70,8 +70,8 @@ export declare function demandLinear(demandScore: number): number;
  * ordinary address", the station premium, the doubled neighbourhood), and the
  * log-odds slope at 50 is 4/100 — so at a mid-town address a point of drift
  * is still a point of demand, and at the edges each point buys less. 45 + 20
- * lands at 64.6 instead of 65; 80 + 20 lands at 89.9 instead of 100; 100 is
- * approached and never reached. The floor is treated the same way, for the
+ * lands at 64.6 instead of 65; 80 + 20 lands at 89.9 instead of 100. An address
+ * that opens at 99.5 or less never reaches 100, and one that opens there stays. The floor is treated the same way, for the
  * same reason.
  *
  * Only the EMERGENT part bends. `blockA` is the generator's permanent day-one
@@ -1518,7 +1518,7 @@ export declare function heightCapFloors(datum: number, maturity: number, econ: E
     lotFront?: number;
     lotDepth?: number;
 }, use?: BuiltClass): number;
-/** A map lens's value for every lot at once (land, zoning, vacancy): engine-rs actions/valuereads.rs lensValues. */
+/** A map lens's value for every lot at once (value, land, zoning, vacancy): engine-rs actions/valuereads.rs lensValues. */
 export declare function lensValues(s: GameState, lens: string): Record<string, number>;
 export declare function resolveRec(parcels: Record<string, ParcelRecord>, s: GameState, bbl: string): ParcelRecord | null;
 export declare function mergedTouched(): void;

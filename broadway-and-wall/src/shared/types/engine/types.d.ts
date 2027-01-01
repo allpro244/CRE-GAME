@@ -1148,6 +1148,8 @@ export interface Holding {
             /** Why it is held: what stopped the closing. */
             heldWhy?: string;
             contract?: boolean;
+            /** the months it needs to close once you accept (engine-rs month/closing.rs closing_months) */
+            closeM?: number;
             pkg?: boolean;
             max?: number;
             cover?: {
@@ -1998,11 +2000,27 @@ export interface PortfolioSale {
         limit?: number;
         /** Your price, once it has turned it down: its bid is final and does not outlast its date. */
         refused?: number;
+        /** The months it needs to close once you accept (engine-rs month/closing.rs closing_months). */
+        closeM?: number;
+        /** You accepted it: the month it closes. */
+        signedM?: number;
+        /** Signed: its closing fell through once, and it has one month more. Not signed: it meets your accept price and your broker did not sign it. */
+        held?: boolean;
+        /** Why it is held. Signed: what stopped the closing, a sentence. Not signed: why your broker left it for your signature, as words that follow "but". */
+        heldWhy?: string;
     }[];
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
     /** Firms that turned your price down, and that price: each is back only when it would pay it, or your ask where that is now less. */
     passed?: Record<string, number>;
+    /** "marketed": every buyer, at the fee one marketed building pays. "quiet": off market, one buyer at a time, at the quiet rate. Absent: an unsolicited bid, or a package from an older save; shown to every buyer, at the quiet rate. */
+    mode?: "marketed" | "quiet";
+    /** What your broker may sign or turn down without you, as on one building's listing. */
+    instructions?: SaleInstructions;
+    /** 1 once best and final is called, until a new bidder comes. */
+    round?: number;
+    /** Firms whose bid your broker turned down, whose quiet bid you let run out, or that left the best and final round, and the price each stood at: each is back only with more. */
+    declined?: Record<string, number>;
 }
 /** A change in a building's appraisal by where it came from: the market, its leases, its condition, and the price paid against its first appraisal (under 0: paid over it). */
 export interface ApprMove {
@@ -2042,6 +2060,8 @@ export interface Bid {
     expiresM?: number;
     /** Its best and final: no more counters to it. */
     final?: boolean;
+    /** The months it needs to close once you accept (engine-rs month/closing.rs closing_months). */
+    closeM?: number;
     /** It meets your limit, but closing it would leave you short, so your broker did not sign (sales.rs broker_answers). */
     held?: boolean;
     /** What the building was to the buyer when it bid (sales.rs bid_read): a year's income before tax in place and at market rents, repairs due, the loan rate in percent, the most lenders lend. `m`: the month it priced it. */
@@ -2116,6 +2136,8 @@ export interface Approach {
     est?: { v: number; noi: number };
     /** The month it ended the talks. The books it showed, its price and your last bid stay on the record. */
     endM?: number;
+    /** You left the talks yourself (`endM`): its price stands to its own date, and a call before then picks up where you left off. */
+    left?: boolean;
     /** The month it showed its books, where that was an earlier call than this one (`q`). */
     seenM?: number;
     ask?: number;
@@ -5633,12 +5655,14 @@ export interface GameState {
     blockD: Record<string, number>;
     /** the day-one reconciliation between what is standing and what gravity said. PERMANENT. */
     blockA?: Record<string, number>;
-    /** the emergent drift since 2000: what has been built, who is hiring, what opened. */
+    /** the drift since 2000: who walks by from work, home and the shops, against the opening, less what the buildings the town opened with gained on average */
     blockE?: Record<string, number>;
-    /** the people within a walk of each block, working or living there (demand.ts) — a shop's catchment (streetRolls.ts) */
+    /** the people working or living near each block, nearer ones counting for more (demand.rs) — a shop's catchment (streetRolls.ts) */
     blockFoot?: Record<string, number>;
-    /** a block's employment advantage in demand points — its trades against the city's */
-    blockJ?: Record<string, number>;
+    /** the footfall round each block the day the game opened: trips a weekday going by each 100 m, from offices and sheds, from homes and from shops. What blockE is measured from */
+    blockOpen?: Record<string, [number, number, number]>;
+    /** the last ten points of demand the news told for each block of yours: 2 for 20 up, -1 for 10 down */
+    blockSaid?: Record<string, number>;
     /**
      * Civic works. A station, a park, a bridge — rumoured first, argued over,
      * funded, opened; the ground reprices at each step, and buying on the rumour

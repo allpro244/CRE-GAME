@@ -25,7 +25,7 @@ import { groundLeaseQuote, mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoo
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
-import { usd, sf } from "@/ui/format";
+import { floorsOf, usd, sf } from "@/ui/format";
 import { clearBill } from "@/ui/rebuild";
 import { whyNoRaze } from "@/ui/panels/file/read";
 import { EXTENSIONS_MAX, LATE_EXTENSION, OVER_WORTH, defaultedLoan, overWorth } from "@/ui/advisor";
@@ -568,7 +568,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   if (read.winner === "builder" && s) {
     return (
       <div className="grid">
-        <Row k="Priced as" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors`} strong />
+        <Row k="Priced as" v={`${USE_LABEL[s.use] ?? s.use}, ${floorsOf(s.floors)}`} strong />
         <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />
         <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />
         <Row k="A builder pays" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf`} />
@@ -818,10 +818,10 @@ function LandDeskLive({ bbl }: { bbl: string }) {
           <Row k="Leased fee value" v={usd(fee)} strong />
           <Row k="Reversion" v={`${monthLabel(gl.endM)}, ${yrsLeft.toFixed(0)} yr`} />
           {job && !gl.builtM && (
-            <Row k="Under construction" v={`${job.floors} floors, ${USE_WORD[job.use as keyof typeof USE_WORD] ?? job.use}, delivers ${monthLabel(job.deliverM)}`} />
+            <Row k="Under construction" v={`${floorsOf(job.floors)}, ${USE_WORD[job.use as keyof typeof USE_WORD] ?? job.use}, delivers ${monthLabel(job.deliverM)}`} />
           )}
           {gl.builtM !== undefined && (
-            <Row k="Tenant's building" v={`${gl.floors ? `${gl.floors} floors` : "Built"}${gl.use ? `, ${USE_WORD[gl.use as keyof typeof USE_WORD] ?? gl.use}` : ""}, delivered ${monthLabel(gl.builtM)}`} />
+            <Row k="Tenant's building" v={`${gl.floors ? `${floorsOf(gl.floors)}` : "Built"}${gl.use ? `, ${USE_WORD[gl.use as keyof typeof USE_WORD] ?? gl.use}` : ""}, delivered ${monthLabel(gl.builtM)}`} />
           )}
         </div>
         <div className="hint">

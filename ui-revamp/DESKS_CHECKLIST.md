@@ -772,11 +772,10 @@ Neighbourhood (SH:270-316; hidden on your own standing building; from `blockRepo
 - [ ] **F** "Jobs" · `r.jobs` · SH:274
 - [ ] **F** "Residents" · `r.residents` · SH:275
 - [ ] **F** "Storefront" · `r.amenitySf` · SH:276
-- [ ] **F** "Since 2000": "±{n} demand" or "unchanged" · `r.drift` · SH:277-282
-- [ ] **F** "Hiring": "±{n} demand" or "in line with city" · `r.hiring` · SH:283-288
+- [ ] **F** "Demand since 2000": "{n} to {n}, heading to {n}" or "Unchanged at {n}" · `r.open`, `r.now`, `r.to` · `demandMove`
+- [ ] **F** "Demand drivers": "Workers +{n}, shoppers +{n}, citywide growth −{n}" · `r.why` · `demandDrivers`
 - [ ] **F** "Employment mix": "{n}% {trade}, …" · `r.trades` · SH:289
 - [ ] **F** "Transit": line name, kind, stage, opening, "+{n} at full value · {n}% priced in" · `r.line`, `game.lines`, `workStage` · SH:290-308
-- [ ] **F** Footer "Balanced block" or "Best use for block: {use}" · `r.balanced`, `r.wants` · SH:310-314
 
 Lessee improvement (PD:1011-1036; ground-leased and the lessee has built or is building)
 - [ ] **F** "Tenant" · `gl.tenant` · PD:1020
@@ -893,7 +892,7 @@ Six key figures (PO:150-188)
 - [ ] **F** "Occupancy": "{n}%"; sub "fully let · {sf} unlettable" / "{sf} let of {sf}" / "market estimate" · `occRead(rec, roll)` or `inPlace(...).occ` · PO:160-164
 - [ ] **F** "Rent vs market": "${n}"; sub "market ${n} · at market | over by {n}% | under by {n}%" or "market rent · no roll disclosed" · area-weighted `rentPsf` and `flatsRollPsf` against `useRentPsfYr` / `flatsMarkPsf` · PO:165-174
 - [ ] **F** "WALT": "{n} yrs" / "annual" / "—"; sub "{n} lease(s) · {n}% roll in 2 yrs" / "flats let on annual leases" / "no commercial leases" / "no roll disclosed" · `walt(roll, month)`, `rollShare` · PO:175-181
-- [ ] **F** "Demand": {n}; sub "▲ +{n} since {year}" / "▼ −{n} since {year}" / "steady since {year}" · "score {n}" · `demandNow`, `blockReport(...).drift`, `scoreParts(...).score` · PO:182-186
+- [ ] **F** "Demand": {n}; sub "▲ +{n} since {year}" / "▼ −{n} since {year}" / "steady since {year}" · "score {n}" · `demandNow`, `demandShift(blockReport(...))`, `scoreParts(...).score` · PO:182-186
 
 1 The building (PO:275-299)
 - [ ] **F** "Use" · `useLabel`, `mixLabel` · PO:277

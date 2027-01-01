@@ -77,7 +77,7 @@ pub mod bestloan;
 pub mod quote;
 pub mod ratecap;
 pub mod liquid;
-mod lendtape;
+pub(crate) mod lendtape;
 pub mod subject;
 pub mod owners;
 pub mod dealview;
@@ -1040,7 +1040,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&[e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, if e.distress { 1.0 } else { 0.0 }, fundraise::ff_available(s)]);
         }
         "tickFundRaise" => fundraise::tick_fund_raise(s),
-        "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
+        // (the last of the month's steps in which a lender or creditor takes a building: a package for sale is re-cut before you see it)
+        "insolvencyMonth" => lots::with_parcels(|p| { insolvency::insolvency_month(s, p); portfolio::drop_gone(s, p) }),
         "tickRaises" => lots::with_parcels(|p| raise::tick_raises(s, p)),
         "judgeGoal" => lots::with_parcels(|p| towngoals::judge(s, p)),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
@@ -1245,7 +1246,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let visit: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.to_string())
                 .chain(s.listings.iter().enumerate().filter(|(i, _)| i % 9 == 4).map(|(_, l)| l.bbl.clone())).collect();
             for b in &visit {
-                nums.push(room::closes_at(s, b));
+                nums.push(room::closes_at(s, b, None));
                 let by = room::in_hand_counts(s, Some(b));
                 for r in &live { nums.extend([room::deal_room(s, r, Some(b), None), room::deal_room(s, r, Some(b), Some(&by))]); }
             }

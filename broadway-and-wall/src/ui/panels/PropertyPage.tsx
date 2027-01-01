@@ -14,7 +14,7 @@ import { walt, unitStatus } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { fundableNow } from "@/iface/gen/credit";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
-import { cover, usd, sf, pctSigned } from "@/ui/format";
+import { floorsOf, cover, usd, sf, pctSigned } from "@/ui/format";
 import { syndicateView } from "@/iface/gen/syndicate";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { KeyFigures, PropertyMemo } from "@/ui/panels/PropertyOverview";
@@ -225,7 +225,7 @@ export function PropertyPage() {
               if (r) f.push({ k: "Equity multiple", gloss: "equity multiple", v: `${r.multiple.toFixed(2)}x${r.irr !== null ? `, IRR ${pctSigned(r.irr)}` : ""}, before tax`, bad: r.multiple < 1 });
             }
             if (leasedFee && rec.bldgArea > 0 && game.groundLeases?.[bbl]) {
-              f.push({ k: "Ground tenant", v: `${game.groundLeases[bbl].tenant}, ${game.groundLeases[bbl].floors ?? rec.floors} floors, ${sf(rec.bldgArea)}` });
+              f.push({ k: "Ground tenant", v: `${game.groundLeases[bbl].tenant}, ${floorsOf(game.groundLeases[bbl].floors ?? rec.floors)}, ${sf(rec.bldgArea)}` });
             }
             return f.map((x, i) => (
               <span key={i} className="prop-fact">
@@ -299,7 +299,7 @@ export function PropertyPage() {
         <div className="page-section">
           <div className="page-section-head">{dev.mode === "reuse" ? "Conversion under way" : "Under construction"}</div>
           <div className="grid">
-            <Row k="Building" v={`${devUseLabel(dev.use, dev.mix, dev.floors)}, ${sf(dev.sf)}, ${dev.floors} floors`} strong />
+            <Row k="Building" v={`${devUseLabel(dev.use, dev.mix, dev.floors)}, ${sf(dev.sf)}, ${floorsOf(dev.floors)}`} strong />
             {dev.bts && (
               <Row k="Build-to-suit tenant"
                 v={`${dev.bts.name}, ${sf(dev.bts.sf)} at $${dev.bts.rentPsf.toFixed(2)}/sf, ${Math.round(dev.bts.termM / 12)} yr`}

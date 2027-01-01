@@ -64,26 +64,28 @@ fn reads(s: &GameState, put: &mut impl FnMut(u64) -> bool) -> bool {
 }
 
 thread_local! {
-    /// The game `still` holds (its address) and which hold it is; the holds given out so far.
-    static HELD: Cell<(usize, u64)> = const { Cell::new((0, 0)) };
+    /// The game `still` holds (its address, and that of its firms) and which hold it is; the holds given out so far.
+    static HELD: Cell<(usize, usize, u64)> = const { Cell::new((0, 0, 0)) };
     static HOLDS: Cell<u64> = const { Cell::new(0) };
 }
 /// Nothing writes the game while this stands: it borrows it, so the compiler says so. The tape is compared with the game
 /// once in that time and not at every ask.
-pub(super) struct Still<'a>((usize, u64), std::marker::PhantomData<&'a GameState>);
+pub(super) struct Still<'a>((usize, usize, u64), std::marker::PhantomData<&'a GameState>);
 impl Drop for Still<'_> { fn drop(&mut self) { HELD.set(self.0); } }
 pub(super) fn still(s: &GameState) -> Still<'_> {
     let (was, at) = (HELD.get(), s as *const GameState as usize);
-    if was.0 != at { HOLDS.set(HOLDS.get() + 1); HELD.set((at, HOLDS.get())); }
+    if was.0 != at { HOLDS.set(HOLDS.get() + 1); HELD.set((at, s.rivals.as_ptr() as usize, HOLDS.get())); }
     Still(was, std::marker::PhantomData)
 }
+/// The hold these firms stand under, as the held game's (0: under none).
+pub(crate) fn hold_on(rivals: &[crate::state::types::Rival]) -> u64 { match HELD.get() { (_, at, n) if at == rivals.as_ptr() as usize => n, _ => 0 } }
 
 /// The tape for the game as it stands. None where a lender's price is not on the books (it is then worked out of more
 /// of the game than `reads` lists): the caller works everything out afresh.
 pub(super) fn tape(s: &GameState) -> Option<Rc<Tape>> {
     // the last tape, and the hold it was compared under (0: under none)
     thread_local! { static LAST: RefCell<(Option<Rc<Tape>>, u64)> = const { RefCell::new((None, 0)) }; }
-    let hold = match HELD.get() { (at, n) if at == s as *const GameState as usize => n, _ => 0 };
+    let hold = match HELD.get() { (at, _, n) if at == s as *const GameState as usize => n, _ => 0 };
     LAST.with(|last| {
         let (last, under) = &mut *last.borrow_mut();
         if let Some(t) = last.as_ref() {

@@ -490,7 +490,7 @@ and promised the second in
 As its lending runs ahead of the calendar its rates go up, by 0.35 points with the limit used: the two came
 down ["30 to 40 basis points"](https://www.wealthmanagement.com/financial-planning/freddie-fannie-offer-more-competitive-loan-terms-after-re-set-lending-caps)
 when their limits were reset in 2019. The straight line between is a judgement. Past the limit it lends no
-more until January, and a renewal counts as a new loan. Every source is in `aptcap.rs`.
+more until January. Each loan counts as it closes, whoever borrows, and a renewal counts as a new loan. Every source is in `aptcap.rs`.
 
 **One rulebook for every borrower.** You, the firms and the private owners
 meet the same tests at a lender. The code for each is in one place.

@@ -196,7 +196,8 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
         r.yrStressMax = Some(JsNum(max(r.yrStressMax.map_or(0.0, |v| v.0), r.stressMs.map_or(0.0, |v| v.0))));
     }
     let ext: Vec<String> = s.rivals[i].extendedTo.as_ref().map_or(Vec::new(), |e| e.0.iter().map(|(k, _)| k.clone()).collect());
-    let noi_of = |b: &str| mo.by.iter().find(|x| x.0 == b).map_or(0.0, |x| x.2);
+    let by = super::firmbills::Along::default();
+    let noi_of = |b: &str| by.find(&mo.by, |x| &x.0, b).map_or(0.0, |x| x.2);
     let extended = |b: &str| ext.iter().any(|x| x == b);
     let id = s.rivals[i].id.clone();
     // It asks its partners before it misses a payment: a call goes out when the money runs short, and a loan is late only

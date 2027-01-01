@@ -571,6 +571,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
         row.spread = Some(JsNum(fixed(row.ratePct.0 - idx, 2)));
         row.cap = Some(ratecap::running(s, origin_m, origin_m + d.term_m).into());
     }
+    if origin_m == s.month.0 { super::aptcap::lent(s, &d.lender, total * row.share.map_or(1.0, |v| v.0)); }
     s.cityLoans.as_mut().unwrap().set(bbl, row);
     sync_debt(s, i);
     let rec = s.rivals[i].creditRec.take();
@@ -808,7 +809,8 @@ pub fn pay_on(x: &mut CityLoan, paid: f64) {
 pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(String, f64)], noi_of: &dyn Fn(&str) -> f64, extended: &dyn Fn(&str) -> bool) {
     let id = s.rivals[i].id.clone();
     let keys: Vec<String> = room::loans_of(s, &id).into_iter().map(|(k, _)| k.clone()).collect();
-    let svc_of = |b: &str| by_row.iter().find(|x| x.0 == b).map(|x| x.1);
+    let along = super::firmbills::Along::default();
+    let svc_of = |b: &str| along.find(by_row, |x| &x.0, b).map(|x| x.1);
     let cover = |b: &str| noi_of(b) / 12.0 / max(1.0, svc_of(b).unwrap_or(1.0));
     let mut missed: Vec<(String, f64)> = Vec::new();
     if shortfall > 0.0 {

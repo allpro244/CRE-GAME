@@ -1,8 +1,10 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { Econ } from "@/shared/engineTypes";
 import { useStore } from "@/state/store";
+import { liveDemand } from "@/shared/liveDemand";
 import { monthLabel } from "@/shared/types";
 import { mindOf } from "@/iface/gen/firmMind";
+import { blockReport } from "@/iface/gen/demand";
 import type { BuiltClass, EconHistoryPoint } from "@/shared/engineTypes";
 import { chairStance } from "@/iface/gen/market";
 import { SECTOR_LABEL } from "@/shared/market";
@@ -19,6 +21,7 @@ import { whyGet } from "@/iface/gen/why";
 import { MarketsToday } from "@/ui/panels/markets/Today";
 import { MarketTab } from "@/ui/panels/markets/MarketTab";
 import { MarketsMoney } from "@/ui/panels/markets/Money";
+import { MarketsConstruction } from "@/ui/panels/markets/Construction";
 import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
@@ -306,8 +309,8 @@ export function CentralBankBox() {
 const CLASSES_ALL = ["office", "retail", "multifamily", "industrial"] as const;
 
 /** The Markets sub-tabs (ui-revamp/MARKETS_PLAN.md, M5). */
-type Stance = BuiltClass | "today" | "land" | "money" | "town";
-const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town"];
+type Stance = BuiltClass | "today" | "land" | "money" | "town" | "building";
+const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "town", "building"];
 
 export function EconomyPage() {
   useNativeReads();
@@ -420,6 +423,7 @@ export function EconomyPage() {
           { id: "land", label: "Land" },
           { id: "money", label: "Capital markets" },
           { id: "town", label: "Economy" },
+          { id: "building", label: "Construction" },
         ]}
       />
       {/* (each of its views opens with its figures in, as the page does) */}
@@ -435,6 +439,10 @@ export function EconomyPage() {
       {sel === "money" && <>
         {spanSwitch()}
         <MarketsMoney all={span === "all"} openCapital={() => useStore.getState().setPage("debt")} />
+      </>}
+      {sel === "building" && <>
+        {spanSwitch()}
+        <MarketsConstruction all={span === "all"} />
       </>}
       {sel === "town" && <>
         {spanSwitch()}
@@ -598,12 +606,24 @@ const STAGE: Record<ReturnType<typeof workStage>["word"], string> = { open: "Ope
 function TownWorks() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
-  const emergent = Object.values(game.blockE ?? {});
-  if (!emergent.length) return null;
-  const max = Math.max(...emergent.map((d) => Math.abs(d)));
-  const spread = Math.max(...emergent) - Math.min(...emergent);
+  const parcels = useStore((s) => s.parcels)!;
+  // each block's score now less its score the month the game opened, over its lots
+  const moved = useMemo(() => {
+    const by = new Map<string, [number, number]>();
+    for (const r of Object.values(parcels)) {
+      const a = by.get(r.block) ?? [0, 0];
+      a[0] += liveDemand(game, r.demandScore, r.block) - liveDemand({ blockD: game.blockA, blockA: game.blockA }, r.demandScore, r.block);
+      a[1] += 1;
+      by.set(r.block, a);
+    }
+    return [...by.values()].map(([d, n]) => Math.round(d / n));
+  }, [parcels, game]);
+  if (!moved.length) return null;
+  const up = Math.max(0, ...moved), down = Math.max(0, ...moved.map((d) => -d));
   const lines = game.lines ?? [];
   const proposed = lines.some((l) => workStage(game.month, l).word === "rumoured");
+  // the points of score it is worth on its own block, as that block's page says
+  const worth = (l: (typeof lines)[number]) => { const w = blockReport(game, parcels, l.id, l.bbl ?? "")?.line; return Math.round(w?.name === l.name ? w.pts : l.pts); };
   return (
     <div className="tb-group" style={{ marginTop: 8 }}>
       {lines.length > 0 && (
@@ -619,7 +639,7 @@ function TownWorks() {
                   <td>{STAGE[st.word]}{st.word === "rumoured" && l.rumorM !== undefined ? ` ${monthLabel(l.rumorM)}` : st.word === "funded" ? ` ${monthLabel(l.annM)}` : ""}</td>
                   <td className="n">{st.word === "rumoured" ? `Hearing ${monthLabel(l.annM)}` : ""}</td>
                   <td className="n">{st.word === "rumoured" ? "" : monthLabel(l.openM)}</td>
-                  <td className="n">+{l.pts} pts</td>
+                  <td className="n">+{worth(l)} pts</td>
                   <td className="n">{Math.round(st.priced * 100)}%</td>
                 </tr>
               );
@@ -632,9 +652,10 @@ function TownWorks() {
       <table className="tb">
         <thead><tr><th>Block demand, 0 to 100</th><th className="n">Since 2000</th></tr></thead>
         <tbody>
-          <tr><td>Blocks changed</td><td className="n">{emergent.length}</td></tr>
-          <tr><td>Largest change</td><td className="n">{max.toFixed(0)} pts</td></tr>
-          <tr><td>Best vs worst</td><td className="n">{spread.toFixed(0)} pts</td></tr>
+          <tr><td>Blocks up 5 pts or more</td><td className="n">{moved.filter((d) => d >= 5).length}</td></tr>
+          <tr><td>Blocks down 5 pts or more</td><td className="n">{moved.filter((d) => d <= -5).length}</td></tr>
+          <tr><td>Largest gain</td><td className="n">{up > 0 ? `+${up} pts` : "None"}</td></tr>
+          <tr><td>Largest loss</td><td className="n">{down > 0 ? `−${down} pts` : "None"}</td></tr>
         </tbody>
       </table>
     </div>

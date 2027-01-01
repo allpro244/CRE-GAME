@@ -38,7 +38,11 @@ const NEAR_PP: f64 = 0.35;
 
 fn agency(l: &Lender) -> bool { l.kind == LenderKind::Agency }
 /// What this lender may still lend this year; any other lender's year has no limit.
-pub fn left(l: &Lender) -> f64 { l.yearCap.as_ref().map_or(f64::INFINITY, |y| max(0.0, y.cap.0 - y.made.0)) }
+pub fn left(l: &Lender) -> f64 { l.yearCap.as_ref().map_or(f64::INFINITY, |y| max(0.0, y.cap.0 - y.made.0 - y.since.0)) }
+/// A loan closes, whoever borrows: what its lender has left this year falls by it there and then.
+pub(super) fn lent(s: &mut GameState, lender: &str, amount: f64) {
+    if let Some(y) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == lender)).and_then(|l| l.yearCap.as_mut()) { y.since.0 += round(amount); }
+}
 /// What a limit running short adds to its rates this month, in points.
 pub(super) fn near(l: &Lender) -> f64 { l.yearCap.as_ref().map_or(0.0, |y| y.near.0) }
 
@@ -71,8 +75,9 @@ pub(super) fn month(s: &mut GameState) {
     let was = s.lenders.as_ref().unwrap()[i].yearCap.clone();
     let y = match was {
         Some(mut y) => {
-            let (mut made, mut town) = (0.0, 0.0);
-            apartment_loans(s, &mut |who, m, v| if m == now - 1.0 { town += v; if who == name { made += v; } });
+            let (mut made, mut town, mut since) = (0.0, 0.0, 0.0);
+            apartment_loans(s, &mut |who, m, v| if m == now - 1.0 { town += v; if who == name { made += v; } } else if m == now && who == name { since += v; });
+            y.since = JsNum(round(since));
             y.made = JsNum(y.made.0 + round(made));
             y.town = JsNum(y.town.0 + round(town));
             if into == 0.0 {
@@ -90,7 +95,7 @@ pub(super) fn month(s: &mut GameState) {
                 let back = ((january - 1.0 - m) / 12.0).floor();
                 if back < YEARS as f64 { years[YEARS - 1 - back as usize] += v; }
             });
-            LenderYearCap { cap: JsNum(0.0), made: JsNum(round(made)), town: JsNum(round(town)), years: years.iter().map(|v| JsNum(round(v / prices))).collect(), near: JsNum(0.0) }
+            LenderYearCap { cap: JsNum(0.0), made: JsNum(round(made)), since: JsNum(0.0), town: JsNum(round(town)), years: years.iter().map(|v| JsNum(round(v / prices))).collect(), near: JsNum(0.0) }
         }
     };
     let usual = y.years.iter().fold(0.0, |a, v| a + v.0) / max(1.0, y.years.len() as f64) * prices;

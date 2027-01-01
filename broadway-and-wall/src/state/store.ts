@@ -16,6 +16,7 @@ import { letterSigned } from "@/state/leaseNews";
 import { marketTurn, monthLines, newDeliveries, newExits, newsLine, saidLines, type NewsRow } from "@/state/monthNews";
 import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
+import { newLook } from "@/ui/look";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { routeAttention } from "@/ui/attentionRoute";
@@ -29,7 +30,7 @@ import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/i
 import { fileTaxAppeal } from "@/iface/gen/tax";
 import { buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff } from "@/iface/gen/notes";
 import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote } from "@/iface/gen/privateCredit";
-import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/iface/gen/portfolio";
+import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio, setPortfolioInstructions, counterAllPortfolio, portfolioBestAndFinal, declinePortfolioBid } from "@/iface/gen/portfolio";
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
@@ -54,7 +55,8 @@ import { firmYear, grew, lastYear, yearsAtRank } from "@/shared/years";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
-import { loadSave, saveGame, listSaves, deleteSave, keepTownBeside, hasCuts, peekSave, saveRecord, type SaveMeta, type SaveTown } from "@/state/saves";
+import { newsWaiting, putAway, withoutNewsAway } from "@/state/newsAway";
+import { loadSave, saveGame as writeSave, listSaves, deleteSave, keepTownBeside, hasCuts, peekSave, saveRecord, type SaveMeta, type SaveTown } from "@/state/saves";
 import { keepOf, keepTown, lotsChanged, sameLots, townOf, type TownKeep } from "@/state/townKeep";
 import { REGION_SAVE_REFUSAL, versionRefusal } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
@@ -74,7 +76,7 @@ import { landRun, POOL } from "@/state/moneyAhead";
 import type { MoneyCard, MonthNote } from "@/state/moneyCards";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
-export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
+export type Lens = "none" | "value" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
@@ -217,6 +219,8 @@ interface AppState {
    * the snoozes.
    */
   cardSeen: string[];
+  /** The ids of the alerts put away (state/newsAway.ts). */
+  newsAway: number[];
   markCardSeen: (key: string) => void;
   fps: number;
   /** How long the last month took, start to on-screen, ms (the performance panel). */
@@ -251,7 +255,7 @@ interface AppState {
   dismissMoneyCard: (key: string) => void;
   /** Non-blocking delivery ceremony payload. */
   deliveryCeremony: {
-    bbl: string; address: string; use: string; sf: number; value?: number; rival?: boolean;
+    bbl: string; address: string; use: string; sf: number; floors?: number; value?: number; rival?: boolean;
     /** Who built it, when that was not you. */
     builder?: string;
     /** Your own delivery: the all-in basis the holding now carries, and the lease-up read. */
@@ -450,15 +454,11 @@ interface AppState {
   /**
    * MARK THE OLDEST INTERRUPTION READ.
    *
-   * The engine pushes onto `game.alerts` and the UI drains it one at a time —
-   * the whole of the contract, from this side. It is a `shift`, not a filter by
-   * id, because the modal shows the oldest and there is exactly one on screen:
-   * anything cleverer would be a second opinion about which alert the player is
-   * looking at, and the two could disagree.
+   * The engine pushes onto `game.alerts` and the modal shows the oldest one not put away: there is exactly one on
+   * screen. What is put away is noted beside the game (state/newsAway.ts), which stays the same game to the engine.
    *
    * It goes through the store rather than `useStore.setState` at the call site
-   * because dismissing has to STICK — an alert read and then reloaded past is a
-   * bank failure the player is never told about again.
+   * because dismissing has to STICK: a save is written without it, so a card read does not come back with a load.
    */
   /** Put away the alert on screen (`id`: the first one, noted at the click). */
   dismissAlert: (id?: number) => void;
@@ -550,11 +550,18 @@ interface AppState {
   extendLease: (bbl: string, idx: number, who?: string) => void;
   cureDefault: (bbl: string) => void;
   serviceWorkout: (bbl: string, on: boolean) => void;
-  sellPortfolio: (bbls: string[], ask: number) => void;
+  sellPortfolio: (bbls: string[], ask: number, mode?: "marketed" | "quiet", instructions?: import("@/shared/types/engine/types").SaleInstructions) => void;
+  /** Your broker's limits on the package for sale; null withdraws them. */
+  setPackageInstructions: (instructions: import("@/shared/types/engine/types").SaleInstructions | null) => void;
+  /** One price to every bidder for the package that can still be countered. */
+  counterPackageAll: (price: number) => void;
+  packageBestAndFinal: () => void;
   repricePortfolioSale: (ask: number) => void;
   /** `who` is the bidder, by name: a place in the list may be someone else's by the time it is answered. */
   counterPortfolioBid: (price: number, who: string) => void;
   acceptPortfolio: (who: string) => void;
+  /** Turns down the one buyer of a package offered off market; the next has its turn. */
+  declinePortfolioBid: (who: string) => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -763,9 +770,13 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
   // it is worth against what it cost, rather than a bare address.
   const candidates = [...player, ...rival].filter((b) => parcels && deliveryWorthCeremony(next, parcels, b));
   const mine = candidates.filter((b) => player.includes(b));
+  // in the new look its own card says all of this (FrontPage.tsx BuildingOpened), and with those off a green line does
+  const { alertsOff, mutedAlerts } = useStore.getState();
+  const told = (b: string) => newLook() && !alertsOff && !mutedAlerts.includes("delivered") && !!next.alerts?.some((a) => a.kind === "delivered" && a.bbl === b);
   // each of yours has a card, one behind the other; of the street's, only the first, and only with none of yours
-  const cards = (mine.length ? mine : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
-  const small = player.filter((b) => !mine.includes(b)).flatMap((own) => {
+  const cards = (mine.length ? (newLook() ? [] : mine) : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
+  const late = newLook();
+  const small = player.filter((b) => (late ? !told(b) : !mine.includes(b))).flatMap((own) => {
     const oh = next.holdings[own];
     if (!oh || !parcels) return [];
     return [{ key: `built:${own}`, built: true, bbl: own, title: resolveRec(parcels, next, own)?.address ?? own, sub: `Appraised ${usdShort(ownedHoldingValue(next, parcels, oh))}, cost ${usdShort(oh.costBasis)}` }];
@@ -776,12 +787,12 @@ function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | n
     return { deliveryCeremony: all[0], deliveriesWaiting: all.slice(1) };
   }));
   // (one with a card in the middle of the screen is told there and nowhere else)
-  const rows: NewsRow[] = [...small, ...(cardsOpen() ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
+  const rows: NewsRow[] = [...small, ...(cardsOpen() || late ? [] : mine.map((b) => ({ key: `built:${b}`, built: true, bbl: b, title: (parcels && resolveRec(parcels, next, b)?.address) || "Your building" })))];
   if (rows.length) out.push(() => tellNews(rows));
   return out;
 }
 /** What the card for a finished building says. */
-function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, mine: boolean): NonNullable<AppState["deliveryCeremony"]> {
+export function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, mine: boolean): NonNullable<AppState["deliveryCeremony"]> {
   const rec = parcels ? resolveRec(parcels, next, bbl) : null;
   const built = next.built?.[bbl];
   const h = next.holdings[bbl];
@@ -801,6 +812,7 @@ function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, m
     address: rec?.address ?? bbl,
     use: built?.class ?? rec?.class ?? "building",
     sf: built?.bldgArea ?? rec?.bldgArea ?? 0,
+    floors: built?.floors ?? rec?.floors,
     rival: !mine,
     builder: mine ? undefined : next.rivals.find((r) => r.name === (next.propertyLog?.[bbl] ?? []).filter((e) => e.kind === "delivered").pop()?.party)?.name,
     value, basis, monthsToLet, letPct,
@@ -997,7 +1009,7 @@ function deedIsYours(bbl: string): void {
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
   `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${!d.fundDeposit ? "" : d.fundDeposit >= d.deposit ? " by the fund" : `, ${usdShort(d.fundDeposit)} of it by the fund`}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file that still holds. */
-export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !(s.approaches[b] && s.month < reopensM(s.approaches[b])) && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
+export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b]?.left && !(s.approaches[b] && s.month < reopensM(s.approaches[b])) && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
@@ -1136,7 +1148,7 @@ async function enterTown(game: GameState, built: GeneratedCity): Promise<void> {
   // one change, not two: a save's split lots are drawn into the city before anyone is sent it
   useStore.setState({
     parcels, bbls: Object.keys(parcels), adjacency: built.adjacency as Adjacency, manifest: built.manifest as DataManifest, city: built,
-    game, yearReviewY: null,
+    game, newsAway: [], yearReviewY: null,
   });
   await cityUp();
   useStore.setState({ phase: "playing", building: null });
@@ -1263,6 +1275,8 @@ const saveErrText = (e: unknown): string => {
   if (typeof indexedDB === "undefined") return "storage is unavailable";
   return String((e as { message?: string } | null)?.message ?? e ?? "unknown error");
 };
+/** A save: the game without the news put away. */
+const saveGame: typeof writeSave = (slot, g, ...how) => writeSave(slot, withoutNewsAway(g, useStore.getState().newsAway), ...how);
 function runWriter() {
   if (writing) return;
   writing = true;
@@ -1401,7 +1415,7 @@ const AT_CLICK: Partial<Record<keyof AppState, (g: GameState, a: unknown[]) => u
   autoCaps: (g, [caps]) => [caps, g.autoCaps],
   buildingAutoCaps: (g, [bbl, caps]) => [bbl, caps, g.holdings[bbl as string]?.autoCaps],
   setBuyBox: (g, [b]) => [b, g.buyBox],
-  dismissAlert: (g) => [g.alerts?.[0]?.id],
+  dismissAlert: (g) => [newsWaiting(g, useStore.getState().newsAway)[0]?.id],
 };
 const leaseKey = (t: Tenant | undefined): string | undefined => t && `${t.fid ?? t.name}|${t.sf}|${t.startM}|${t.endM}`;
 const MOVED_MSG = "Those terms just changed. Review them and try again.";
@@ -1586,6 +1600,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   paletteOpen: false,
   docketSnooze: {},
   cardSeen: [],
+  newsAway: [],
   advancing: false,
   ticking: false,
   prevForDigest: null,
@@ -2227,20 +2242,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   dismissAlert: (id) => {
-    const { game } = get();
-    if (!game?.alerts?.some((a) => a.id === id)) return;
-    const next = { ...game, alerts: game.alerts.filter((a) => a.id !== id) };
-    set({ game: next });
-    void persist(next);
+    const { game, newsAway } = get();
+    if (id === undefined || !newsWaiting(game, newsAway).some((a) => a.id === id)) return;
+    set({ newsAway: putAway(newsAway, [id]) });
+    void persist(game!);
   },
 
   passAlerts: (stays, quiet) => {
-    const { game } = get();
-    const pass = (game?.alerts ?? []).filter((a) => !stays(a));
-    if (!game || !pass.length) return;
+    const { game, newsAway } = get();
+    const pass = newsWaiting(game, newsAway).filter((a) => !stays(a));
+    if (!pass.length) return;
     const told = quiet ? pass.filter((a) => !quiet(a)) : pass;
     set({
-      game: { ...game, alerts: game.alerts!.filter(stays) },
+      newsAway: putAway(newsAway, pass.map((a) => a.id)),
       ...(told.length ? { toast: { text: told.map((a) => a.title).join(". "), kind: "ok" as const, at: Date.now() } } : {}),
     });
   },
@@ -2581,6 +2595,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next = await gameAfter(setStanding, [game, o]);
     if (!next) return;
     set({ game: next });
+    if (o.counterWithin !== undefined && game.standing?.counterWithin === undefined) toast(`Your broker counters every offer at asking. You see offers within ${Math.round(o.counterWithin * 100)}%.`);
     void persist(next);
   },
 
@@ -2701,13 +2716,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // The workout desk. Three ways off the table that you choose; the fourth
   // happens to you if you choose none of them.
   // THE BUNDLE. One process, many deeds — see engine/portfolio.ts.
-  sellPortfolio: async (bbls, ask) => {
+  sellPortfolio: async (bbls, ask, mode, instructions) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(listPortfolio, [game, parcels, bbls, ask]);
+    const r = await runNow(listPortfolio, [game, parcels, bbls, ask, mode, instructions]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`${bbls.length} buildings listed as a package at ${usdShort(ask)}.`);
+    toast(`${bbls.length} buildings ${mode === "quiet" ? "offered off market" : "listed"} as a package at ${usdShort(ask)}.`);
     void persist(r.s);
   },
 
@@ -2718,6 +2733,36 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`The package is now listed at ${usdShort(ask)}.`);
+    void persist(r.s);
+  },
+
+  setPackageInstructions: async (instructions) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(setPortfolioInstructions, [game, instructions]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.portfolioSale?.instructions ? "Broker limits set on the package." : "Broker limits removed from the package.");
+    void persist(r.s);
+  },
+
+  counterPackageAll: async (price) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(counterAllPortfolio, [game, price]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "", r.s.portfolioSale?.bids.length ? undefined : "err");
+    void persist(r.s);
+  },
+
+  packageBestAndFinal: async () => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(portfolioBestAndFinal, [game, parcels]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.msg ?? "", r.s.portfolioSale?.bids.length ? undefined : "err");
     void persist(r.s);
   },
 
@@ -2742,7 +2787,17 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // a buyer that cannot close takes its bid with it: the state changed though nothing sold
     if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
-    toast(`Package sold.${moneyMoved(game, r.s)}`);
+    toast(r.msg ?? "Package under contract.");
+    void persist(r.s);
+  },
+
+  declinePortfolioBid: async (who) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(declinePortfolioBid, [game, who]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`${who} declined. Still for sale.`);
     void persist(r.s);
   },
 
@@ -3120,6 +3175,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
+    // signed today, paid for when the buyer is ready to close (sales.rs sign_offer)
+    const o = r.s.holdings[bbl]?.sale?.offer;
+    if (o?.contract) { toast(`Contract signed with ${o.from} at ${usdShort(o.price)}. Closes ${monthLabel(o.expiresM)}.`); void persist(r.s); return; }
     const n = r.s.exits?.length ?? 0;
     // The close sweeps idle cash against a drawn line, so the account's move
     // understates the proceeds by the paydown — added back. A vehicle deed's
@@ -3451,7 +3509,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], loiDrafts: {}, ...NOTHING_SAID });
+      set({ game: saved, selectedBBL: null, policyDraft: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], newsAway: [], loiDrafts: {}, ...NOTHING_SAID });
       unsaid = null;
       saidLines(monthLines());
       tierFlashed.clear();

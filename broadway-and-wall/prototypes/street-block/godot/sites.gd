@@ -34,10 +34,11 @@ const STILL_M := 500.0               # metres: what stands still is drawn in squ
 var W                                # the world (world.gd)
 var parts := {}                      # name -> [mesh, its own transform]
 var paint: StandardMaterial3D
+var moved := 0                      # how often a job has changed (car_walls.gd)
 var jobs := {}                       # bbl -> the job as it stands (raise)
 var still := {}                      # square -> {part -> MultiMeshInstance3D}
 var live := {}                       # bbl -> {part -> MultiMeshInstance3D}
-var _stale := {}                     # squares to lay out again
+var _stale := {}                     # squares to lay out again -> from which frame on
 var sun: DirectionalLight3D           # whose shadows count as seen (city.gd _shadow_step)
 var resting := false                 # the clock runs or a desk is open: only what is going up goes on
 var posed := false                   # a picture (the Build desk's block): nothing moves at all
@@ -528,6 +529,7 @@ func _others(j: Dictionary) -> void:
 
 
 func drop(bbl: String) -> void:
+	lifted.erase(bbl)
 	_by_lot.erase(bbl)
 	_held.erase(bbl)
 	_posed_at.erase(bbl)
@@ -551,8 +553,12 @@ func keep(dyn: Dictionary) -> void:
 
 # This job changed: its square is laid out again, not the whole town's kit (a month brings some thirty jobs, a few a frame).
 func _touch(j: Dictionary) -> void:
+	moved += 1
 	_near_at = Vector3.INF
-	_stale[_square(j)] = true
+	_live_due = true
+	# (in fast months a site or two a frame: those out of reach of a close look wait for each other)
+	var at := _square(j)
+	_stale[at] = mini(_stale.get(at, 1 << 40), 0 if posed or _near.has(j.bbl) else Engine.get_process_frames() + 6)
 
 
 # Places on the deck to work and to set things down: clear of its edge, the core and the mast.
@@ -907,7 +913,7 @@ func _frame_work(delta: float) -> void:
 		# up or down with what there is to do, so that a tall one takes no longer than a low one
 		j.shown = move_toward(j.shown, j.mast, delta * maxf(5.0, absf(j.mast - j.shown) * 0.9))
 		_live_due = true
-		if not _climbing(j) or not _near.has(bbl): _stale[_square(j)] = true      # (it stands: its mast is laid out with the rest)
+		if not _climbing(j) or not _near.has(bbl): _stale[_square(j)] = 0         # (it stands: its mast is laid out with the rest)
 	_step(delta)
 	_lower(delta)
 	_wreck(delta)
@@ -944,7 +950,7 @@ func _choose() -> void:
 	now.sort()
 	if now != _near:
 		for bbl in now + _near:      # (only the squares of those that begin or stop moving)
-			if jobs.has(bbl) and now.has(bbl) != _near.has(bbl): _stale[_square(jobs[bbl])] = true
+			if jobs.has(bbl) and now.has(bbl) != _near.has(bbl): _stale[_square(jobs[bbl])] = 0
 		_near = now
 
 
@@ -954,10 +960,13 @@ static func _square(j: Dictionary) -> Vector2i:
 
 # everything that does not move: the kit of every site, the masts, and whole cranes and crews of those far off
 func _stand_still() -> void:
-	_live_due = true
 	var lists := {}
-	for at in _stale: lists[at] = {}
-	_stale = {}
+	for at in _stale.keys():
+		if _stale[at] > Engine.get_process_frames(): continue
+		lists[at] = {}
+		_stale.erase(at)
+	if lists.is_empty(): return
+	_live_due = true
 	for bbl in jobs:
 		var j: Dictionary = jobs[bbl]
 		if not lists.has(_square(j)): continue
@@ -1063,9 +1072,9 @@ var steps := {}                      # bbl -> [the progress drawn, those still t
 var lifted := {}                     # bbl -> an MB: the newest floor, kept apart from the rest
 var _coming := []                    # [node, seconds]
 
-# world.gd set_dyn: this job was drawn at `was` and has got to `now`
+# world.gd set_dyn: this job had got to `was` and now to `now`. (Floors of the month before not seen yet come all at once: in fast
+# months they would add up, and the building fall ever further behind.)
 func went_on(bbl: String, was: float, now: float, floors: int, steel: bool) -> void:
-	if steps.has(bbl): was = steps[bbl][0]
 	steps.erase(bbl)
 	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 	if now <= was or lot.is_empty() or _early() or steps.size() >= 4 or not _seen(lot[0], RISE_M): return
@@ -1080,6 +1089,13 @@ func went_on(bbl: String, was: float, now: float, floors: int, steel: bool) -> v
 	if stops.size() > 4: stops = range(1, 5).map(func(i): return stops[stops.size() * i / 4 - 1])
 	if stops.size() < 2 and now - was < 0.004: return
 	steps[bbl] = [stops.pop_front(), stops, STEP_S]
+
+
+# A month on, and it looks no different: what is left to come of the month before comes now.
+func catch_up(bbl: String) -> void:
+	if not steps.has(bbl) or steps[bbl][1].is_empty(): return
+	steps.erase(bbl)
+	W._queue_cell(W.SITE + bbl)
 
 
 func drawn(bbl: String, prog: float) -> float:
@@ -1239,7 +1255,7 @@ func _lapse_show() -> void:
 	it.fresh = false
 	it.prog = lapse.prog
 	W.dyn[lapse.bbl] = it
-	W._queue_cell(W.SITE + lapse.bbl, not W.sites_up.has(lapse.bbl))      # (the hole before the block without the building)
+	W._queue_cell(W.SITE + lapse.bbl)
 
 
 func _lapse_step(delta: float) -> void:

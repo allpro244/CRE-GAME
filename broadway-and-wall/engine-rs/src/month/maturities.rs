@@ -364,9 +364,10 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let row = |s: &GameState| workout::row_on(s, &id, &bbl).cloned();
         let Some(x) = row(s) else { continue };
         if x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) { continue; }
-        if !s.rivals[i].bbls.iter().any(|b| b == &bbl) { continue; }
         let ext = s.rivals[i].extendedTo.as_ref().and_then(|e| e.get(&bbl)).map(|v| v.0);
         match ext { Some(e) => if month < e { continue; }, None => if month < x.maturityM.0 { continue; } }
+        // (the date first: it turns most rows away, and the deeds are a list to walk)
+        if !s.rivals[i].bbls.contains(&bbl) { continue; }
         let Some(rec) = town.rec(s, &bbl) else { continue };
         let mk = town.read(s, |lp, _, _| mark::mark_asset(s, lp, &s.rivals[i], &rec, true));
         let (v, noi) = (mk.v, mk.noi);

@@ -22,7 +22,8 @@ import { dscrNow, dscrNowLabel, lastNoi, lenderTest } from "@/ui/dscrNow";
 import { standingOf } from "@/ui/derive";
 import { buildModel } from "@/ui/vitals/Waterfall";
 import { useStore } from "@/state/store";
-import { usd, pct, sf } from "@/ui/format";
+import { floorsOf, usd, pct, sf } from "@/ui/format";
+import { openViewOn } from "@/ui/deskView";
 import { debtBook } from "./derive";
 
 export type DrillKey = "cash" | "debt" | "nw" | "cf" | "rank" | "occ" | "rate" | "noi" | "cap" | "value" | "land" | "rent" | "dscr";
@@ -163,7 +164,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       total: `${(o.occ * 100).toFixed(1)}%`,
       rows,
       formula: "leased space ÷ space that can be leased",
-      link: { label: "Leasing", go: () => st().setPage("leasing") },
+      link: { label: "Leasing", go: () => { openViewOn("leasing", "vacant"); st().setPage("leasing"); } },
     };
   },
 
@@ -285,7 +286,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows: [
         { label: `Land $/sf, appraised ${monthLabel(at.landM)}`, value: `$${at.land.toFixed(0)}`, strong: true },
         ...(s ? [
-          { label: "Priced as", value: `${s.use === "multifamily" ? "apartments" : s.use} · ${s.floors} floors · ${Math.round(s.coverage * 100)}% of the lot` },
+          { label: "Priced as", value: `${s.use === "multifamily" ? "apartments" : s.use} · ${floorsOf(s.floors)} · ${Math.round(s.coverage * 100)}% of the lot` },
           { label: "Finished $/sf", value: `$${s.valuePsf.toFixed(0)}` },
           { label: "Cost $/sf", value: `$${s.costPsf.toFixed(0)}` },
           { label: "Left for land", value: `$${s.psf.toFixed(0)}` },

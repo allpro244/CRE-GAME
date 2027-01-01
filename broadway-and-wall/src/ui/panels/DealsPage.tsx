@@ -30,16 +30,19 @@ import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, ViewSwitch, apMid, devUseLabel } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiHero, letterRead, loiAskPsf, renewalRead, openingNe, cannotSign, signingFunds, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { AskRow } from "@/ui/panels/file/Sale";
-import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { LeaveTalks, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
-import { buyerFailed, closing, closingFailed, closingFailedWhy, closingWords, type Closing } from "@/ui/saleClose";
+import { buyerFailed, closesIn, closing, closingFailed, closingFailedWhy, closingWords, taxWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, MONEY_RESTS_ON, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
+import { brokerHas, offerWithBroker, packageBidsForYou } from "@/ui/bidsSeen";
+import { CounterOrder } from "./CounterOrder";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
+import { Mark, tenantMark } from "@/ui/kit/Mark";
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
 export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
@@ -177,7 +180,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       )}
       <LoiHero loi={loi} />
       <div className="loi-line loi-who">
-        <b title={loi.name}>{loi.name}</b> <span className="chip loi-credit mono" title={CREDIT_WORDS}>{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}</span>
+        <b title={loi.name}><Mark kind={tenantMark(loi.use ?? rec?.class)} name={loi.name} />{loi.name}</b> <span className="chip loi-credit mono" title={CREDIT_WORDS}>{CREDIT_LABEL[loi.credit]}</span> <span className="dim">{tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}</span>
         {loi.kind === "renewal" && <span className="chip">Renewal</span>}
         {loi.kind === "expansion" && <span className="chip">Expansion</span>}
         {loi.referred && <span className="chip" title="Outside your auto-lease limits">Referred</span>}
@@ -328,7 +331,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           price={offer.price}
           close={closeNet(offer.price)}
           exchangeNote={parcels ? exchangeLine(game, parcels, h, offer.price) : null}
-          contract={false}
+          closeM={offer.contract ? undefined : offer.closeM ?? 2}
           record={buyerRecord(game, offer.firmId)}
           onCancel={() => setTaking(false)}
           onConfirm={() => { acceptOffer(bbl); setTaking(false); }}
@@ -342,7 +345,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             {off ? <><b className="neg">Buyer failed, sale is off</b>. {offer.from ?? "The buyer"} cannot close at {usd(offer.price)}</> : signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
               {closingFailed(offer) ? <b className="neg">Closing failed: </b> : offer.retrade ? <b className="neg">Price cut: </b> : null}
               <b className="mono">{usd(offer.price)}</b> {offer.contract ? "contract" : "offered"}{offer.from ? <> by <FirmLink name={offer.from} id={offer.firmId} /></> : ""}
-              {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}, {offer.contract ? "ends after" : "expires"} {monthLabel(offer.expiresM)}{closingFailed(offer) ? `. ${closingFailedWhy(offer)}` : ""}
+              {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}, {offer.contract ? "ends after" : "expires"} {monthLabel(offer.expiresM)}{!offer.contract && offer.closeM !== undefined && <>, <b>{closesIn(offer)}</b></>}{closingFailed(offer) ? `. ${closingFailedWhy(offer)}` : ""}
               {offer.cover ? <>, backup {usd(offer.cover.price)} from {offer.cover.from}</> : null}
             </>}
           </div>
@@ -357,23 +360,20 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
               </div>
             ) : null;
           })()}
-          {/* A SIGNED CONTRACT IS NOT AN OFFER. It closes itself on its date;
-              Decline and Counter on a deal you already signed were controls
-              for a decision that no longer exists. Closing early is the one
-              real choice. */}
+          {/* A SIGNED CONTRACT IS NOT AN OFFER. It closes on its date, when the buyer is ready: nothing here is left to decide. */}
           {signed && !off && (
             <div className="btn-row">
-              <button className="btn" onClick={() => setTaking(true)}>Close now</button>
               <NetLine net={closeNet(offer.price)} />
             </div>
           )}
           {!countering && !signed && !off && (
             <div className="btn-row">
-              <button className="btn btn-buy" onClick={() => setTaking(true)}>{offer.contract ? "Close now" : `Accept ${usd(offer.price)}`}</button>
+              <button className="btn btn-buy" onClick={() => setTaking(true)}>{offer.contract ? "Close sale" : `Accept ${usd(offer.price)}`}</button>
               <button className="btn" onClick={() => (closingFailed(offer) ? useStore.getState().dropFailedBuyer(bbl) : declineOffer(bbl))}>{closingFailed(offer) ? "End the contract" : "Decline"}</button>
               {!offer.countered && !offer.contract && !offer.retrade && offer.counterM !== game.month && (
                 <button className="btn" onClick={() => { setCounter(suggested); setCountering(true); }}>Counter…</button>
               )}
+              {!h?.sale?.unsolicited && !offer.contract && <TakeOff bbl={bbl} name={parcels?.[bbl]?.address ?? bbl} loses="The offer is lost" />}
               <NetLine net={closeNet(offer.price)} />
             </div>
           )}
@@ -423,6 +423,11 @@ function askCap(game: GameState, parcels: ParcelTable, bbl: string, ask: number)
   return noi > 0 ? `${((noi / ask) * 100).toFixed(2)}% cap, market ${capRateFor(rec, game.econ, h.condition, h.condIdx).toFixed(2)}%` : null;
 }
 
+/** The listing ended, where the sale is answered. `loses`: what goes with it. */
+const TakeOff = ({ bbl, name, loses, small }: { bbl: string; name: string; loses?: string; small?: boolean }) => (
+  <button type="button" className={"btn" + (small ? " btn-sm" : "")} title={loses} aria-label={`Delist ${name}`} onClick={() => useStore.getState().delistSale(bbl)}>Delist</button>
+);
+
 /** BIDS ON YOUR BUILDINGS, A ROW EACH: the best one, what it leaves you, its last month, and the answer. The rest of them, and
  *  the counter, are on the building's Sale panel. The bid nearest its asking price first, then no bids, longest for sale first. */
 function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void }) {
@@ -446,18 +451,19 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
     <>
       {t && bid && (
         <SaleAcceptConfirm address={name(t.bbl)} price={bid.price} close={closing(game, parcels, t.h, bid.price)}
-          exchangeNote={exchangeLine(game, parcels, t.h, bid.price)} contract pricedM={pricedBefore(game, bid)} record={buyerRecord(game, bid.firmId)}
+          exchangeNote={exchangeLine(game, parcels, t.h, bid.price)} contract closeM={bid.closeM} pricedM={pricedBefore(game, bid)} record={buyerRecord(game, bid.firmId)}
           onCancel={() => setTaking(null)}
           onConfirm={() => { useStore.getState().takeBid(t.bbl, taking!.i, bid.name); setTaking(null); }} />
       )}
       <table className="tb deals-sales">
         <thead><tr><th>Property</th><th className="n">Asking</th>{rows.some((r) => r.bids.length)
-          ? <><th className="n">Best bid</th><th>Buyer</th><th className="n">You net</th><th>Expires</th><th /></> : <th colSpan={5}>Bids</th>}</tr></thead>
+          ? <><th className="n">Best bid</th><th>Buyer</th><th className="n">You net</th><th>Closes in</th><th>Expires</th><th /></> : <th colSpan={6}>Bids</th>}</tr></thead>
         <tbody>
           {rows.map(({ bbl, h, sale, bids }) => {
             const best = bids[0], net = best && closing(game, parcels, h, best.b.price);
-            const change = !sale.unsolicited && <button type="button" className={"btn btn-sm" + (open === bbl ? " btn-on" : "")} aria-expanded={open === bbl} aria-label={`Change price of ${name(bbl)}`}
-              onClick={() => setPricing(open === bbl ? null : { bbl, order: rows.map((x) => x.bbl) })}>Change price</button>;
+            const change = !sale.unsolicited && <><button type="button" className={"btn btn-sm" + (open === bbl ? " btn-on" : "")} aria-expanded={open === bbl} aria-label={`Change price of ${name(bbl)}`}
+              onClick={() => setPricing(open === bbl ? null : { bbl, order: rows.map((x) => x.bbl) })}>Change price</button>
+              <TakeOff small bbl={bbl} name={name(bbl)} loses={bids.length ? "The bids stand again only if you relist before they expire" : undefined} /></>;
             return (
               <Fragment key={bbl}>
               <tr data-deal={`sale:${bbl}`}>
@@ -465,17 +471,20 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
                 <td className="n" title={askCap(game, parcels, bbl, sale.ask) ?? undefined}>{usd(sale.ask)}</td>
                 {best && net ? <>
                   <td className="n">{usdExact(best.b.price)}<div><b>{vsAsk(best.b.price, sale.ask)}</b></div></td>
-                  <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}</td>
-                  <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}</td>
+                  <td><FirmLink name={best.b.name} id={best.b.firmId} />{bids.length > 1 && <div className="dim">{bids.length} bids, second {usd(bids[1].b.price)}</div>}{brokerHas(game, sale, best.b.price) && <div className="dim">Broker countered at asking</div>}</td>
+                  <td className={"n" + (net.you < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{net.share > 0 ? closingWords(net, atClosing) : usd(net.you)}<div className="dim">{taxWords(net)}</div></td>
+                  <td>{best.b.closeM !== undefined && `${best.b.closeM} mo`}</td>
                   <td className={best.b.expiresM !== undefined && best.b.expiresM <= game.month ? "warn" : undefined}>{best.b.expiresM !== undefined ? monthLabel(best.b.expiresM) : ""}</td>
                   <td className="n deals-acts">
                     <button type="button" className="btn btn-sm" aria-label={`Accept ${usdExact(best.b.price)} for ${name(bbl)}`} onClick={() => setTaking({ bbl, i: best.i })}>Accept</button>
                     <button type="button" className="btn btn-sm" aria-label={`All bids for ${name(bbl)}`} onClick={() => useStore.getState().openProperty(bbl, "deal")}>All bids</button>
                     {change}
                   </td>
-                </> : <><td colSpan={4} className="dim">No bids, for sale since {monthLabel(sale.listedM)}</td><td className="n deals-acts">{change}</td></>}
+                </> : <><td colSpan={5} className="dim">{sale.offer
+                  ? <>{usd(sale.offer.price)} from <FirmLink name={sale.offer.from ?? "a buyer"} id={sale.offer.firmId} />, {vsAsk(sale.offer.price, sale.ask)}. Broker countered at asking</>
+                  : <>No bids, for sale since {monthLabel(sale.listedM)}</>}</td><td className="n deals-acts">{change}</td></>}
               </tr>
-              {open === bbl && <tr><td colSpan={7}><AskRow bbl={bbl} onDone={() => setPricing(null)} /></td></tr>}
+              {open === bbl && <tr><td colSpan={8}><AskRow bbl={bbl} onDone={() => setPricing(null)} /></td></tr>}
               </Fragment>
             );
           })}
@@ -487,7 +496,7 @@ function SalesTable({ bbls, go }: { bbls: string[]; go: (bbl: string) => void })
 
 /** What a sale at this price leaves you with on the closing day, beside the button that takes it. */
 function NetLine({ net, lead = "" }: { net: Closing; lead?: string }) {
-  return <span className={"deal-net" + (net.you < 0 && net.share < 1 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{closingWords(net, atClosing)}</span>;
+  return <span className={"deal-net" + (net.you < 0 && net.share < 1 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{closingWords(net, atClosing)}, {taxWords(net)}</span>;
 }
 
 /** Which tab of the page an attention key is answered on, and the card it means. */
@@ -548,7 +557,7 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
   return (
     <>
       <button type="button" className="btn btn-sm" disabled={!!off} onClick={() => st().acceptCounter(bbl)}>Accept {usdExact(price)}</button>
-      <button type="button" className="btn btn-sm" onClick={() => st().walkAway(bbl)}>Walk away</button>
+      <LeaveTalks bbl={bbl} className="btn btn-sm" />
       {note && <div className="neg">{note}</div>}
     </>
   );
@@ -558,7 +567,7 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
 function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
   const parcels = useStore((s) => s.parcels)!;
   const n = lettersTo(game).length;
-  const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
+  const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && !a.left && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
   if (!n && !nos.length) return null;
   return (
     <>
@@ -609,8 +618,8 @@ export function DealsPage() {
   for (const h of Object.values(game.holdings)) {
     if (h.sale) sales.push({ bbl: h.bbl, ask: h.sale.ask, offer: h.sale.offer });
   }
-  // one buyer's offer or contract has a card, answered there; bids still coming in are rows of a table
-  const onOffer = (bbl: string) => { const s = game.holdings[bbl]?.sale; return !!s?.offer && !s.bids?.some((b) => !b.dropped); };
+  // one buyer's offer or contract has a card, answered there; bids still coming in are rows of a table, and so is an offer your broker has
+  const onOffer = (bbl: string) => { const s = game.holdings[bbl]?.sale; return !!s?.offer && !s.bids?.some((b) => !b.dropped) && !offerWithBroker(game, s); };
   const saleCount = sales.length + (game.portfolioSale ? 1 : 0);
   const liveCount = Object.keys(game.talks ?? {}).length
     + (game.asks ?? []).filter((a) => !game.holdings[a.bbl]?.groundLeased).length
@@ -619,7 +628,7 @@ export function DealsPage() {
   const quietDesk = openCount === 0 && inbound.length === 0;
   const jobCount = Object.keys(game.developments).length;
   // Your sales opens first only when a buyer waits for an answer there, or when there is nothing else.
-  const answers = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => buyerWaits(game.holdings[bbl]));
+  const answers = packageBidsForYou(game).length > 0 || sales.some(({ bbl }) => buyerWaits(game, game.holdings[bbl]));
   const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
   const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
   // (the page stays up behind the others: it comes back on the tab it was left on, unless a notice asks for another)
@@ -867,6 +876,7 @@ export function DealsPage() {
             sale in progress; it goes with the sales in progress, and the whole
             desk comes with it so the bid can be answered from here. */}
         {saleCount === 0 && <div className="dim">No sales</div>}
+        {(sales.some((sl) => !game.holdings[sl.bbl].sale?.unsolicited) || !!game.portfolioSale && !game.portfolioSale.unsolicited) && <CounterOrder />}
         {game.portfolioSale && <div style={{ marginBottom: 16 }}><PortfolioSaleDesk bundle={[]} clear={() => { /* nothing to clear: not bundling here */ }} /></div>}
         {sales.filter((sl) => onOffer(sl.bbl)).map((sl) => <SaleOfferCard key={sl.bbl} bbl={sl.bbl} ask={sl.ask} go={go} />)}
         {sales.some((sl) => !onOffer(sl.bbl)) && <SalesTable bbls={sales.map((sl) => sl.bbl).filter((b) => !onOffer(b))} go={go} />}

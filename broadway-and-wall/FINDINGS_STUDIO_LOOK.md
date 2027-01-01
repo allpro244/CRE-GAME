@@ -201,8 +201,11 @@ Quick wins first. Each one can be merged alone and undone alone, and none touche
 | 8 | **The switch, and the new look on the frame** | Settings gets Look: New or Before. New brings the two typefaces, the ink top bar with the game's name, the flat page and the town in full light beside a page in place of the white fog. Before is today's game to the pixel | art2, ui2 | Medium |
 | 9 | **A title page** | The name behind the towers, Continue or New game, Load, Settings, Credits, Quit, and Escape opens the same menu in play | first1, first9, wrapping2, wrapping3, wrapping6 | Medium |
 | 10 | **See what you buy** | The engine's picture of the building on the buy page, then in the Market list and on offers | ui1 | Medium |
+| 11 | **A building's page beside the town** | The camera stands your building in the free part of the window while its page is open. The page leads with what is new, one large figure and a short list; each line still opens its desk | art2, ui5 | Medium |
+| 12 | **The front page for a finished tower** | Your first building, and any of the five largest in town, opens on the front page of the town's paper, and the tower stands in front of the headline. Every other building of yours gets a small card at the side, with the building beside it | moments1, moments2 | Large |
+| 13 | **A mark for everyone you deal with** | Firms fly a small flag, lenders have a round seal, and a tenant has a shopfront, a door plate or a saw-tooth roof. Gold is only ever yours. Drawn by rule from the name and the kind of space, so nobody has to draw one | people1, people3, people10 | Small |
 
-Next after these: a building's page beside the town, the front page for a finished tower, marks for firms and lenders, then music and city sound.
+Next after these: music and city sound.
 
 ## What already looks great and must not be touched
 

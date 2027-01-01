@@ -39,6 +39,7 @@ var focus := Vector3.ZERO:
 		if v.is_finite(): focus = v
 		else: _refuse_camera("focus", v, focus)
 var captions_off := false     # --- shell (life): photo frame hides the floating names and values
+var beside_page := false      # --- shell: a building stands beside its page, and the town round it goes without names
 var dist := 1600.0:
 	set(v):
 		if is_finite(v) and v > 0.0: dist = v
@@ -84,6 +85,7 @@ const WALK_EYE := 1.75
 const WALK_R := 0.35
 const WALK_LOOK := preload("res://walk_camera.gd").LOOK_LIMIT   # how far up and down the eye turns
 var hero: Node3D = null       # hero.gd: third-person body in walk mode (null: first person)
+var ride: Node3D = null       # drive.gd: the cars he gets into
 var third_person := true
 
 # buildings for picking
@@ -400,7 +402,7 @@ func _place_names() -> void:
 	var cand := []
 	for l in all:
 		var k: String = l.get_meta("kind")
-		var on: bool = names_on and not captions_off and not walking
+		var on: bool = names_on and not captions_off and not beside_page and not walking
 		if on:
 			match k:
 				"district", "station": on = hoods
@@ -733,7 +735,7 @@ func _camera_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		if walking and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			if mb.pressed and hero: hero.wheel(mb.button_index == MOUSE_BUTTON_WHEEL_UP)
+			if mb.pressed and hero: (ride.eye if ride and ride.driving() else hero.eye).wheel(mb.button_index == MOUSE_BUTTON_WHEEL_UP)
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			dist = max(float(V["camera"]["min_dist"]), dist * 0.87)
@@ -955,6 +957,7 @@ func _fly_step(_delta: float) -> void:
 # ------------------------------------------------------------------ walk mode
 
 var walk_keys: Array = []
+var walk_paged := false       # a page is there at all, and says when the cursor is the player's
 var walk_page := false        # the page has the keyboard: its list is the whole truth, and Godot's own is not read
 var walk_hold := false        # the mouse looks around (the page has taken the cursor)
 var walk_looked := -10.0      # when the player last turned the view (seconds)
@@ -1033,7 +1036,17 @@ func _walk_use() -> void:
 
 
 func walk_view() -> void:
-	if hero: hero.eye.first = not hero.eye.first
+	if ride and ride.driving(): ride.view()
+	elif hero: hero.eye.first = not hero.eye.first
+
+
+# into the car he faces, or out of the one he drives; and that one back on the road
+func walk_ride() -> void:
+	if ride: ride.use()
+
+
+func walk_reset() -> void:
+	if ride: ride.reset()
 
 
 # `start`: where to stand, {at: Vector2 (x, z), yaw} (walk_drop.gd); without it, the pavement nearest the map's middle
@@ -1062,7 +1075,12 @@ func set_walking(on: bool, start := {}) -> void:
 				add_child(hero)
 			hero.begin(self, walk_pos, not start.is_empty())
 			walk_pitch = start.get("pitch", walk_pitch)
+			if not ride:
+				ride = load("res://drive.gd").new()
+				add_child(ride)
+			ride.begin(self)
 	else:
+		if ride: ride.leave()
 		if hero:
 			hero.end()
 		focus = Vector3(walk_pos.x, 0.0, walk_pos.z)
@@ -1079,6 +1097,9 @@ func _walk_to(start: Dictionary) -> void:
 	var from := cam.global_transform
 	if is_finite(start.get("yaw", NAN)): yaw = start["yaw"]
 	walk_pitch = start.get("pitch", 0.0)
+	if ride:            # (whatever he drives stays where it is)
+		ride.leave()
+		ride.begin(self)
 	hero.move_to(Vector3(start["at"].x, 0.0, start["at"].y))
 	_walk_flight(from, cam.fov, true)
 
@@ -1196,7 +1217,7 @@ func _walk_free(p: Vector3) -> Vector3:
 
 func _walk_step(delta: float) -> void:
 	if hero and hero.active:
-		hero.step(delta)
+		if not (ride and ride.step(delta)): hero.step(delta)
 		return
 	var v := Vector3.ZERO
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
@@ -1236,18 +1257,64 @@ func _bbl_parts(i: int) -> Array:
 	return out
 
 
+# THE DEMAND AND VACANT LAND LENSES colour every lot, and there a dark or pale edge means vacant or built (_build_lens). A
+# parapet or a cornice that stands out of its building's colour looks like such an edge, so in these lenses the colour goes
+# over it: a lid clear of the rim, which from LENS_DROP under the roof on stands as far out as the cornice. What marks a
+# roof rides up with it (_rim). In metres, for [the town's own walls, a designed building]: the kit of the first has crowns
+# of 3 m, and the second is measured as it is drawn from afar (mason.gd _set_down), while near by its crest is up to 1.5 m
+# higher.
+const LENS_RIM := [3.1, 1.65]
+const LENS_EAVE := [1.3, 0.85]
+const LENS_DROP := 1.6
+const LENS_HAT := [2.0, 2.5]   # how far in and how high, so that from the map's camera it hides nothing but the roof
+var lens_lids := false
+var lens_hats := false         # the opaque lenses: what stands on a designed roof goes under a second block
+
+func _rim(designed: bool) -> float:
+	return LENS_RIM[int(designed)] if lens_lids else 0.0
+
+
 # `sided`: the walls darker than the roof, by which way they face, so that a block in one flat colour still has a shape
 func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color, sided := false) -> void:
 	var x: Dictionary = B[i]
 	var r: PackedVector2Array = x["ring"]
 	if Geometry2D.is_polygon_clockwise(r):
 		r = r.duplicate(); r.reverse()
-	if grow > 0:
-		var off := Geometry2D.offset_polygon(r, grow)
-		if off.size() > 0:
-			r = off[0]
 	var y0: float = x["y0"] - 0.05
 	var y1: float = x["y1"] + grow * 0.5
+	if not lens_lids:
+		r = _grown(r, grow)
+		_prism_walls(st, r, y0, y1, col, sided)
+		_prism_lid(st, r, y1, col)
+		return
+	var designed: bool = x.has("m")
+	var eave := maxf(y0, y1 - LENS_DROP)
+	var wide := _grown(r, grow + LENS_EAVE[int(designed)], Geometry2D.JOIN_MITER)
+	y1 += _rim(designed) + 0.02 * (i % 5)      # (the eaves of two neighbours cross: not at one height)
+	_prism_walls(st, _grown(r, grow), y0, eave, col, sided)
+	_prism_walls(st, wide, eave, y1, col, sided)
+	_prism_lid(st, wide, y1, col)
+	if lens_hats and designed and not x["m"].trays.is_empty():     # (else the design finishes its own roof)
+		for hat in Geometry2D.offset_polygon(r, grow * 0.2 - LENS_HAT[0]):     # (a centimetre between the lens's and the filter's)
+			_prism_walls(st, hat, y1, y1 + LENS_HAT[1], col, false)
+			_prism_lid(st, hat, y1 + LENS_HAT[1], col)
+
+
+func _prism_lid(st: SurfaceTool, r: PackedVector2Array, y: float, col: Color) -> void:
+	st.set_color(col)
+	var tri := Geometry2D.triangulate_polygon(r)
+	for k in range(0, tri.size(), 3):
+		for m in [0, 2, 1]:
+			var v: Vector2 = r[tri[k + m]]
+			st.add_vertex(Vector3(v.x, y, v.y))
+
+
+func _grown(r: PackedVector2Array, grow: float, join := Geometry2D.JOIN_SQUARE) -> PackedVector2Array:
+	var off := Geometry2D.offset_polygon(r, grow, join) if grow > 0 else []
+	return off[0] if off.size() > 0 else r
+
+
+func _prism_walls(st: SurfaceTool, r: PackedVector2Array, y0: float, y1: float, col: Color, sided: bool) -> void:
 	st.set_color(col)
 	for k in r.size():
 		var a: Vector2 = r[k]
@@ -1259,12 +1326,6 @@ func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color, sided := fa
 			st.set_color(Color(col.r * f, col.g * f, col.b * f, col.a))
 		st.add_vertex(A0); st.add_vertex(B0); st.add_vertex(B1)
 		st.add_vertex(A0); st.add_vertex(B1); st.add_vertex(A1)
-	st.set_color(col)
-	var tri := Geometry2D.triangulate_polygon(r)
-	for k in range(0, tri.size(), 3):
-		for m in [0, 2, 1]:
-			var v: Vector2 = r[tri[k + m]]
-			st.add_vertex(Vector3(v.x, y1, v.y))
 
 
 func _flat_material(alpha: float) -> StandardMaterial3D:
@@ -1374,7 +1435,15 @@ func _lot_tris(p: Dictionary) -> PackedVector3Array:
 var lens_data: Dictionary = {}
 func set_lens_data(m: Dictionary) -> void:
 	lens_data = {} if str(m.get("lens", "none")) == "none" else m
+	var lids := lens_lids
+	lens_hats = lens_data.get("lens") in ["sites", "demandSites"]
+	lens_lids = lens_hats or lens_data.get("lens") == "demand"
 	_build_overlay()
+	if lens_lids != lids: _lens_lids()
+
+
+func _lens_lids() -> void:
+	pass
 
 
 func _lens_colour(v: float) -> Color:

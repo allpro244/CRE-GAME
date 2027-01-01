@@ -68,9 +68,10 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
     // (its lender comes before its investors: the income it would send home is there to put a loan right)
     let reserve = max(0.0, kept - firmbills::Owing::of(s, &s.rivals[i], &firmbills::rows_of(s, &id)).home);
     let mut back: Vec<(String, String)> = Vec::new();
+    let (by, by_row) = (firmbills::Along::default(), firmbills::Along::default());
     for bbl in rows {
-        let (Some(&(_, v, _, cash_yr)), Some(x)) = (mo.by.iter().find(|b| b.0 == bbl), workout::row_on(s, &id, &bbl).cloned()) else { continue };
-        let pmt = mo.by_row.iter().find(|b| b.0 == bbl).map_or(0.0, |b| b.1);
+        let (Some(&(_, v, _, cash_yr)), Some(x)) = (by.find(&mo.by, |b| &b.0, &bbl), workout::row_on(s, &id, &bbl).cloned()) else { continue };
+        let pmt = by_row.find(&mo.by_row, |b| &b.0, &bbl).map_or(0.0, |b| b.1);
         let mut t = x.test.clone().unwrap();
         let (min_dscr, max_ltv, trap) = (t.minDSCR.0, t.maxLTV.0, t.trap == Some(true));
         if min_dscr > 0.0 {

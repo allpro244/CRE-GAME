@@ -10,6 +10,7 @@
 // drawn until the next Advance, so the top bar could show millions of cash
 // next to an expensive drawn balance. Sale proceeds (and the month tick) must
 // pay it down immediately.
+import { closeSale } from "./close-now.mjs";
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +79,7 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
     firmId: firm.id,
   };
   const locBefore = g.loc.balance;
-  const closed = E.acceptSaleOffer(g, parcels, bbl, false);
+  const closed = closeSale(E, g, parcels, bbl);
   if (closed.err) throw new Error(closed.err);
   g = closed.s;
   check((g.loc?.balance ?? 0) === 0, "sale proceeds clear the line without advancing");

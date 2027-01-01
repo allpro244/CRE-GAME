@@ -8,6 +8,8 @@ shader_type spatial;
 #include "res://city_light.gdshaderinc"
 render_mode cull_back;
 #include "res://snow.gdshaderinc"
+#include "res://wall_look.gdshaderinc"
+global uniform vec4 photo_look;
 global uniform float city_wet;
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 
@@ -15,14 +17,17 @@ uniform vec3 kinds[128];
 uniform float lamp_gain = 0.12;   // mason.gd: how far a lamp outshines the day (evening raises it)
 
 varying flat vec3 v_kind;
+varying flat float v_own;   // a number that is this building's: each has its own batch of paint
 varying vec3 w_p;
 varying vec3 w_n;
 
 void vertex() {
 	v_kind = kinds[clamp(int(round(COLOR.a * 255.0)), 0, 127)];
 	COLOR.rgb = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
+	v_own = fract(dot(COLOR.rgb, vec3(97.0, 57.0, 131.0)));
 	w_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w_n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	if (photo_look.x > 0.5) COLOR.rgb = wall_paint(COLOR.rgb, v_kind, abs(w_n.y) < 0.72);
 }
 
 // 1 on a joint of width w every p metres; a pixel covers f metres
@@ -41,7 +46,12 @@ void fragment() {
 	float rough = v_kind.x;
 	float metal = v_kind.y;
 	int grain = int(v_kind.z + 0.5);
-	// slow, faint weathering, so that no long wall is one flat tone
+	if (photo_look.x > 0.5 && (grain == 4 || (!lies && grain < 4))) {   // the photographic look's upright faces, and all leaves
+		vec2 lean = wall_face(u, pixel_share * vec2(length(vec2(dFdx(u.x), dFdy(u.x))), length(vec2(dFdx(u.y), dFdy(u.y)))), v_kind, v_own, alb, rough);
+		vec3 turn = lies ? vec3(lean.x, 0.0, lean.y) : vec3(along.x * lean.x, lean.y, along.y * lean.x);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(turn, 0.0)).xyz);
+		grain = 0;
+	} else   // slow, faint weathering, so that no long wall is one flat tone
 	alb *= 0.95 + 0.10 * csn_noise(u * vec2(0.23, 0.11) + 3.7);
 	if (grain == 1) {   // brick: three courses to 0.2 m, stretchers half over
 		float row = floor(u.y / 0.0667);

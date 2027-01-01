@@ -345,7 +345,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let (Some(p), Some(sn), Some(dv)) = (p, snap.as_mut(), dv.as_mut()) else { return true };
         if let Some(b) = bbl { if !in_buy_box(s, p, sn, b, ask) { return false; } }
         let pu = match purse { Some(x) => x, None => { let x = crate::month::credit::fundable_now(s, dv, p, sn, true); purse = Some(x); x } };
-        pu >= ask * (1.0 - TYPICAL_LTV) + ask * 0.02
+        pu >= ask * (1.0 - TYPICAL_LTV) + crate::month::closingcost::paid(s, ask)
     };
     let approaches: Vec<(String, Approach)> = s.approaches.0.iter().map(|(k, a)| (k.clone(), a.clone())).collect();
     for (bbl, a) in &approaches {

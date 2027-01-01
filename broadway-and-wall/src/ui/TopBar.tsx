@@ -26,6 +26,7 @@ import { NetWorthCard } from "@/ui/why/NetWorthWhy";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, readsMissed, withReadStatus } from "@/iface/runtime";
+import { Mark } from "@/ui/kit/Mark";
 import "@/ui/vitals/vitals.css";
 
 /** What to call each room in the Back button. Built from the nav itself so a
@@ -448,7 +449,7 @@ export default function TopBar() {
         {late && (
           <div className="bar-name">
             <span className="bar-name-game">Broadway &amp; Wall</span>
-            {game?.firm && <span className="bar-name-firm">{[game.firm.name, manifest?.city ?? currentCity(), game.setup?.sandbox && "Sandbox"].filter(Boolean).join(", ")}</span>}
+            {game?.firm && <span className="bar-name-firm"><Mark kind="you" name={game.firm.name} />{[game.firm.name, manifest?.city ?? currentCity(), game.setup?.sandbox && "Sandbox"].filter(Boolean).join(", ")}</span>}
           </div>
         )}
         {game && <BackButton />}

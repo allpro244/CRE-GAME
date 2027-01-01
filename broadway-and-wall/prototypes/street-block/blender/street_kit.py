@@ -519,11 +519,11 @@ def tactile():
 def kerbramp():
     """A dropped kerb at a crossing: a concrete wedge from the footway (z 0.16 at y = 0,
     the kerb line, carried 0.35 m back over the kerb stone) down to the road at y = 1.1
-    (+y runs out into the road), flared at the sides, with a field of yellow tactile domes
-    on its lower half. 1.6 m wide (x)."""
+    (+y runs out into the road), flared at the sides, with a field of tactile domes on its
+    lower half, in the brick red of New York's corners. 1.6 m wide (x)."""
     reset()
     conc = mat("rampconcrete", (0.2, 0.2, 0.2), 0.85)
-    dome = mat("tactile", (0.75, 0.5, 0.03), 0.6)
+    dome = mat("tactile", (0.25, 0.072, 0.054), 0.75)
     p = Part()
     W2 = 0.8
     H = 0.16

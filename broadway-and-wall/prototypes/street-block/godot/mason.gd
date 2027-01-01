@@ -18,7 +18,6 @@ const LENS := 72.0            # the city camera's angle of view, which the dista
 const Layers := preload("res://layers.gd")
 const LongFrames := preload("res://long_frames.gd")
 const FAC := preload("res://facades.gd")
-const PhotoLook := preload("res://photo_look.gd")
 
 var lib: Object = null
 var paint: ShaderMaterial
@@ -39,7 +38,6 @@ var triangles := [0, 0, 0]    # drawn so far, by level (tests)
 # desk's shares.
 func begin(for_world: Node3D, city: Node3D = null) -> void:
 	world = for_world
-	_photo = PhotoLook.has("tones")
 	if city != null:
 		town = city
 		lib = city.lib
@@ -628,7 +626,7 @@ func _single(vols: Array) -> bool:
 # `was` is where it stood before it was drawn out to its lot: its rooftop goes by that, as its design does.
 func _own(bbl: String, b: Dictionary, g: Dictionary, was: Dictionary) -> void:
 	b["year"] = int(g.year)
-	_cover(bbl, [b], str(g.cls), int(g.year), int(g.floors), float(was.w) * float(was.d), Vector2(was.x, was.y), b.key)
+	b["roof"] = rooftop(str(g.cls), int(g.year), int(g.floors), float(was.w) * float(was.d), bbl, Vector2(was.x, was.y))
 	of[bbl] = b
 
 
@@ -648,12 +646,6 @@ const USED := ["garden", "pool", "cafe", "court", "farm"]
 const USED_CELL := 48.0       # metres
 
 func rooftop(cls: String, year: int, floors: int, area: float, bbl: String, at: Vector2) -> String:
-	var kind := _used(cls, year, floors, area, bbl, at)
-	return numbered(kind if kind != "" else _ordinary(cls, year, floors, area), bbl)
-
-
-# the kind people use, for `part` of those that may have one, or ""
-func _used(cls: String, year: int, floors: int, area: float, bbl: String, at: Vector2, part := 1.0) -> String:
 	var r: float = world._h(bbl + ":rooftop")
 	var share := 0.0
 	var can := ["garden", "cafe"]
@@ -673,103 +665,17 @@ func _used(cls: String, year: int, floors: int, area: float, bbl: String, at: Ve
 		"industrial":
 			share = 0.05
 			can = ["farm"]
-	if r < share * part:
+	var kind := ""
+	if r < share:
 		var k: String = USED[posmod(floori(at.x / USED_CELL) + 2 * floori(at.y / USED_CELL), USED.size())]
-		if k in can and not (k == "pool" and area < 420.0) and not (k == "court" and area < 700.0): return k
-	return ""
+		if k in can and not (k == "pool" and area < 420.0) and not (k == "court" and area < 700.0): kind = k
+	return numbered(kind if kind != "" else _ordinary(cls, year, floors, area), bbl)
 
 
 static func _ordinary(cls: String, year: int, floors: int, area: float) -> String:
 	if cls == "industrial" or (cls == "retail" and area > 900.0): return "works"
 	if cls in ["multifamily", "residential"] and floors <= 3: return "home"
 	return "old" if year < 1942 else ("mid" if year < 1982 else "late")
-
-
-# THE ROOFS OF THE PHOTOGRAPHIC LOOK. In two photographs of New York from the air 12 and some 25 wooden water tanks stand in one
-# part of the picture; the same part of a grown town had one. Its towers are young by their deeds and wear the fronts of every age,
-# so above six floors a roof goes by the front. Every front of before the war has the roof of its time: tar or a silver coat, a
-# brick stair house and a tank. So have two in three of the brick and concrete blocks of after it, whose tanks stand in the open as
-# often. Glass and metal have none. There are a third as many gardens as in the other look, and none of the mats of sedum that the
-# library lays on one young roof in three: from afar they were lawns on a white floor.
-const MASONRY := ["white", "manor", "kips", "shades", "ribbon", "ford", "battery", "infill", "ludlow", "laureate", "precast", "rosehill",
-	"franklin", "canal", "speckle", "rounded", "corinth", "stone", "sutton", "rivercourt", "kent", "civic", "lincoln", "parksouth"]
-const TANKED := 6             # floors: water from the main gets no higher
-const TANKS := 0.85           # how many of those old roofs have a tank, where the library finds room for one
-const TANK_ROOM := 170.0      # square metres: where it does
-const PLANTED := 0.33
-
-# The library leaves tanks and mats to chance: another number of this lot's, until one has what is wanted, or has it not.
-func _picky(kind: String, bbl: String, size: Vector2, tank: bool) -> String:
-	var n := int(world._h(bbl + ":roofno") * 999983.0)
-	if kind == "late" or (kind == "old" and tank and size.x * size.y > TANK_ROOM and world._h(bbl + ":tank") < TANKS):
-		for i in 24:      # (a large roof in three parts is without a mat one time in six)
-			var r := "%s:%d" % [kind, n + 7919 * i]
-			if _shows(r, size, LIDS) if kind == "old" else not _shows(r, size, SEDUM): return r
-	return "%s:%d" % [kind, n]
-
-
-static func _aged(front: String, cls: String, year: int, floors: int, area: float, bbl: String) -> String:
-	var kind := _ordinary(cls, year, floors, area)
-	if floors <= TANKED or kind == "works" or kind == "old": return kind
-	if _until.is_empty():
-		for use in USUAL: for d in USUAL[use]: _until[d] = maxi(_until.get(d, 0), USUAL[use][d][1])
-		for fam in FAC.FIT: _until[fam] = maxi(_until.get(fam, 0), FAC.FIT[fam][5])
-	var style := front.get_slice("#", 0)
-	if _until.get(style, NOW) < 1960: return "old"
-	var r := (hash(bbl + ":aged") % 1000) / 1000.0
-	if style in MASONRY: return "old" if r < (0.65 if kind == "mid" else 0.4) else ("mid" if r < 0.7 else kind)
-	return "mid" if r < 0.6 else kind
-
-static var _until := {}       # a design or a wall style -> the last year it was built in
-
-
-# Does the library put one of these paints on this roof? What it draws for afar says so, in a tenth of a millisecond.
-# [roughness, metalness, grain of the paint's row, then its colours]
-const LIDS := [Vector3(0.8, 0.0, 0.0), Color8(0x6a, 0x65, 0x5d), Color8(0x77, 0x50, 0x3f)]      # of wooden tanks
-const SEDUM := [Vector3(0.95, 0.0, 4.0), Color8(0x6b, 0x76, 0x46)]
-
-func _shows(roof: String, size: Vector2, paints: Array) -> bool:
-	if _rows.is_empty(): _rows = lib.kinds()
-	var row := 0
-	while row < _rows.size() and not _rows[row].is_equal_approx(paints[0]): row += 1
-	var h := size * 0.5
-	for s in lib.draw([{"key": "roof", "roof": roof, "w": size.x, "d": size.y, "x": 0.0, "y": 0.0, "z": 30.0, "rot": 0.0, "floors": 1, "tone": Color.WHITE,
-			"top": 38.0, "quad": PackedVector2Array([-h, Vector2(h.x, -h.y), h, Vector2(-h.x, h.y)])}], FAR):
-		for c in paints.slice(1):
-			if s.arrays[Mesh.ARRAY_COLOR].has(Color(c, row / 255.0)): return true
-	return false
-
-var _rows := PackedVector3Array()
-
-
-# What lies on the flat roofs of one building (`tops`, the largest first; `pick`: the player's own choice for that one). The look may
-# be switched in a running game, and then every roof is asked for again.
-var _covered := {}            # lot, or lot + "+" for what the game put there -> [what _lay was told, ...]
-var _photo := false           # the look they are for
-func _cover(lot: String, tops: Array, cls: String, year: int, floors: int, area: float, at: Vector2, front: String, pick := "") -> void:
-	var told := [lot.trim_suffix("+"), tops, cls, year, floors, area, at, front, pick]
-	_covered.get_or_add(lot, []).append(told)
-	_lay.callv(told)
-
-
-func _lay(bbl: String, tops: Array, cls: String, year: int, floors: int, area: float, at: Vector2, front: String, pick: String) -> void:
-	for i in tops.size():
-		var b: Dictionary = tops[i]
-		if i == 0 and pick != "": b["roof"] = pick
-		elif not _photo: b["roof"] = rooftop(cls, year, floors, area, bbl, at) if i == 0 else numbered(_ordinary(cls, year, floors, area), bbl)
-		else:
-			var size := Vector2.ZERO      # (the library puts it on the first roof that the design leaves free)
-			if b.key == "roof": size = Vector2(b.w, b.d)
-			elif not b.trays.is_empty(): size = Vector2(b.trays[0][2] - b.trays[0][0], b.trays[0][3] - b.trays[0][1])
-			var kind := _used(cls, year, floors, area, bbl, at, PLANTED) if i == 0 else ""
-			b["roof"] = _picky(kind if kind != "" else _aged(front, cls, year, floors, area, bbl), bbl, size, i == 0 and floors > TANKED)
-
-
-func _change_roofs() -> void:
-	_photo = PhotoLook.has("tones")
-	for lot in _covered:
-		for told in _covered[lot]: _lay.callv(told)
-	for key in blocks: _draw_again(key)
 
 
 # `kind` with this lot's own number (its plan, colours, paving, planting); `plan`, from 1, is the player's own choice.
@@ -800,8 +706,6 @@ func lots(rings: Dictionary) -> void:
 	mine.clear()
 	_found.clear()
 	roofs_now.clear()
-	_covered.clear()
-	_photo = PhotoLook.has("tones")
 	looks.clear()
 	_twins.clear()
 	_book = ""
@@ -1066,8 +970,8 @@ static func boards(b: Dictionary) -> Array:
 
 
 # The rooftop on a flat roof at height `top`, [] where none fits: one piece on a roof with four corners, up to three on an
-# L or a U, the largest first. _cover says what goes on them.
-func dress(bbl: String, ring: PackedVector2Array, top: float) -> Array:
+# L or a U. `recipe` goes on the largest, `rest` on the others.
+func dress(bbl: String, ring: PackedVector2Array, top: float, recipe: String, rest: String) -> Array:
 	var out := []
 	if lib == null or ring.size() < 3: return out
 	var fill := 0.0
@@ -1075,16 +979,16 @@ func dress(bbl: String, ring: PackedVector2Array, top: float) -> Array:
 		if minf(s.w, s.d) < 5.5: continue
 		fill += s.fill
 		out.append({"key": "roof", "w": s.w, "d": s.d, "x": s.x, "y": s.y, "z": top + 0.02, "rot": s.rot, "quad": s.quad, "floors": 1,
-			"roof": "", "tone": _tone(bbl), "top": top + 8.0})
+			"roof": recipe if out.is_empty() else rest, "tone": _tone(bbl), "top": top + 8.0})
 	return out if fill > 0.35 else []
 
 
 # world.gd _roof_kit: this flat roof gets a rooftop of the library's in place of the old kit
 func top(bbl: String, ring: PackedVector2Array, z: float, cls: String, year: int, floors: int) -> bool:
 	if lib == null or bbl == "": return false
-	var r := dress(bbl, ring, z)
+	var area: float = world._area(ring)
+	var r := dress(bbl, ring, z, rooftop(cls, year, floors, area, bbl, world._centroid(ring)), numbered(_ordinary(cls, year, floors, area), bbl))
 	if r.is_empty(): return false
-	_cover(bbl, r, cls, year, floors, world._area(ring), world._centroid(ring), str(world._block_families.get(bbl, "")))
 	if not roofs.has(bbl): roofs[bbl] = []
 	roofs[bbl].append_array(r)
 	return true
@@ -1165,10 +1069,9 @@ func _building(it: Dictionary, ring: PackedVector2Array, fam: String) -> Diction
 		for part in ["shape", "ground", "finish"]:
 			if look.has(part): picks[part] = look[part]
 	picks["roof"] = _picked(str(own.get("roof", "")), bbl)
+	if picks.roof == "": picks["roof"] = rooftop(str(it.cls), int(it.get("year", 2000)), floors, world._area(plain), bbl, world._centroid(plain))
 	var b := _seat_mine(key, it, ring, picks, site)
 	if b.is_empty(): b = _seat_mine(key, it, plain, picks, site)
-	_covered.erase(bbl + "+")
-	if not b.is_empty() and picks.roof == "": _cover(bbl + "+", [b], str(it.cls), int(it.get("year", 2000)), floors, world._area(plain), world._centroid(plain), key)
 	if b.is_empty() and str(own.get("key", "")) != "":
 		# (the player's design has no room here: the street's choice stands, as the Build desk says)
 		var street_s := it.duplicate()
@@ -1233,12 +1136,14 @@ func crown(it: Dictionary, ring: PackedVector2Array, z: float, any: bool) -> Arr
 	var bbl := str(it.bbl)
 	var own: Dictionary = it.mason if it.get("mason") is Dictionary else {}
 	var recipe := _picked(str(own.get("roof", "")), bbl)
-	_covered.erase(bbl + "+")
-	if recipe == "none" or (recipe == "" and not any): return []
-	var r := dress(bbl, ring, z)
-	if r.is_empty(): return r
-	_cover(bbl + "+", r, str(it.cls), int(it.get("year", 2000)), int(it.get("floors", 1)), world._area(ring), world._centroid(ring), str(world._block_families.get(bbl, "")), recipe)
-	roofs_now[bbl] = r
+	var area: float = world._area(ring)
+	var cls := str(it.cls)
+	var year := int(it.get("year", 2000))
+	var floors := int(it.get("floors", 1))
+	if recipe == "" and any: recipe = rooftop(cls, year, floors, area, bbl, world._centroid(ring))
+	if recipe in ["", "none"]: return []
+	var r := dress(bbl, ring, z, recipe, numbered(_ordinary(cls, year, floors, area), bbl))
+	if not r.is_empty(): roofs_now[bbl] = r
 	return r
 
 
@@ -1374,6 +1279,9 @@ func place(key: String, list: Array) -> void:
 		b = {"node": node, "gen": 0, "m": [null, null, null], "fine": null, "mirror": null, "busy": [-1, -1, -1], "old": [false, false, false]}
 		blocks[key] = b
 	b.list = list
+	_gen += 1
+	b.gen = _gen
+	b.old = [true, true, true]
 	var box := AABB()
 	for i in list.size():
 		var s: Dictionary = list[i]
@@ -1386,15 +1294,7 @@ func place(key: String, list: Array) -> void:
 		box = one if i == 0 else box.merge(one)
 	b.box = box
 	b.mid = box.get_center()
-	_draw_again(key)
-
-
-# (what the camera is close to is drawn again at once, and what stands is seen until then)
-func _draw_again(key: String) -> void:
-	var b: Dictionary = blocks[key]
-	_gen += 1
-	b.gen = _gen
-	b.old = [true, true, true]
+	# (what the camera is close to is drawn again at once, and what stands is seen until then)
 	for l in [FAR, MIDDLE, NEAR]:
 		if l == FAR or b.m[l] != null: _ask(key, l)
 
@@ -1609,7 +1509,6 @@ func _turn(delta: float) -> void:
 	_since += delta
 	if _since < 0.12: return
 	_since = 0.0
-	if _photo != PhotoLook.has("tones"): _change_roofs()
 	var cam := get_viewport().get_camera_3d()
 	if cam != null: _want(cam)
 	var gain = world.wall_mat.get_shader_parameter("room_gain")

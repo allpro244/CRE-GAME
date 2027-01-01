@@ -7,6 +7,7 @@ shader_type spatial;
 #include "res://snow.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 global uniform float city_wet;
+global uniform vec4 photo_look;     // x: 1, and 0.6 on Low and Medium, which go without the flakes of the paint and the stones close up
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -207,7 +208,7 @@ void fragment() {
 
 	// PAINT, and through it what the wheels have worn away
 	float worn = shape.y;
-	float chips = 1.0 - smoothstep(0.03, 0.25, pixel);      // (single chips, as long as a pixel can show them)
+	float chips = photo_look.x > 0.75 ? 1.0 - smoothstep(0.03, 0.25, pixel) : 0.0;      // (single chips, as long as a pixel can show them)
 	vec3 white = WHITE * (1.0 - 0.28 * worn);
 	float coat = 0.0;
 	vec3 coating = white;
@@ -316,7 +317,7 @@ void fragment() {
 	// Close up: the stones in the asphalt, as light and dark and as a rough surface. From a strip of a photograph between two of
 	// its cracks, turned over at either edge.
 	vec3 lay = vec3(0.0, 1.0, 0.0);      // the surface's own up, in the world
-	float close = 1.0 - smoothstep(0.02, 0.07, pixel);
+	float close = photo_look.x > 0.75 ? 1.0 - smoothstep(0.02, 0.07, pixel) : 0.0;
 	if (close > 0.0) {
 		vec2 st = at / 3.6 + vec2(seed * 7.0, floor(seed * 50.0) * 0.37);
 		vec2 stone = vec2(0.19 + 0.27 * abs(fract(st.x * 1.85) * 2.0 - 1.0), st.y);

@@ -7,6 +7,7 @@ shader_type spatial;
 #include "res://snow.gdshaderinc"
 global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 global uniform float city_wet;
+global uniform vec4 photo_look;     // x: 1, and 0.6 on Low and Medium, which go without the grain of flags and asphalt close up
 
 uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -150,7 +151,7 @@ void fragment() {
 
 	// close up: the grain of the stone, as light and dark and as a rough surface
 	vec3 lay = vec3(0.0, 1.0, 0.0);      // the surface's own up, in the world
-	float close = kind > 0.5 && kind < 1.5 ? 1.0 : 1.0 - smoothstep(0.02, 0.07, pixel);
+	float close = kind > 0.5 && kind < 1.5 ? 1.0 : (photo_look.x > 0.75 ? 1.0 - smoothstep(0.02, 0.07, pixel) : 0.0);
 	if (close > 0.0 && photo > 0.0) {
 		vec2 gx = dFdx(uv), gy = dFdy(uv);
 		if (kind > 3.5) {

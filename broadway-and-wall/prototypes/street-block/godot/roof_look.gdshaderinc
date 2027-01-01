@@ -155,6 +155,12 @@ float roof_paint(vec3 s, inout vec3 c, inout vec3 kind, float up, float y) {
 	// Beds in autumn gold, mustard and straw (half of the library's ten garden palettes have them) and maples in scarlet are green,
 	// as all summer. (wall_face gives green leaves the tone of real ones, and would take these for blossoms)
 	if (abs(kind.z - 4.0) < 0.5) {
+		if (up > 0.985 && y > 6.0 && ((bg > 0.575 && bg < 0.66 && rg > 0.83 && rg < 1.04) || (bg > 0.73 && bg < 0.77 && rg > 1.26 && rg < 1.34))) {
+			// sedum in trays: olive, straw and rust side by side, as dull as it is in a dry month, and as rough as gravel
+			c = mix(c, vec3(light), 0.3) * 0.42;
+			kind = vec3(0.95, 0.0, 5.0);
+			return ROOF_GRIT;
+		}
 		if (rg > 0.86) {
 			if (bg < 0.8) c = mix(c / light, vec3(0.62, 1.14, 0.4), rg < 1.55 ? 0.75 : 0.93) * 0.28 * sqrt(light);
 			else c = mix(c, vec3(0.05, 0.09, 0.03), 0.5);                         // (half of what one sees of a bed in flower is its leaves)

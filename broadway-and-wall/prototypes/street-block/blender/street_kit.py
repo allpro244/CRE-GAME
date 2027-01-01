@@ -139,18 +139,18 @@ class Part:
 
 def signal():
     """New York's signalled corner (photographs of First and Tenth Avenue): an eight-sided pole of galvanized steel on a cast
-    foot, a bent mast arm out over the street (+y) held by two wires from a short cross arm on the pole's top, and at its tip
-    two heads at right angles. The one looking along -x faces the traffic that comes up to the corner (along +x), the one
-    looking along +y the side street's. A third hangs on the pole for the near lane, and two walk signs below it face those who
-    come over the side street (+x) and over this one (+y). Two street-name blades (blank green), a push-button box.
+    foot, a bent mast arm out over the street (+y), a short cross arm on the pole's top, and at the arm's tip two heads at right
+    angles. The one looking along -x faces the traffic that comes up to the corner (along +x), the one looking along +y the side
+    street's. A third hangs on the pole for the near lane, and two walk signs below it face those who come over the side street
+    (+x) and over this one (+y). Two street-name blades (blank green), a push-button box.
     Heads are yellow, paint of many summers, with a deep visor over each lens, black within. The lenses (lamp_red/amber/green,
-    ped_walk/ped_stop) are lit by godot/signal_lamp.gdshader, which reads from a lens' normal what traffic it faces."""
+    ped_walk/ped_stop) are lit by godot/signal_lamp.gdshader, which reads from a lens' normal what traffic it faces.
+    (The two wires that hold the arm are left out: from 30 m on they are thinner than a pixel, a row of blinking dots.)"""
     reset()
     steel = mat("galvanized", (0.255, 0.263, 0.268), 0.6)
     dark = mat("mastarm", (0.095, 0.098, 0.10), 0.65)
     yellow = mat("signalyellow", (0.170, 0.112, 0.021), 0.6)
     black = mat("signalblack", (0.012, 0.012, 0.012), 0.7)
-    wire = mat("wire", (0.10, 0.10, 0.10), 0.6)
     blade = mat("blade", (0.012, 0.115, 0.055), 0.45)
     p = Part()
     # (flat sides face the street: turned by a 16th of a turn)
@@ -159,8 +159,6 @@ def signal():
     _eight(p, steel, [(0.125, 4.52), (0.125, 4.94)], True)
     _tube(p, dark, [(0, 0.05, 4.72), (0, 1.2, 5.32), (0, 2.5, 5.80), (0, 3.9, 6.08), (0, 5.25, 6.16)], 0.062, 0.036, 6)
     p.cyl(dark, (0, 0, 6.28), 0.026, 1.0, 6, "X")
-    for x in (-0.47, 0.47):
-        _tube(p, wire, [(x, 0, 6.28), (0, 5.2, 6.20)], 0.009, 0.009, 3)
     # the pair at its tip, between two short arms round a pipe
     y = 5.2
     p.cyl(steel, (0, y, 5.55), 0.024, 1.18, 6)
@@ -188,7 +186,7 @@ def signal():
     # the blades, one under the other
     p.box(blade, (-0.47, 0.0, 4.30), (0.78, 0.02, 0.23))
     p.box(blade, (0.0, 0.47, 4.05), (0.02, 0.78, 0.23))
-    p.save("signal", recalc=False, smooth=("wire",))
+    p.save("signal", recalc=False)
 
 
 def _eight(p, m, prof, flat=False):

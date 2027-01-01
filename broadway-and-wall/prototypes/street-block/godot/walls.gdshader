@@ -54,6 +54,7 @@ global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 #include "res://wall_look.gdshaderinc"
 global uniform vec4 photo_look;
+#define STAINS (1.0 - 0.7 * photo_look.x)   // the photographic look's buildings are kept clean: a third of the rain's stains
 
 // kinds
 const int K_BRICK = 0;      // punched windows in brick: walk-ups, row houses, mid-century brick
@@ -2227,7 +2228,7 @@ Surf storey(Ctx c, Surf S) {
 		float stripe = smoothstep(0.35, 0.85, wall_noise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
 		// painted metal and glazed panels shed the rain clean: a third of masonry's staining
 		float shed = (c.kind == K_MIDC || c.kind == K_RIBBON || c.kind == K_METAL || c.kind == K_CURTAIN || c.kind == K_CONTEMP) ? 0.33 : 1.0;
-		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail * shed;
+		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 * STAINS + c.wear) * tail * shed;
 		return W;
 	}
 	// a balconette: wrought-iron bars across the lower window on some floors
@@ -2929,7 +2930,7 @@ void fragment() {
 	c.back = by_name.r >> 4;
 	if (named) c.office_use = c.back == BACK_OFFICE;
 	float grade_band = floor(v_c1.a*0.5);
-	c.wear = v_c1.a-2.0*grade_band;
+	c.wear = (v_c1.a-2.0*grade_band)*STAINS;
 	// the player's window frames (facades.gd FRAMES, in linear light)
 	if (grade_band >= 4.0) {
 		int frame = int(grade_band) / 4;
@@ -3024,7 +3025,7 @@ void fragment() {
 		vec3 fired = vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
 		base *= mix(vec3(1.0,0.99,0.98),fired,resolve);
 	}
-	float grime = 0.3 + 0.6 * c.wear;
+	float grime = 0.3 * STAINS + 0.6 * c.wear;
 	float big = wall_noise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
 	float streak = wall_noise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
 	// Long streaks and soot under the cornice. Ground contact follows below.
@@ -3400,7 +3401,7 @@ void fragment() {
 			float sd = c.y0 - c.py;
 			if (sd < 0.0) sd += c.fh;
 			float tail = exp(-sd * 0.9) * clamp((c.hw + 0.2 - abs(c.px - c.jit)) / max(fw, 0.05), 0.0, 1.0);
-			wavg *= (1.0 - 0.28 * (0.3 + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
+			wavg *= (1.0 - 0.28 * (0.3 * STAINS + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
 		}
 		if (c.kind == K_MIDC) {
 			g *= mix(1.0,backing_gain(c,pixel_x),slab_filter(c,pixel_y));

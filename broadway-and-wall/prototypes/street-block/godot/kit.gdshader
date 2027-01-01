@@ -5,6 +5,7 @@
 shader_type spatial;
 #include "res://city_light.gdshaderinc"
 #include "res://snow.gdshaderinc"
+#include "res://wall_look.gdshaderinc"
 
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool textured = false;
@@ -26,6 +27,8 @@ varying vec3 wn;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// (cornices, courses and copings of the older buildings: the same stone as their walls)
+	if (photo_look.x > 0.5 && vcol && relief) COLOR.rgb = wall_paint(COLOR.rgb, vec3(0.85, 0.0, 2.0), true);
 }
 
 vec3 tw(vec3 n) {

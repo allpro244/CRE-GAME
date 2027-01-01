@@ -292,7 +292,9 @@ impl Pricer<'_> {
     /// lot under contract, so it is priced alone. Reads the state only.
     fn price(&self, s: &GameState, rec: &ParcelRecord, cleared: Option<f64>, contested: bool) -> Option<Priced> {
         let (p, mk, bbl) = (self.map.p, self.mk, rec.bbl.as_str());
-        let spec = 0.5;
+        // the finish its own crews know (mind.rs build_cost_at), then a plain building
+        let m = super::mind::mind_of(s, self.r);
+        let own = m.edge.spec.map_or(0.5, |v| v.0);
         let ds = super::citygrowth::dev_scheme(s, self.r, rec, mk, Some(&self.map))?;
         let kids: Vec<String> = if contested { Vec::new() } else { ds.kids.into_iter().map(|k| k.0).collect() };
         // the site with its neighbours in it, as it would stand
@@ -307,21 +309,21 @@ impl Pricer<'_> {
         let plate = city_coverage(use_);
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
         let uw = |land: Option<f64>, sp: f64| super::devplan::underwrite_site(s, p, site, use_, ds.floors, plate, land, T::CLOSE_WINDOW_M, product, sp, Some(self.ltv_max));
-        let mut u = uw(land_ov, spec)?;
         // the sum its start will be held to (breakplans.rs), on the same plan
         let worth_of = |u: &super::devplan::Underwriting| super::streetread::site_worth(s, self.r, &u.plan, use_, mk, self.stretch);
-        let mut worth = worth_of(&u);
+        let pays = |sp: f64| { let u = uw(land_ov, sp)?; let w = worth_of(&u); (w - u.plan.land_basis >= 0.0).then_some((u, w, sp)) };
+        let (mut u, mut worth, spec) = pays(own).or_else(|| if own != 0.5 { pays(0.5) } else { None })?;
         let land = u.plan.land_basis;
-        if !(worth - land >= 0.0) { return None; }
         let mut tier_spec = spec;
+        let profit = |p: &super::devplan::Plan| tier_profit(p) + (1.0 - super::mind::build_cost_at(&m, p.spec)) * p.hard_cost;
         if u.clears {
-            let mut best = tier_profit(&u.plan);
+            let mut best = profit(&u.plan);
             for t in T::BUILD_TIERS {
                 if t.1 == spec { continue; }
                 // the ground costs the same at every spec
                 let Some(ut) = uw(Some(land), t.1) else { continue };
                 if !ut.clears || ut.financeable != u.financeable { continue; }
-                let pr = tier_profit(&ut.plan);
+                let pr = profit(&ut.plan);
                 if pr > best { best = pr; u = ut; tier_spec = t.1; }
             }
         }
@@ -344,7 +346,7 @@ pub fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec
         || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.iter().flatten().any(|k| k == bbl));
     if taken { return None; }
     let (rec, cleared) = screen(s, mk, super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?)?;
-    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::mind_of(s, r).ltvMax.0 };
+    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::job_ltv(&super::mind::mind_of(s, r)) };
     let x = pricer.price(s, &rec, cleared, false)?;
     if !x.u.financeable && !super::streetread::builds_without_bank(s, r) { return None; }
     let over = x.worth - x.u.plan.land_basis;
@@ -445,7 +447,7 @@ fn taken_lots(s: &GameState) -> FxSet<&str> {
 /// schemes on file as they stand; true where the turn put one there.
 #[allow(clippy::too_many_arguments)]
 fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, ri: usize, lots: &[&'a str], file: &OnFile, screened: &mut FxMap<&'a str, Screened>) -> bool {
-    let ltv_max = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
+    let ltv_max = super::mind::job_ltv(&super::mind::mind_of(s, &s.rivals[ri]));
     let rid = s.rivals[ri].id.clone();
     let month = s.month.0;
     debug_assert_eq!(*file, OnFile::of(s));

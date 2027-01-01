@@ -183,7 +183,7 @@ pub(super) fn holder_keep_on(s: &GameState, h: &Holder, rec: &ParcelRecord, view
     let kx = if premium_override.is_none() && rev.is_some() {
         s.holderPrem.as_ref().and_then(|m| m.get(bbl.unwrap())).and_then(|r| r.kx).map_or(1.0, |v| v.0)
     } else { 1.0 };
-    let r_a = firmplans::asset_rate_of(s, capital, basis, premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0 + firmplans::off_grade(capital, view.k, view.short_a);
+    let r_a = firmplans::asset_rate_of(s, capital, basis, premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0 + firmplans::off_grade(capital, None, view.k, view.short_a);
     let eq_prem = r_a * 100.0 - dealview::equity_base(&s.econ);
     let view = if view.plant.is_none() || does_works(s, h, view.cond) { view } else { bare.get_or_init(|| DealView { plant: None, ..view.clone() }) };
     let uw = dealview::value_to(&s.econ, view, &Bidder { lean: 0.0, lease: 1.0, ltv_cap: 0.0, eq_prem, file_spread: 0.0, builds: h.kind == SellerKind::Developer }, None);

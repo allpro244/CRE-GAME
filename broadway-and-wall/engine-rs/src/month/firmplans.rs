@@ -109,16 +109,18 @@ pub fn asset_rate(s: &GameState, r: &Rival, m: &FirmMind) -> f64 {
 /// off the score on the building's card, which you see too. The survey gives a range and an average, not a scale: a building
 /// `short` points under Class A is taken to ask the average at the middle of Class B, in proportion on the way there and past
 /// it, and never more than the survey's highest answer. (A step at the line had an institution buy a building a point over it
-/// as Class A for good, and put it up for sale a year later when it had aged a point.)
-pub fn off_grade(capital: &str, k: &str, short: f64) -> f64 {
+/// as Class A for good, and put it up for sale a year later when it had aged a point.) `taste`: where a firm stands between the
+/// least and the most of the answers, drawn at its founding, 0 to 1 (the curve gives them the survey's average); None asks the average.
+pub fn off_grade(capital: &str, taste: Option<f64>, k: &str, short: f64) -> f64 {
     if !(short > 0.0) || !T::INSTITUTIONAL.contains(&capital) { return 0.0; }
     let Some(pp) = T::get(T::OFF_GRADE_PP, k) else { return 0.0 };
-    min(pp[1], pp[0] * short / ((rent::CLASS_A - rent::CLASS_B) / 2.0)) / 100.0
+    let mid = taste.map_or(pp[0], |u| pp[2] + (pp[1] - pp[2]) * pow(u, (pp[1] - pp[2]) / (pp[0] - pp[2]) - 1.0));
+    min(pp[1], mid * short / ((rent::CLASS_A - rent::CLASS_B) / 2.0)) / 100.0
 }
 
 /// ratesOf. With no building named, or one it would build, the firm's own rate alone.
 fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rates {
-    let ra = asset_rate(s, r, m) + v.map_or(0.0, |v| off_grade(m.capital.as_str(), v.k, v.short_a));
+    let ra = asset_rate(s, r, m) + v.map_or(0.0, |v| off_grade(m.capital.as_str(), m.r#box.grade.map(|v| v.0), v.k, v.short_a));
     let none = Rates { r: ra, rd: ra, a: 0.0, debt_cap: 0.0, target: ra };
     let Some(v) = v else { return none };
     if m.basis != TargetBasis::LeveredIrr || !(v.debt_a > 0.0) { return none; }
@@ -473,7 +475,7 @@ pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &P
     let years = w.months / 12.0;
     let margin = margin_at(s, r, m, ra, use_, years, w.exit_yield_pct / 100.0, w.tax_pct / 100.0, up);
     let hard_share = 1.0 / ((1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY));
-    let non_land = cost_psf * gsf * (1.0 - hard_share * (1.0 - m.edge.buildCost.0));
+    let non_land = cost_psf * gsf * (1.0 - hard_share * (1.0 - mind::build_cost_at(m, 0.5)));
     let now = mkt / (1.0 + margin) - non_land - w.forgone;
     if !(now > 0.0) { return None; }
     Some(SchemeOnSite { site: w.queue * now / (1.0 + w.carry), start: now / (1.0 + w.carry), margin, years, use_, gsf, noi: w.stab_noi, let_m, non_land })
@@ -847,7 +849,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     if !holds && !repos && !converts && !builds && !occupies { return out; }
     let rr = rates_of(s, r, &m, Some(v));
     // what it builds, guts to make flats of or brings nearer Class A is priced as what it will be
-    let grade_at = |short: f64| { let d = off_grade(m.capital.as_str(), k, v.short_a) - off_grade(m.capital.as_str(), k, short); Rates { r: rr.r - d, target: rr.target - d, ..rr } };
+    let grade_at = |short: f64| { let at = |short: f64| off_grade(m.capital.as_str(), m.r#box.grade.map(|v| v.0), k, short); let d = at(v.short_a) - at(short); Rates { r: rr.r - d, target: rr.target - d, ..rr } };
     let better = grade_at(0.0);
     // a plan prices the land and the building: on leased land the buyer has the building alone, and the land would cost it this
     let ground = v.ground.pv;
@@ -926,7 +928,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
             let margin = margin_at(s, r, &m, better.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
             let mkt = p.stab_noi / (p.exit_yield / 100.0);
             let cost = p.cost_total + p.interest_reserve + p.points_cost;
-            let save = p.hard_cost * (1.0 - m.edge.buildCost.0);
+            let save = p.hard_cost * (1.0 - mind::build_cost_at(&m, 0.5));
             // the shell is held through the conversion at the land rate, as dirt is through a build
             let shell = (mkt / (1.0 + margin) - (cost - save) - p.lease_up_forgone) / (1.0 + p.carry);
             let keeps = if m.build == BuildMode::ToSell || sells { 0.0 } else { new_building_staff(s, r, better.r, yrs, o.owner) };

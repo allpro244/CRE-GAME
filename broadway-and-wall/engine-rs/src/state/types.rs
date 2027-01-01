@@ -6678,6 +6678,7 @@ pub struct Box {
     pub land: BoxLand,
     pub plans: Vec<PlanKind>,
     pub worn: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub grade: Option<JsNum>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -6757,6 +6758,7 @@ pub struct Edge {
     pub buildCost: JsNum,
     pub leaseMonths: JsNum,
     pub leaseRent: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spec: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

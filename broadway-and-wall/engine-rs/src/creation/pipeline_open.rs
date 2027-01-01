@@ -52,7 +52,7 @@ fn opening_builder_firm(s: &mut GameState) -> usize {
     let (name, founder) = crate::month::founders::builder_name(s, n);
     let row = "merchant_builder";
     let v = serde_json::json!({ "id": format!("r{}", s.rivals.len()), "name": name, "founder": founder, "builderProf": crate::month::founders::builder_prof_of(row),
-        "capital": row, "cash": 0, "debt": 0, "bbls": [], "targetLtv": fixed(crate::month::founders::ltv_row(row)[1], 2), "bornM": s.month.0, "career": [] });
+        "capital": row, "cash": 0, "debt": 0, "bbls": [], "targetLtv": crate::month::firmentry::founded_ltv(s, &format!("r{}", s.rivals.len()), row), "bornM": s.month.0, "career": [] });
     s.rivals.push(serde_json::from_value(v).unwrap());
     s.rivals.len() - 1
 }
@@ -217,11 +217,12 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             let o2 = GameStateBuilderOpeningsItem { bbl: bbl.clone(), basis: JsNum(plan.basis_total), ltc: JsNum(plan.ltc), m: s.month, land: Some(JsNum(plan.land_basis)) };
             let fit = crate::month::land::market_of(&s.econ).and_then(|mk| crate::month::founders::founder_scheme(s, p, &mk, &o2));
             if let Some((row, _, _, _)) = fit {
+                let ltv = crate::month::firmentry::founded_ltv(s, &s.rivals[fi].id, row);
                 let r = &mut s.rivals[fi];
                 if r.capital.as_ref().map(|c| c.as_str()) != Some(row) {
                     r.capital = TakePrivateRecordCapital::from_js(row);
                     r.builderProf = Some(crate::month::founders::builder_prof_of(row));
-                    r.targetLtv = JsNum(fixed(crate::month::founders::ltv_row(row)[1], 2));
+                    r.targetLtv = JsNum(ltv);
                     r.mind = None;
                 }
             }

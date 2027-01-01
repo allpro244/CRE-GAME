@@ -7,6 +7,7 @@ use crate::month::lots::TownSnap;
 use crate::month::streetmonth::DeskViews;
 use crate::month::econ::month_label;
 use crate::month::demand::money;
+use crate::month::standingorders::broker_has;
 use crate::state::types::*;
 use crate::state::{JsMap, Nullable};
 use serde::{Deserialize, Serialize};
@@ -38,8 +39,6 @@ fn crit_or_none(c: bool) -> Option<bool> { if c { Some(true) } else { None } }
 const TYPICAL_LTV: f64 = 0.65;
 /// debt.ts BALLOON_NOTICE_M.
 const BALLOON_NOTICE_M: f64 = 12.0;
-/// debt.ts FACILITY_CURE_M.
-const FACILITY_CURE_M: f64 = 12.0;
 /// credit.ts LOC_CASH_RESERVE.
 const LOC_CASH_RESERVE: f64 = 250_000.0;
 /// A sum over this share of your cash is worth a card or a stop: a display threshold, moneyAhead.ts BIG_PAYDOWN.
@@ -77,11 +76,11 @@ fn loi_needs_principal(s: &GameState, l: &LOI) -> bool {
     true
 }
 /// buybox.ts landPencils(...).pencils.
-fn land_pencils(rec: &ParcelRecord, e: &Econ, ask: f64) -> bool {
+fn land_pencils(s: &GameState, rec: &ParcelRecord, e: &Econ, ask: f64) -> bool {
     if !(rec.lotArea.0 > 0.0) || !(ask > 0.0) { return false; }
     let (Some(m), Some(kr)) = (crate::month::land::market_of(e), crate::month::land::rec_of(rec, e)) else { return false };
     let builder = crate::month::screens::built_now(&kr, &m).map_or(0.0, |b| b.0);
-    builder > 0.0 && (ask / rec.lotArea.0) * (1.0 + crate::month::tables::BUY_CLOSING) <= builder
+    builder > 0.0 && crate::month::closingcost::all_in(s, ask) <= builder * rec.lotArea.0
 }
 /// buybox.ts inBuyBox.
 fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) -> bool {
@@ -93,7 +92,7 @@ fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) ->
     if !(uses > 0 || min_cap > 0.0 || max_ask > 0.0 || land) { return true; }
     let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, bbl) else { return false };
     if max_ask > 0.0 && ask > max_ask { return false; }
-    if rec.class == AssetClass::Land { return land && land_pencils(&rec, &s.econ, ask); }
+    if rec.class == AssetClass::Land { return land && land_pencils(s, &rec, &s.econ, ask); }
     if land && uses == 0 && min_cap == 0.0 { return false; }
     if uses > 0 && !b.uses.as_ref().unwrap().iter().any(|u| u.as_str() == rec.class.as_str()) { return false; }
     if min_cap > 0.0 {
@@ -110,9 +109,9 @@ fn not_yours_to_build(s: &GameState, h: &Holding) -> bool {
         || h.groundRentOut.is_some() || h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(&h.bbl).is_some()) || s.merged.as_ref().is_some_and(|m| m.get(&h.bbl).is_some())
 }
 /// The street firm behind an offer has failed (sales.rs street_buyer_of, which then refuses the closing). A package's bid
-/// is checked where the package is sold.
+/// is checked where the package is sold, and a private owner does not fail.
 fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
-    if o.pkg == Some(true) { return false; }
+    if o.pkg == Some(true) || o.firmId.as_deref().and_then(crate::month::privatebuyers::of_key).is_some() { return false; }
     match (o.firmId.as_deref().filter(|x| !x.is_empty()), o.from.as_deref().filter(|x| !x.is_empty())) {
         (Some(id), _) => !s.rivals.iter().any(|r| r.id == id && r.failedM.is_none()),
         (None, Some(n)) => !s.rivals.iter().any(|r| r.name == n && r.failedM.is_none()),
@@ -326,6 +325,10 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         out.push(item(format!("delivered:{}:{}", h.bbl, ns(month)), format!("{a} is finished{}", b.unwrap_or_default())));
     }
     for b in s.portfolioSale.as_ref().map(|x| x.bids.clone()).unwrap_or_default() {
+        if let Some(m) = b.signedM {
+            out.push(Item { soft: Some(true), ..item(format!("package-close:{}", ns(b.price.0)), format!("Package sale signed at {}, closes {}", money(b.price.0), month_label(m.0))) });
+            continue;
+        }
         out.push(item(format!("portfolio-bid:{}:{}", b.name, ns(b.price.0)), format!("{} bid {} for your package", b.name, money(b.price.0))));
     }
     // canClose: the purse read once, lazily
@@ -388,13 +391,17 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 out.push(item(format!("sale-off:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: {} failed. Sale at {} is off", o.from.clone().unwrap_or_else(|| "the buyer".into()), money(o.price.0))));
             } else if o.contract == Some(true) && o.held != Some(true) {
                 out.push(Item { soft: Some(true), ..item(format!("contract-close:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: sale signed at {}, closes {}", money(o.price.0), month_label(o.expiresM.0))) });
+            } else if o.held != Some(true) && o.retrade.is_none() && h.sale.as_ref().is_some_and(|x| broker_has(s, x, o.price.0)) {
+                out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(h.sale.as_ref().unwrap().listedM.0)), format!("{a}: offer {}, countered at asking by your broker", money(o.price.0))) });
             } else {
                 out.push(Item { last_m: Some(o.expiresM.0), ..item(format!("offer:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: offer {}. Answer by {}", money(o.price.0), month_label(o.expiresM.0))) });
             }
         }
         // (a bidder that dropped out stays on the list: only those still standing are counted)
         let bids: Vec<_> = h.sale.as_ref().and_then(|x| x.bids.as_ref()).map_or_else(Vec::new, |b| b.iter().filter(|b| b.dropped != Some(true)).collect());
-        if !bids.is_empty() {
+        // (highest first: where the best is still with your broker, they all are)
+        let mine = bids.first().is_some_and(|b| !h.sale.as_ref().is_some_and(|x| broker_has(s, x, b.price.0)));
+        if mine {
             let top = bids[0];
             let n = bids.len() as f64;
             let mut names: Vec<&str> = bids.iter().map(|b| b.name.as_str()).collect();
@@ -402,10 +409,13 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(item(format!("sale-bids:{}:{}:{}:{}", h.bbl, top.name, ns(top.price.0), names.join("~")), format!("{} bid{} on {a}, best {} from {}", ns(n), plural(n), money(top.price.0), top.name)));
         }
         // for sale with a broker and no bid on it: one quiet row, the same one for as long as it stands, which never stops the clock
-        if let Some(x) = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Marketed) && x.offer.is_none() && bids.is_empty() && month > x.listedM.0) {
+        if let Some(x) = h.sale.as_ref().filter(|x| x.mode == Some(HoldingSaleMode::Marketed) && x.offer.is_none() && !mine && month > x.listedM.0) {
             let for_m = month - x.listedM.0;
-            let best = x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() });
-            out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, no bids{best}", ns(for_m), plural(for_m), money(x.ask.0))) });
+            let bid = match bids.first() {
+                Some(top) => format!("{} bid{}, best {}, countered at asking by your broker", ns(bids.len() as f64), plural(bids.len() as f64), money(top.price.0)),
+                None => format!("no bids{}", x.est.map_or(String::new(), |e| if e.0 > 0.0 { format!(". Broker's estimate of the best bid {}", money(e.0)) } else { ". Broker finds no buyer today".into() })),
+            };
+            out.push(Item { soft: Some(true), ..item(format!("for-sale:{}:{}", h.bbl, ns(x.listedM.0)), format!("{a}: for sale {} month{} at {}, {bid}", ns(for_m), plural(for_m), money(x.ask.0))) });
         }
         if h.groundLeased != Some(true) {
             for t in &h.tenants {
@@ -592,18 +602,16 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(Item { critical: Some(true), ..item(format!("facility-arrears:{}", ns(ms)),
                 format!("Portfolio facility with {}: {} month{} of payments missed, {} buildings pledged", fc.lender, ns(ms), plural(ms), fc.bbls.len())) });
         }
-        if let Some(nm) = fc.noticedM {
-            let left = max(0.0, FACILITY_CURE_M - (month - nm.0));
-            out.push(Item { critical: Some(true), ..item(format!("facility-called:{}", ns(nm.0)),
-                format!("{} called the portfolio facility. Refinance or pay ${}M {}, or a receiver takes all {} buildings",
-                    fc.lender, fx(fc.balance.0 / 1e6, 1), within(left), fc.bbls.len())) });
-        }
-        if let Some(am) = fc.accelM {
-            let left = max(0.0, 3.0 - (month - am.0));
-            let n = fc.bbls.len();
-            out.push(Item { critical: Some(true), ..item(format!("facility-accel:{}", ns(am.0)),
-                if left <= 0.0 { format!("{} receiver is selling all {n} pledged buildings", crate::month::takeprivate::poss(&fc.lender)) }
-                else { format!("{} accelerated the portfolio facility. A receiver sells all {n} buildings {} unless you repay ${}M or refinance with another lender", fc.lender, in_months(left), fx(fc.balance.0 / 1e6, 1)) }) });
+        use crate::month::facility as fy;
+        let n = fc.bbls.len();
+        match (fy::sale_month(fc), fc.noticedM) {
+            (Some(sale), _) => out.push(Item { critical: Some(true), ..item(format!("facility-accel:{}", ns(fc.accelM.map_or(0.0, |v| v.0))),
+                format!("{} filed to foreclose on the portfolio facility. All {n} buildings are sold {}, {}, unless you {}", fc.lender, month_label(sale), in_months(max(0.0, sale - month)),
+                    if fc.accelWhy == Some(crate::state::types::FacilityAccelWhy::Arrears) { format!("pay the ${}M in arrears", fx(fy::behind(fc) / 1e6, 1)) } else { format!("repay ${}M or refinance with another lender", fx(fc.balance.0 / 1e6, 1)) })) }),
+            (None, Some(nm)) => out.push(Item { critical: Some(true), ..item(format!("facility-called:{}", ns(nm.0)),
+                format!("{} called the portfolio facility. Refinance or pay ${}M {}, or it forecloses on all {n} buildings",
+                    fc.lender, fx(fc.balance.0 / 1e6, 1), within(max(0.0, fy::HOLDOVER_M - (month - nm.0))))) }),
+            _ => {}
         }
         if fc.renewedM.map(|v| v.0) == Some(month) {
             out.push(Item { soft: Some(true), ..item(format!("facility-renewed:{}", ns(month)), format!("{} renewed the portfolio facility at {}%, due {}", fc.lender, fx(fc.ratePct.0, 2), month_label(fc.maturityM.0))) });
@@ -943,7 +951,7 @@ fn bids_of(s: &GameState, key: &str) -> Option<(String, Vec<(String, f64, Option
         "sale-bids" => {
             let bbl = it.next()?;
             let x = s.holdings.get(bbl)?.sale.as_ref()?;
-            Some((format!("bids:{bbl}:{}|", ns(x.listedM.0)), x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| (b.name.clone(), b.price.0, b.expiresM.map(|v| v.0))).collect()))
+            Some((format!("bids:{bbl}:{}|", ns(x.listedM.0)), x.bids.iter().flatten().filter(|b| b.dropped != Some(true) && !broker_has(s, x, b.price.0)).map(|b| (b.name.clone(), b.price.0, b.expiresM.map(|v| v.0))).collect()))
         }
         "portfolio-bid" => s.portfolioSale.as_ref().map(|x| (format!("portfolio:{}|", ns(x.listedM.0)), x.bids.iter().map(|b| (b.name.clone(), b.price.0, Some(b.expiresM.0))).collect())),
         _ => None,

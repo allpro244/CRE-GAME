@@ -4,7 +4,7 @@
 // (closingFee), and whether its mandate has a plan worth the price (hasPlanAt).
 // Read only: the same test a bid list asks of every firm before anybody bids.
 
-use crate::jsnum::{max, min, round};
+use crate::jsnum::{max, min};
 use crate::state::types::*;
 use crate::state::JsMap;
 use super::maturities::Town;
@@ -32,8 +32,35 @@ impl AcqLoan {
     }
 }
 
+/// A building this big, or with this many leases, takes a buyer a second month to go through: more roofs, plant and leases to
+/// read, and a letter to be had from each tenant. The cut is a judgement: contracts give 30 days on a small building and 60 on a
+/// large one, and none was found that says where one becomes the other.
+const BIG_DEAL_SF: f64 = 50_000.0;
+const MANY_LEASES: usize = 5;
+fn looks_over(s: &GameState, rec: &ParcelRecord) -> f64 {
+    let leases = s.holdings.get(&rec.bbl).map_or(0, |h| h.tenants.len());
+    if !is_land(rec) && (rec.bldgArea.0 >= BIG_DEAL_SF || leases > MANY_LEASES) { 2.0 } else { 1.0 }
+}
+/// HOW LONG A BUYER TAKES TO PAY (owner, 2026-12-31: "you might get an offer at $800k with a 1 month close, and a $1M offer with a
+/// 3 month close"). From the day you say yes it looks the property over, a month for land or a small building and two for a large
+/// one or many leases (30 to 60 days), then a month more for its lender where it borrows (about 30 days); a cash buyer has none.
+/// One whose people are all on other deals that month closes the first month they are free, inside the three a deal keeps them.
+pub fn closing_months(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64) -> f64 {
+    let months = looks_over(s, rec) + if AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]) > 0.0 { 1.0 } else { 0.0 };
+    let free = |k: f64| room::deal_room_at(s, &s.rivals[i], Some(&rec.bbl), None, s.month.0 + k) > 0.0;
+    let mut k = months;
+    while k < T::DEAL_WORK_M && !free(k) { k += 1.0; }
+    if free(k) { k } else { months }
+}
+
+/// The same for a private owner (privatebuyers.rs): the look over, and a month for the loan its lender would write.
+pub fn owner_closing_months(s: &GameState, p: &JsMap<ParcelRecord>, who: &str, rec: &ParcelRecord, price: f64) -> f64 {
+    let borrows = super::owners::holder_by_id(s, p, who).is_some_and(|h| room::purchase_loan(price * super::streetloans::buyer_advance(s, &h, false)) > 0.0);
+    looks_over(s, rec) + if borrows { 1.0 } else { 0.0 }
+}
+
 /// rivals.ts closingCheque: the equity and the closing costs.
-pub fn closing_cheque(price: f64, debt: f64) -> f64 { price - debt + round(price * T::BUY_CLOSING) }
+pub fn closing_cheque(s: &GameState, price: f64, debt: f64) -> f64 { price - debt + super::closingcost::paid(s, price) }
 
 /// rivals.ts closingFinance's answer.
 #[derive(Clone, Debug)]
@@ -47,7 +74,7 @@ pub fn closing_finance(s: &GameState, town: &Town, r: &Rival, price: f64, debt: 
 /// closing_finance on a town being read.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, r: &Rival, price: f64, debt: f64, held: f64, fee: f64) -> Fin {
-    let closing = round(price * T::BUY_CLOSING);
+    let closing = super::closingcost::paid(s, price);
     let equity = price - debt;
     let reserve = room::reserve_of(s, lp, recs, r);
     let (aum, noi, land) = match (r.aum, r.markNoi, r.markLand) {
@@ -55,7 +82,7 @@ pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs:
         _ => { let m = mark::mark_rival(s, lp, recs, r); (m.aum, m.noi, m.land_v) }
     };
     let room_ = max(0.0, workout::line_room(s, r, aum, noi, land));
-    let need = closing_cheque(price, debt) + fee + reserve;
+    let need = closing_cheque(s, price, debt) + fee + reserve;
     let free = r.cash.0 - held;
     let short = max(0.0, need - free);
     let call = room::call_for_short(s, r, short);

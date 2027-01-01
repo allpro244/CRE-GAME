@@ -4,6 +4,7 @@
 // their mean (about a third): close up wire, far off a soft grey veil, never sparkle.
 shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_opaque;
+#include "res://city_light.gdshaderinc"
 
 varying vec2 lq;
 
@@ -23,4 +24,5 @@ void fragment() {
 	ALBEDO = vec3(0.46, 0.47, 0.47);
 	METALLIC = 0.6;
 	ROUGHNESS = 0.45;
+	IRRADIANCE = city_shade(VERTEX, NORMAL, INV_VIEW_MATRIX);
 }

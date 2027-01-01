@@ -56,7 +56,7 @@ for (const [poolN, label] of [[5, "a five-deed pool releases one deed"], [E.FACI
       ok(!!rel, "the deed was pledged going in");
       ok(!n.facility || !n.facility.bbls.includes(bbl), "the deed is out of the pool");
       if (poolN === E.FACILITY_MIN_ASSETS) ok(!n.facility, "the facility is gone — every deed is free");
-      else ok(n.facility && Math.abs((g.facility.balance - n.facility.balance) - rel.price) < 2, `the facility balance fell by the release price (${((g.facility.balance - (n.facility?.balance ?? 0)) / 1e6).toFixed(2)}M)`);
+      else ok(n.facility && Math.abs((g.facility.balance - n.facility.balance) - rel.principal) < 2, `the facility balance fell by the release price less its prepayment charge (${((g.facility.balance - (n.facility?.balance ?? 0)) / 1e6).toFixed(2)}M)`);
       ok(!!n.holdings[bbl].loan && n.holdings[bbl].loan.balance > 0, "the new mortgage is on the deed");
       const fee = (n.holdings[bbl].loan.balance - rel.price) - (n.cash - g.cash) - (g.holdings[bbl].loan?.balance ?? 0);
       ok(fee >= 0 && fee < 0.06 * n.holdings[bbl].loan.balance, `cash moved = principal - release - fees (fees $${Math.round(fee / 1e3)}k)`);

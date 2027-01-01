@@ -32,13 +32,6 @@ pub fn sync_debt(s: &mut GameState, i: usize) {
     r.debt = JsNum(round(term + r.lineBal.map_or(0.0, |v| v.0) + jd));
 }
 
-/// debt.ts bumpFile on the firm's file at one desk, inside 0-100.
-pub fn bump_rival_rel(r: &mut Rival, lender: &str, amt: f64) {
-    let f = r.lenderRel.get_or_insert_with(JsMap::new);
-    let was = f.get(lender).map_or(20.0, |v| v.0);
-    f.set(lender, JsNum(max(0.0, min(100.0, was + amt))));
-}
-
 /// debt.ts noteLoanClosed: a loan closed, on the borrower's record (made if absent) and the town's.
 pub fn note_loan_closed(s: &mut GameState, rec: Option<CreditRecord>, term_m: f64) -> CreditRecord {
     let mut r = rec.unwrap_or(CreditRecord { loans: JsNum(0.0), defaults: JsNum(0.0) });
@@ -231,7 +224,7 @@ pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64
         if best == ask { break; }
     }
     // (a buyer counts on the debt fund only where no other lender writes, as it bids: dealview.rs)
-    if o.standing && !(best > 0.0) { return most_lent_in(s, rooms, value, noi_yr, max_ltv, Ask { standing: false, ..o }); }
+    if o.standing && !(best > 0.0) { return most_lent_in(s, rooms, value, noi_yr, max_ltv, Ask { standing: false, stab: o.stab.or_else(|| o.stab_at?()), stab_at: None, ..o }); }
     (best.floor(), why, who)
 }
 /// What each building of a book sold as one would borrow, on its own share of the price: no lender lends past what it
@@ -253,44 +246,11 @@ pub fn rel_discount_at(s: &GameState, p: &Product, rec: Option<&CreditRecord>) -
     if v == 0.0 { 0.0 } else { -v }
 }
 
-/// The banks that already lend to a borrower and are paid on time, off its loans as (lender, in trouble).
-#[derive(Default)]
-pub struct Regular<'a>(Vec<(&'a str, bool)>);
-impl<'a> Regular<'a> {
-    fn of(loans: impl Iterator<Item = (&'a str, bool)>) -> Self {
-        let mut on: Vec<(&str, bool)> = Vec::new();
-        for (lender, bad) in loans {
-            match on.iter_mut().find(|x| x.0 == lender) { Some(x) => x.1 |= bad, None => on.push((lender, bad)) }
-        }
-        Regular(on)
-    }
-    /// A competing firm's.
-    pub fn firm(s: &'a GameState, id: &str) -> Self {
-        Self::of(room::loans_of(s, id).into_iter().map(|(_, x)| x).filter(|x| x.heldBy.is_none() && x.balance.0 > 0.0)
-            .map(|x| (x.lender.as_str(), x.dflt == Some(true) || x.arrearsMs.is_some_and(|v| v.0 > 0.0))))
-    }
-    /// A private owner's.
-    pub fn owner(s: &'a GameState, id: &str) -> Self {
-        Self::of(s.streetLoans.iter().flat_map(|l| &l.0).map(|(_, x)| x).filter(|x| x.holderId == id && x.balance.0 > 0.0)
-            .map(|x| (x.lender.as_str(), x.dflt == Some(true) || x.arrearsMs.0 > 0.0)))
-    }
-    /// Yours: your mortgages and your loan across several buildings.
-    pub fn you(s: &'a GameState) -> Self {
-        let trouble = |bbl: &str| s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some());
-        let deeds = s.holdings.0.iter().filter_map(|(b, h)| h.loan.val().map(|l| (b, l))).filter(|(_, l)| l.balance.0 > 0.0)
-            .map(|(b, l)| (l.holder.as_deref().or_else(|| quote::product_by_id(&l.product).map(|p| p.lender)).unwrap_or(""), l.dflt == Some(true) || trouble(b) || l.arrearsMs.is_some_and(|v| v.0 > 0.0)));
-        let line = s.facility.iter().filter(|f| f.balance.0 > 0.0).map(|f| (f.lender.as_str(), f.accelM.is_some() || f.arrearsMs.is_some_and(|v| v.0 > 0.0)));
-        Self::of(deeds.chain(line))
-    }
-    /// What `lender` takes off its rate for it, in points.
-    pub fn off(&self, lender: &str) -> f64 {
-        if T::get(T::LENDER_KIND, lender) == Some("bank") && self.0.iter().any(|x| x.0 == lender && !x.1) { T::REPEAT_BORROWER_OFF } else { 0.0 }
-    }
-}
-
 /// What a firm asks the desks for.
 #[derive(Clone, Copy, Default)]
 pub struct Ask<'a> { pub klass: Option<&'a str>, pub stab: Option<f64>, pub condition: Option<&'a str>, pub opening: bool, pub record: bool,
+    /// `stab` read only if a lender on a plan is asked after all (`standing`)
+    pub stab_at: Option<&'a dyn Fn() -> Option<f64>>,
     /// a purchase: the debt fund is asked only where no other lender writes
     pub standing: bool,
     /// the years it means to keep the building from here (none given: HOLD_YR)
@@ -328,7 +288,7 @@ fn pick_desk_in(s: &mut GameState, obligor: &str, rooms: &[f64], amount: f64, va
     let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
     let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
     let st: &GameState = s;
-    let regular = Regular::firm(st, obligor);
+    let regular = super::lenderfile::Regular::firm(st, obligor);
     let hold = o.hold_yr.unwrap_or(T::HOLD_YR);
     let offers: Vec<C> = quote::desk_quotes_for(st, value, noi_yr, o.klass, o.stab, o.condition, hold).into_iter().map(|c| {
         let p = quote::product_by_id(c.product).unwrap();
@@ -455,10 +415,8 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
         row.spread = Some(JsNum(fixed(row.ratePct.0 - idx, 2)));
         row.cap = Some(CityLoanCap { strike: JsNum(fixed(idx + 1.0, 2)), expiresM: JsNum(origin_m + min(d.term_m, T::CAP_TERM_M)) });
     }
-    let lender = row.lender.clone();
     s.cityLoans.as_mut().unwrap().set(bbl, row);
     sync_debt(s, i);
-    bump_rival_rel(&mut s.rivals[i], &lender, 2.0);
     let rec = s.rivals[i].creditRec.take();
     s.rivals[i].creditRec = Some(note_loan_closed(s, rec, d.term_m));
     total
@@ -715,29 +673,21 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
             row.status = if arrears >= 1.0 { CityLoanStatus::Workout } else if watch { CityLoanStatus::Watch } else { CityLoanStatus::Current };
             row.dflt = dflt;
         }
-        if x.heldBy.is_none() { file_events(s, i, &k, was, watch); }
+        if x.heldBy.is_none() { file_events(s, &k, watch); }
     }
 }
-/// fileEvents: the desk's file on the player's events, by the player's amounts.
-fn file_events(s: &mut GameState, i: usize, k: &str, was: f64, watch: bool) {
+/// A loan with no tests of its own, held to its lender's each quarter: failed, and passed again after two clean ones.
+fn file_events(s: &mut GameState, k: &str, watch: bool) {
     let month = s.month.0;
     let x = s.cityLoans.as_mut().unwrap().get_mut(k).unwrap();
-    let lender = x.lender.clone();
-    let a = x.arrearsMs.map_or(0.0, |v| v.0);
-    let mut bumps: Vec<f64> = Vec::new();
-    if a == 3.0 && was < 3.0 { bumps.push(-6.0); } else if a == 0.0 && was >= 3.0 { bumps.push(4.0); }
-    // (a loan with tests of its own is marked down when it fails one: rivaltests.rs)
     if month % 3.0 == 2.0 && x.test.is_none() {
         if watch {
-            if x.covTrip != Some(true) { bumps.push(-3.0); x.covTrip = Some(true); }
+            x.covTrip = Some(true);
             x.cleanQs = Some(JsNum(0.0));
         } else if x.covTrip == Some(true) {
             let c = x.cleanQs.map_or(0.0, |v| v.0) + 1.0;
             x.cleanQs = Some(JsNum(c));
-            bumps.push(0.1);
             if c >= 2.0 { x.covTrip = None; x.cleanQs = None; }
         }
     }
-    if x.covTrip != Some(true) && x.test.as_ref().is_none_or(|t| t.sweep != Some(true)) && month % 12.0 == 0.0 { bumps.push(0.6); }
-    for b in bumps { bump_rival_rel(&mut s.rivals[i], &lender, b); }
 }

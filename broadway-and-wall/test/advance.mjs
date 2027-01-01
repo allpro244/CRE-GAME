@@ -65,7 +65,8 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
     `a worn or obsolete building has three points held back for the repairs`);
   // (a history with a lender takes a tenth of a point off a bank's rate, BANKING.md "How lenders price"; it buys no bigger loan)
   const tight = under;
-  const g = structuredClone(tight); g.lenderRel = { "First Harbor Bank": 100, "Cordage Debt Partners": 100, "Meridian Street Capital": 100 };
+  const g = structuredClone(tight); g.lenderFiles = Object.fromEntries(["First Harbor Bank", "Cordage Debt Partners", "Meridian Street Capital"].map((l) =>
+    [l, { since: 0, loans: 5, lent: 5e7, paidM: 60, lateM: 0, owed5: 1e7 }]));
   const h = E.productById("harbor");
   ok(E.statedLtv(tight, h).ltv + 0.04 < h.maxLTV - 0.03, `the desk short of appetite lends under its ceiling (${pc(E.statedLtv(tight, h).ltv)} < ${pc(h.maxLTV - 0.03)})`);
   ok(near(E.statedLtv(g, h).ltv, E.statedLtv(tight, h).ltv), `a full file at the hometown bank buys no bigger loan`);

@@ -237,7 +237,7 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
             let Some(rec) = lots::resolve_rec(p, s, snap, b) else { continue };
             let v = credit::owned_holding_value(s, dv, p, snap, &h);
             let (lien, fee) = super::facility::stack_payoff(&h, s.month.0, &s.econ);
-            let liens = lien + fee + super::refi::release_cost(s, dv, p, snap, b);
+            let liens = lien + fee + super::refi::release_cost(s, dv, p, snap, b).total();
             if !(pays_at(s, &h, liens, v, false) > 0.0) { continue; }
             // A BID NO COURT WOULD CONFIRM IS TURNED DOWN. They sell for you as well as themselves, and with no bid at all they keep
             // the building, clear the overdraft and give you the rest of what it resells for. One bidder at $60,000 took a
@@ -288,10 +288,12 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     let cash0 = s.cash.0;
     let ph = s.holdings.get(&pick).unwrap().clone();
     let month = s.month.0;
-    let (lien, break_fee) = super::facility::stack_payoff(&ph, month, &s.econ);
+    let (lien, mut break_fee) = super::facility::stack_payoff(&ph, month, &s.econ);
+    let out = super::refi::release_cost(s, dv, p, snap, &pick);
+    break_fee += out.penalty;
     let senior_only = Holding { mezz: None, ..ph.clone() };
     let (senior_bal, senior_pen) = super::facility::stack_payoff(&senior_only, month, &s.econ);
-    let release = liens - lien - break_fee;
+    let release = out.principal;
     // (the price, whether it is a bid, and whose). With no bid the creditors take it themselves, at the lowest price that pays
     // everyone and never over what they expect to get for it
     let fsale = if gp_out { None } else if let Some((px, who)) = take.bid.filter(|_| bids) { Some((px, true, Some(who))) } else {
@@ -319,13 +321,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
         (None, Some(z)) => Some(z.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into())),
         _ => None,
     };
-    if release > 0.0 {
-        if let Some(f) = s.facility.as_mut() {
-            f.balance = JsNum(max(0.0, f.balance.0 - release));
-            f.bbls.retain(|b| *b != pick);
-            if f.balance.0 <= 0.0 { s.facility = None; }
-        }
-    }
+    if release > 0.0 { super::refi::let_go(s, &pick, release); }
     {
         let mut ex = Exit { bbl: pick.clone(), address: rec.address.clone(), boughtM: ph.boughtM, soldM: s.month, price: JsNum(gross), basis: ph.costBasis,
             gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };

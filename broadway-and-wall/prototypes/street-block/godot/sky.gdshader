@@ -181,6 +181,9 @@ void sky() {
 		float n = fbm(billow, oct);
 		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 6.0 + w * 2.0, 3);
 		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover) - 0.060*heaps;
+		// (a clear day's few heaps: the noise alone covers a third of the sky however little cloud there is)
+		float few = measured ? 0.15 * (1.0 - smoothstep(0.0, 0.34, cover)) : 0.0;
+		dens -= few;
 		// Open patches between cloud banks. Widen the optical transition
 		// at shallow angles so distant clouds resolve into a receding layer.
 		dens -= 0.016 * clear_air;
@@ -194,7 +197,7 @@ void sky() {
 		float toward_sun = fbm(billow + sd.xz * 0.28, oct);
 		float lit = clamp(0.73 - thick * 0.55 + (n - toward_sun) * 2.2, 0.0, 1.0);
 		if (volume_enabled && !AT_CUBEMAP_PASS && h > 0.014) {
-			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps);
+			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps+few);
 			c = mix(c, volume.x, 0.72);
 			lit = mix(lit, volume.y, smoothstep(0.04, 0.55, volume.x) * 0.67);
 			thick = mix(thick, volume.x, 0.65);

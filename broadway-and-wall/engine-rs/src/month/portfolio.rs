@@ -15,7 +15,6 @@ use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
 use super::firmplans::{self, PlanOpts};
 use super::{bidder, dealview, econ, firmops, holding, land, lots, room, tape, value};
-use super::tables as T;
 
 type P = JsMap<ParcelRecord>;
 /// market.ts rrange on its default stream (econ).
@@ -270,7 +269,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
         let debt = bid * (lent_on.iter().fold(0.0, |a, &(most, m)| a + min(most, share) * m) / mx);
         let reserve = room::reserve_of(s, &lp, &rs, r);
         let line = max(0.0, room::room_of(s, r));
-        if bid * (1.0 + T::BUY_CLOSING) - debt > r.cash.0 - room::contracted_equity(s, &rs, r, None) + room::deal_callable(s, r) + line - reserve { continue; }
+        if bid + super::closingcost::package(s, bid, bbls.len()) - debt > r.cash.0 - room::contracted_equity(s, &rs, r, None) + room::deal_callable(s, r) + line - reserve { continue; }
         out.push(PackageBid { r: i, max: mx, bid });
     }
     firmops::js_sort_by(&mut out, |a, b| b.bid - a.bid);
@@ -312,16 +311,47 @@ pub fn live_deeds(s: &GameState, bbls: &[String]) -> Vec<String> {
     bbls.iter().filter(|b| s.holdings.get(b).is_some() && s.developments.get(b).is_none() && s.merged.as_ref().is_none_or(|m| m.get(b).is_none())).cloned().collect()
 }
 
+/// The bid you signed for the package, and the month it closes.
+pub fn signed(s: &GameState) -> Option<(&PortfolioSaleBidsItem, f64)> {
+    s.portfolioSale.as_ref()?.bids.iter().find_map(|b| Some((b, b.signedM?.0)))
+}
+/// The months each bid needs to close, as one building's bids say (closing.rs closing_months): two to look over a book of
+/// buildings, and a third for its lenders where the buyer borrows.
+pub fn stamp_closings(s: &mut GameState, p: &P) {
+    let Some(ps) = s.portfolioSale.clone().filter(|x| x.bids.iter().any(|b| b.closeM.is_none())) else { return };
+    let takes: Vec<Option<JsNum>> = {
+        let sn = RefCell::new(lots::TownSnap::new(s, p));
+        let st: &GameState = s;
+        let rs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+        ps.bids.iter().map(|b| b.closeM.or_else(|| {
+            let r = st.rivals.iter().find(|r| b.firmId.as_deref().map_or(r.name == b.name, |id| r.id == id))?;
+            Some(JsNum(2.0 + if package_finance(st, &rs, r, &ps.bbls, b.price.0, false).0 > 0.0 { 1.0 } else { 0.0 }))
+        })).collect()
+    };
+    for (b, k) in s.portfolioSale.as_mut().unwrap().bids.iter_mut().zip(takes) { b.closeM = k; }
+}
 /// portfolio.ts tickPortfolio.
 pub fn tick_portfolio(s: &mut GameState, p: &P) {
+    tick_package(s, p);
+    stamp_closings(s, p);
+}
+fn tick_package(s: &mut GameState, p: &P) {
     if let Some(mut ps) = s.portfolioSale.take() {
-        ps.bbls = live_deeds(s, &ps.bbls);
+        let live = live_deeds(s, &ps.bbls);
+        // (what was signed for was every one of them)
+        if live.len() < ps.bbls.len() && ps.bids.iter().any(|b| b.signedM.is_some()) {
+            ps.bids.clear();
+            news(s, NewsItemKind::Warn, "Package contract ended: a building has left the package.".into());
+        }
+        ps.bbls = live;
         let ps = s.portfolioSale.insert(ps);
         if ps.bbls.len() < 2 {
             s.portfolioSale = None;
             news(s, NewsItemKind::Warn, "Package sale canceled: fewer than two buildings left.".into());
         }
     }
+    // a signed package is nobody else's to bid on: it closes on its month, or its contract ends
+    if signed(s).is_some() { crate::actions::portfolio::close_signed(s, p); return; }
     if s.portfolioSale.is_some() {
         let month = s.month.0;
         let live = s.portfolioSale.as_mut().unwrap();
@@ -378,7 +408,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
                     let price = back_at(s, who).unwrap_or_else(|| round(min(ask, indicative * open)));
                     let (name, id) = (s.rivals[who].name.clone(), s.rivals[who].id.clone());
                     let live = s.portfolioSale.as_mut().unwrap();
-                    live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)), refused: None });
+                    live.bids.push(PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 3.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)), refused: None, closeM: None, signedM: None, held: None });
                     firmops::js_sort_by(&mut live.bids, |a, b| b.price.0 - a.price.0);
                     let inside = pct0((1.0 - price / max(1.0, sum_parts)) * 100.0);
                     raise_alert(s, "good", format!("Package bid from {name}"),
@@ -429,7 +459,7 @@ pub fn tick_portfolio(s: &mut GameState, p: &P) {
     let limit = bidder_limit(s);
     let (name, id) = (s.rivals[bi].name.clone(), s.rivals[bi].id.clone());
     s.portfolioSale = Some(PortfolioSale { bbls: bbls.clone(), ask: JsNum(price), listedM: s.month, sumOfParts: JsNum(sum_parts), unsolicited: Some(true), passed: None,
-        bids: vec![PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 4.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)), refused: None }] });
+        bids: vec![PortfolioSaleBidsItem { name: name.clone(), price: JsNum(price), expiresM: JsNum(month + 4.0), countered: None, firmId: Some(id), limit: Some(JsNum(limit)), refused: None, closeM: None, signedM: None, held: None }] });
     let n = bbls.len();
     let rel = if price >= sum_parts { "above".to_string() } else { format!("{}% under", pct0((1.0 - price / sum_parts) * 100.0)) };
     raise_alert(s, "good", format!("Unsolicited package bid from {name} on {n} of your buildings"),

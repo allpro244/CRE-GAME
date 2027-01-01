@@ -37,7 +37,7 @@ const RULES: readonly [string, readonly [string, string][]][] = [
     ["Failed covenant", "Paid down from cash, then the credit line, if they cover it (switch on Debt). Otherwise cash sweep until 2 clean quarters. 24 months in breach is a default, except on CMBS. No foreclosure for it while payments are current."],
     ["Loan due", "Renews automatically at that day's terms if a lender covers the balance or you can fund the gap. Otherwise extend, refinance, repay, sell or hand back the building. Foreclosure can be filed after 6 months, or 12 if payments stay current."],
     ["Rate cap", "When it expires, a floating rate has no limit."],
-    ["Portfolio facility", "3 missed payments in a row is a default with a cash sweep on every pledged building. At 12 the whole loan is due."],
+    ["Portfolio facility", "Tested, defaulted and foreclosed like a single loan, on all its buildings together."],
   ]],
   ["Taxes", [
     ["Income tax", "25% of the year's taxable income. Losses on sales offset the year's gains, then its income. Past losses offset up to 80% of it and do not expire. Settled each January."],
@@ -102,7 +102,7 @@ function PrimerGlossary() {
   );
 }
 
-function ThemePicker() {
+export function ThemePicker() {
   useNativeReads();
   const [pref, setPref] = useState<ThemePref>(themePref());
   const opts: [ThemePref, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "System"]];
@@ -128,7 +128,7 @@ function ThemePicker() {
 }
 
 /** The new look or the one before it (ui/look.ts): at once, and never in a save. */
-function LookSwitch() {
+export function LookSwitch() {
   const late = useNewLook();
   return (
     <div className="setting-row">
@@ -141,6 +141,11 @@ function LookSwitch() {
       </div>
     </div>
   );
+}
+
+export function SoundSwitch() {
+  const [sound, setSound] = useState(soundOn());
+  return <Toggle on={sound} set={(v) => { setSoundOn(v); setSound(v); if (v) play("milestone"); }} label="Sounds" />;
 }
 
 /** Started for testing: `?dev=1` on the page, `--dev` on the program (shell.gd). */
@@ -171,7 +176,6 @@ export function SettingsPage() {
   const popupsOff = useStore((s) => s.popupsOff);
   const hoverCard = useStore((s) => s.hoverCard);
   const setHoverCard = useStore((s) => s.setHoverCard);
-  const [sound, setSound] = useState(soundOn());
   const setPopupsOff = useStore((s) => s.setPopupsOff);
   const alertsOff = useStore((s) => s.alertsOff);
   const mutedAlerts = useStore((s) => s.mutedAlerts);
@@ -194,11 +198,7 @@ export function SettingsPage() {
       <div className="page-section">General</div>
       <LookSwitch />
       <ThemePicker />
-      <Toggle
-        on={sound}
-        set={(v) => { setSoundOn(v); setSound(v); if (v) play("milestone"); }}
-        label="Sounds"
-      />
+      <SoundSwitch />
       <div className="page-section">Interruptions</div>
       {/* THE CLOCK, as chosen on the setup page — editable here for the life
           of the game. See stopRule in engine/sim.ts. */}
@@ -289,7 +289,7 @@ export function SettingsPage() {
           ["N", "Next decision, up to 3 yr"],
           ["M", "Map only"],
           ["P", "Photo mode"],
-          ["Esc", "Decide later / close"],
+          ["Esc", "Decide later / close / menu"],
           [`1 to ${DESKS.length}`, DESKS.map((d) => d.label).join(", ")],
           ["Ctrl K or Cmd K", "Search"],
           ["?", "All keys"],

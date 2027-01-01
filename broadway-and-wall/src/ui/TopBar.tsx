@@ -435,7 +435,7 @@ export default function TopBar() {
     (game.loc?.balance ?? 0) > 0 && { id: "loc", label: "Line of credit", value: `${usd(game.loc!.balance)} drawn`, note: `${locRate(game).toFixed(2)}%`, go: () => setPage("debt", "Line of credit") },
     !!game.fund && !game.fund.settled && { id: "fund", label: "Fund cash", value: usd(game.fund.cash), go: () => setPage("investors", "Funds") },
     !!standing && { id: "rank", label: "Rank", value: `${standing.rank} of ${standing.of}`, note: dRank !== 0 && `${dRank > 0 ? "up" : "down"} ${Math.abs(dRank)}`, go: () => { openViewOn("players", "street"); setPage("players"); } },
-    occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => setPage("leasing") },
+    occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => { openViewOn("leasing", "vacant"); setPage("leasing"); } },
     { id: "jobs", label: "Jobs", value: game.econ.phase, go: () => setPage("economy") },
     // (a long address on the Back button takes its place on a narrow bar)
     { id: "rate", label: "Base rate", value: pct(game.econ.indexRate), note: dRateBp !== null && `${dRateBp > 0 ? "+" : ""}${dRateBp} bps in 12 mo`, go: () => setPage("economy") },
@@ -770,7 +770,8 @@ export default function TopBar() {
           {/* No window.confirm: the question is a small card over the button. It
               ends this game and goes back to the start screen, where the next
               town is chosen. */}
-          <div className="city-pick" ref={newRunRef}>
+          {late && <button type="button" className="rail-item" onClick={() => useStore.getState().setMenuOpen(true)}><span className="rail-label">Menu</span></button>}
+          {!late && <div className="city-pick" ref={newRunRef}>
             <button
               type="button"
               className={"rail-item rail-danger" + (askEnd !== "no" ? " on" : "")}
@@ -796,7 +797,7 @@ export default function TopBar() {
                 </div>
               </div>
             )}
-          </div>
+          </div>}
           {fpsOn && (
             <span className={"stat mono rail-fps " + (fps >= 55 ? "fps-good" : fps >= 30 ? "fps-ok" : "fps-bad")}>
               {fps} fps

@@ -152,6 +152,7 @@ func _ready() -> void:
 	cam.far = 9000.0
 	cam.cull_mask = preload("res://layers.gd").CAMERA
 	cam.compositor = atmo.compositor
+	atmo.lens = cam
 	add_child(cam)
 
 	sel_mi = MeshInstance3D.new()
@@ -514,6 +515,8 @@ func apply_tier(t: int) -> void:
 	if percent in [85, 100, 125, 150, 200]:
 		scale_3d = float(percent) / 100.0
 	var disabled: Array = overrides.get("disabled", [])
+	# the city's look, New or Before, holds for every tier however it was chosen
+	if not atmo.PhotoLook.told: atmo.set_photo("photo" not in graphics_overrides.get("disabled", []))
 	var aa := str(overrides.get("aa", "auto"))
 	# Native FSR2 is opt-in. A change to supersampling restores automatic AA.
 	var native_fsr := aa=="fsr2" and is_equal_approx(scale_3d,1.0)
@@ -1238,18 +1241,64 @@ func _bbl_parts(i: int) -> Array:
 	return out
 
 
+# THE DEMAND AND VACANT LAND LENSES colour every lot, and there a dark or pale edge means vacant or built (_build_lens). A
+# parapet or a cornice that stands out of its building's colour looks like such an edge, so in these lenses the colour goes
+# over it: a lid clear of the rim, which from LENS_DROP under the roof on stands as far out as the cornice. What marks a
+# roof rides up with it (_rim). In metres, for [the town's own walls, a designed building]: the kit of the first has crowns
+# of 3 m, and the second is measured as it is drawn from afar (mason.gd _set_down), while near by its crest is up to 1.5 m
+# higher.
+const LENS_RIM := [3.1, 1.65]
+const LENS_EAVE := [1.3, 0.85]
+const LENS_DROP := 1.6
+const LENS_HAT := [2.0, 2.5]   # how far in and how high, so that from the map's camera it hides nothing but the roof
+var lens_lids := false
+var lens_hats := false         # the opaque lenses: what stands on a designed roof goes under a second block
+
+func _rim(designed: bool) -> float:
+	return LENS_RIM[int(designed)] if lens_lids else 0.0
+
+
 # `sided`: the walls darker than the roof, by which way they face, so that a block in one flat colour still has a shape
 func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color, sided := false) -> void:
 	var x: Dictionary = B[i]
 	var r: PackedVector2Array = x["ring"]
 	if Geometry2D.is_polygon_clockwise(r):
 		r = r.duplicate(); r.reverse()
-	if grow > 0:
-		var off := Geometry2D.offset_polygon(r, grow)
-		if off.size() > 0:
-			r = off[0]
 	var y0: float = x["y0"] - 0.05
 	var y1: float = x["y1"] + grow * 0.5
+	if not lens_lids:
+		r = _grown(r, grow)
+		_prism_walls(st, r, y0, y1, col, sided)
+		_prism_lid(st, r, y1, col)
+		return
+	var designed: bool = x.has("m")
+	var eave := maxf(y0, y1 - LENS_DROP)
+	var wide := _grown(r, grow + LENS_EAVE[int(designed)], Geometry2D.JOIN_MITER)
+	y1 += _rim(designed) + 0.02 * (i % 5)      # (the eaves of two neighbours cross: not at one height)
+	_prism_walls(st, _grown(r, grow), y0, eave, col, sided)
+	_prism_walls(st, wide, eave, y1, col, sided)
+	_prism_lid(st, wide, y1, col)
+	if lens_hats and designed and not x["m"].trays.is_empty():     # (else the design finishes its own roof)
+		for hat in Geometry2D.offset_polygon(r, grow * 0.2 - LENS_HAT[0]):     # (a centimetre between the lens's and the filter's)
+			_prism_walls(st, hat, y1, y1 + LENS_HAT[1], col, false)
+			_prism_lid(st, hat, y1 + LENS_HAT[1], col)
+
+
+func _prism_lid(st: SurfaceTool, r: PackedVector2Array, y: float, col: Color) -> void:
+	st.set_color(col)
+	var tri := Geometry2D.triangulate_polygon(r)
+	for k in range(0, tri.size(), 3):
+		for m in [0, 2, 1]:
+			var v: Vector2 = r[tri[k + m]]
+			st.add_vertex(Vector3(v.x, y, v.y))
+
+
+func _grown(r: PackedVector2Array, grow: float, join := Geometry2D.JOIN_SQUARE) -> PackedVector2Array:
+	var off := Geometry2D.offset_polygon(r, grow, join) if grow > 0 else []
+	return off[0] if off.size() > 0 else r
+
+
+func _prism_walls(st: SurfaceTool, r: PackedVector2Array, y0: float, y1: float, col: Color, sided: bool) -> void:
 	st.set_color(col)
 	for k in r.size():
 		var a: Vector2 = r[k]
@@ -1261,12 +1310,6 @@ func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color, sided := fa
 			st.set_color(Color(col.r * f, col.g * f, col.b * f, col.a))
 		st.add_vertex(A0); st.add_vertex(B0); st.add_vertex(B1)
 		st.add_vertex(A0); st.add_vertex(B1); st.add_vertex(A1)
-	st.set_color(col)
-	var tri := Geometry2D.triangulate_polygon(r)
-	for k in range(0, tri.size(), 3):
-		for m in [0, 2, 1]:
-			var v: Vector2 = r[tri[k + m]]
-			st.add_vertex(Vector3(v.x, y1, v.y))
 
 
 func _flat_material(alpha: float) -> StandardMaterial3D:
@@ -1376,7 +1419,15 @@ func _lot_tris(p: Dictionary) -> PackedVector3Array:
 var lens_data: Dictionary = {}
 func set_lens_data(m: Dictionary) -> void:
 	lens_data = {} if str(m.get("lens", "none")) == "none" else m
+	var lids := lens_lids
+	lens_hats = lens_data.get("lens") in ["sites", "demandSites"]
+	lens_lids = lens_hats or lens_data.get("lens") == "demand"
 	_build_overlay()
+	if lens_lids != lids: _lens_lids()
+
+
+func _lens_lids() -> void:
+	pass
 
 
 func _lens_colour(v: float) -> Color:

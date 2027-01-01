@@ -9,3 +9,7 @@
 .app .order-lims { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .app .order-lims label { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-small); }
 .app .order-at { cursor: default; min-width: 92px; justify-content: center; }
+/* The order on offers, where offers are answered. */
+.app .counter-order { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0; font-size: var(--fs-small); color: var(--text-2); }
+.app .counter-order label, .app .counter-order > span { display: inline-flex; align-items: center; gap: 8px; }
+.app .counter-order label { cursor: pointer; }

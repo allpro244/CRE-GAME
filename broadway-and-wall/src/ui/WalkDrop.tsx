@@ -23,7 +23,7 @@ export function WalkerButton() {
       onPointerDown={(e: RPointerEvent) => { if (e.button === 0) { e.preventDefault(); liftWalker(e); } }}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); liftWalker({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 }, true); } }}>
       <span className="map-controls-ico"><Walker /></span>
-      <span className="map-controls-label">Walk</span>
+      <span className="map-controls-label">Street view</span>
     </button>
   );
 }
@@ -38,7 +38,7 @@ export function walkTo(bbl: string): void {
 }
 export function WalkHere({ bbl, className = "btn btn-sm" }: { bbl: string; className?: string }) {
   if (!GODOT) return null;
-  return <button type="button" className={className} onClick={() => walkTo(bbl)}>Walk here</button>;
+  return <button type="button" className={className} onClick={() => walkTo(bbl)}>Street view</button>;
 }
 
 /** The person on the pointer, with the name of the place under them. */

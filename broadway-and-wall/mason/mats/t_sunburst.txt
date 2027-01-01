@@ -1,0 +1,54 @@
+# t_sunburst: name, screen colour, roughness, metalness, grain (src/mats.rs). Steel: the crown's rims, backs and needle; Face: its
+# crescents; Band: the level brick between two floors; BandF: the same from afar; Dark: the courses round the corners and the belts
+finish
+Wall c8c2b4 0.85 0 brick
+Band 827e77 0.85 0 brick
+BandF a19c92 0.85 0 brick
+Dark 45474a 0.85 0 brick
+Stone bdb5a4 0.8 0 block
+Granite 3a3b3e 0.4 0
+Steel b4bbbe 0.4 0.6
+Face 9ba3a7 0.4 0.6
+Frame 4a5054 0.5 0.4
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Glass glass low_iron office 4a5054
+Lobby glass low_iron lobby b4bbbe
+finish
+Wall 8a4535 0.85 0 brick
+Band 6b382d 0.85 0 brick
+BandF 6b3629 0.85 0 brick
+Dark 3f2a26 0.85 0 brick
+Stone b5a68c 0.8 0 block
+Granite 4a3430 0.4 0
+Steel 547a6b 0.6 0.1
+Face 456759 0.6 0.1
+Frame 3f3a34 0.5 0.4
+Glass glass low_iron office 3f3a34
+Lobby glass low_iron lobby 6a5138
+finish
+Wall 3d3d40 0.85 0 brick
+Band 302f31 0.85 0 brick
+BandF 28282b 0.85 0 brick
+Dark 232325 0.85 0 brick
+Stone 4a494a 0.8 0 block
+Granite 2c2c2e 0.4 0
+Steel 9d8148 0.4 0.6
+Face 846b3a 0.4 0.6
+Frame 6b5a38 0.45 0.4
+Glass glass low_iron office 6b5a38
+Lobby glass low_iron lobby a98a48
+finish
+Wall b0956a 0.85 0 brick
+Band 8a7250 0.85 0 brick
+BandF 997f57 0.85 0 brick
+Dark 54402c 0.85 0 brick
+Stone b7a582 0.8 0 block
+Granite 463a30 0.4 0
+Steel 8a6a42 0.45 0.5
+Face 725536 0.45 0.5
+Frame 4a3c2e 0.45 0.4
+Glass glass low_iron office 4a3c2e
+Lobby glass low_iron lobby 8a6a42

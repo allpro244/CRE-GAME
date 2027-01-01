@@ -70,8 +70,10 @@ pub fn job_staff_yr(s: &GameState) -> f64 {
 pub fn firm_overhead_monthly(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let gav = match s.prevGav { Some(g) => g.0, None => portfolio_gav(s, p) };
     let pms = job_managers(s.developments.len());
-    round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p)))) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
+    round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p))) + your_payroll_yr(s, p)) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
 }
+/// Your asset managers and acquisitions staff a year (staff.rs).
+pub fn your_payroll_yr(s: &GameState, p: &JsMap<ParcelRecord>) -> f64 { let (n, c) = super::staff::your_counts(s, p); super::staff::payroll_yr(s, n, c) }
 /// What a building takes off your G&A a year by standing beside others you run (manage.rs): one you have, or would buy.
 pub fn ga_saved_yr(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
     let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { return 0.0 };
@@ -135,7 +137,7 @@ pub fn expire_approaches(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let a = s.approaches.get(&bbl).unwrap().clone();
         if m > a.q.0 + 12.0 { s.approaches.remove(&bbl); continue; }
         // acquire.ts approachLive: the number is good through (askM ?? q) + CLOSE_WINDOW_M - 1
-        if !a.refused && !(m <= a.askM.unwrap_or(a.q).0 + 3.0 - 1.0) { s.approaches.remove(&bbl); continue; }
+        if (!a.refused || a.left == Some(true)) && !(m <= a.askM.unwrap_or(a.q).0 + 3.0 - 1.0) { s.approaches.remove(&bbl); continue; }
         let ask = a.ask.map_or(0.0, |v| v.0);
         // (an owner's own number stands for as long as it said: it can be low because the owner has a reason to sell)
         if a.refused || ask == 0.0 || ask.is_nan() || a.reserve.is_some() { continue; }
@@ -517,10 +519,10 @@ pub fn check_milestones(s: &mut GameState, nw: f64) {
 pub fn firm_capital_tier(s: &GameState) -> f64 { firm_capital_read(s).tier }
 
 /// firmCapital.ts firmCapital's inputs and scores: the lender standing, clean exits, the vehicle, the book.
-pub struct FirmCapitalRead { pub lender: f64, pub exits: f64, pub live_fund: bool, pub fund_failed: bool, pub fund_realised: bool, pub nw: f64, pub holdings: f64, pub pillars: [f64; 4], pub score: f64, pub tier: f64 }
+pub struct FirmCapitalRead { pub paid_m: f64, pub late_m: f64, pub exits: f64, pub live_fund: bool, pub fund_failed: bool, pub fund_realised: bool, pub nw: f64, pub holdings: f64, pub pillars: [f64; 4], pub score: f64, pub tier: f64 }
 pub fn firm_capital_read(s: &GameState) -> FirmCapitalRead {
-    let vals: Vec<f64> = s.lenderRel.0.iter().map(|(_, v)| v.0).collect();
-    let lender = if vals.is_empty() { 20.0 } else { vals.iter().fold(0.0, |a, b| a + b) / vals.len() as f64 };
+    // months with every loan paid against those with one late, over the ten years lenders look back; ten years is a full record
+    let (paid, late) = super::lenderfile::your_months(s);
     let exits = s.exits.iter().filter(|e| e.forced != Some(true) && e.gain.0 > 0.0).count() as f64;
     let fund = s.fund.as_ref().and_then(|f| f.val());
     let live_fund = fund.is_some_and(|f| f.settled != Some(true));
@@ -530,14 +532,14 @@ pub fn firm_capital_read(s: &GameState) -> FirmCapitalRead {
     let holdings = s.holdings.len() as f64;
     let clamp01 = |x: f64| max(0.0, crate::jsnum::min(1.0, x));
     let pillars = [
-        clamp01((lender - 20.0) / 80.0),
+        if paid + late > 0.0 { paid / (paid + late) * crate::jsnum::min(1.0, (paid + late) / super::tables::SPONSOR_MEMORY_M) } else { 0.0 },
         clamp01(exits / 8.0),
         if live_fund { 1.0 } else if fund_failed { 0.15 } else if fund_realised { 0.75 } else { 0.0 },
         clamp01(0.55 * crate::jsnum::min(1.0, crate::fmath::log10(max(1.0, nw)) / 9.0) + 0.45 * crate::jsnum::min(1.0, holdings / 40.0)),
     ];
     let score = pillars.iter().fold(0.0, |a, p| a + p) / pillars.len() as f64;
     let tier = max(0.0, crate::jsnum::min(5.0, (score * 6.0 - 1e-9).floor()));
-    FirmCapitalRead { lender, exits, live_fund, fund_failed, fund_realised, nw, holdings, pillars, score, tier }
+    FirmCapitalRead { paid_m: paid, late_m: late, exits, live_fund, fund_failed, fund_realised, nw, holdings, pillars, score, tier }
 }
 
 /// standing.ts streetStanding: your place on the street by equity among the living firms — the board sorted, your

@@ -3,7 +3,7 @@
 //! or rework, go before its committee on the annual business plan (and at once when the land market's scheme for a lot
 //! changes, or a building was just bought): built at its own margin (B), held for a builder (W), sold now (S) or kept
 //! as it stands (K). It lists what a buyer nets more for, reworks what pays, and starts what its team, its desk and its
-//! money allow, best surplus per dollar of its equity first.
+//! money allow, the most dollars over its next best use first.
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -56,6 +56,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
     let recs = |b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
     let r = &s.rivals[ri];
+    let _books = super::room::scope_on(s);
     super::lanes::read(s, &super::value::LandPx::new(&s.econ, Some(mk)), &recs, items.len(), 1, |lp, _, k| {
         let Item { bbl, rec, land, read, .. } = &items[k];
         let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), ..Default::default() };
@@ -81,6 +82,9 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     })
 }
 
+/// `rank`: the dollars the job makes over the best else the firm could do with the deed. A manager runs three jobs at once whatever
+/// their size (room.rs PROJECTS_PER_PM), so the one that makes the most goes first; it went by the return on the firm's money,
+/// and a firm worth hundreds of millions put its managers on the smallest job that paid the highest rate.
 struct Start { bbl: String, rec: ParcelRecord, use_: &'static str, plan: super::devplan::Plan, redev: bool, reuse: bool, rank: f64, alt: f64, net: f64, ask: f64 }
 struct Repos { bbl: String, rec: ParcelRecord, q: f64, spend: f64, months: f64, rank: f64 }
 
@@ -205,8 +209,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             let product = hbu.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let Some(uw) = super::devplan::underwrite_development(s, p, bbl, use_, floors, hbu.coverage, None, 0.0, product, 0.5, None) else { continue };
             if !uw.financeable { continue; }
-            let eq = uw.plan.equity * super::room::sponsor_share_of(s, r);
-            starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_, plan: uw.plan, redev: false, reuse: false, rank: (b - max(w, sv)) / max(1.0, eq), alt: w, net: sv, ask: top });
+            starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_, plan: uw.plan, redev: false, reuse: false, rank: b - max(w, sv), alt: w, net: sv, ask: top });
             continue;
         }
         let Some(best) = pv.first() else { continue };
@@ -227,13 +230,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         }
         if best.plan == "convert" {
             let Some(plan) = super::devplan::plan_reuse_at(s, p, bbl, mark, "multifamily", None) else { continue };
-            let eq = plan.equity * super::room::sponsor_share_of(s, r);
-            starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: "multifamily", plan, redev: true, reuse: true, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
+            starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: "multifamily", plan, redev: true, reuse: true, rank: best.value - max(k, sv), alt: k, net: sv, ask: mark });
             continue;
         }
         let Some((u, plan, _)) = super::groundbreak::owner_redevelopment(s, p, ri, bbl, rec) else { continue };
-        let eq = plan.equity * super::room::sponsor_share_of(s, &s.rivals[ri]);
-        starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: u, plan, redev: true, reuse: false, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
+        starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: u, plan, redev: true, reuse: false, rank: best.value - max(k, sv), alt: k, net: sv, ask: mark });
     }
     let back = |s: &mut GameState, bbl: &str, was: &[(String, Option<f64>)]| {
         let prev = was.iter().find(|(b, _)| b == bbl).and_then(|(_, v)| *v);
@@ -277,7 +278,14 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let share = deal.g;
         // the mortgage on what stands there is paid off when the construction loan closes (cityjobs.rs `retire_lot_loan`)
         let payoff = if plan.commitment > 0.0 { let (owed, early) = super::cityjobs::lot_owed(s, ri, &x.bbl); owed + early } else { 0.0 };
-        if cheque * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], cheque * share + payoff + super::firmbills::hire_yr(s, &s.rivals[ri])) {
+        let too_big = cheque * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || plan.basis_total * share > super::fundlimits::unfinished_room(s, &s.rivals[ri]);
+        let needs = cheque * share + payoff + super::firmbills::hire_yr(s, &s.rivals[ri]);
+        if too_big || means.short_of(s, || town(s, broke), &s.rivals[ri], needs) {
+            // (its own part of what the job makes, as `needs` is its own part of the money)
+            if !too_big && !super::seller::wants_more(s, ri, x.rank * share) {
+                let has = super::position::deployable(s, &town(s, broke), &s.rivals[ri]);
+                super::seller::note_wanted(s, ri, &x.bbl, needs - has, x.rank * share);
+            }
             if sells && x.net > x.alt && x.ask > 0.0 && !listed.contains(&x.bbl) {
                 let r = &s.rivals[ri];
                 let lp = super::value::LandPx::new(&s.econ, Some(&mk));

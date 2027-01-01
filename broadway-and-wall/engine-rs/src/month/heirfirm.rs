@@ -82,10 +82,11 @@ pub fn assume_street_notes(s: &mut GameState, holder_id: &str, fi: usize, bbls: 
         if let Some(d) = s.registerBuys.as_mut() { d.remove(bbl); }
     }
     super::rivaldebt::sync_debt(s, fi);
-    let cash = max(0.0, round(s.holderCash.as_ref().and_then(|c| c.get(holder_id)).map_or(0.0, |v| v.0)));
+    let put_by = super::privatebuyers::take_all(s, holder_id);
+    let cash = max(0.0, round(s.holderCash.as_ref().and_then(|c| c.get(holder_id)).map_or(0.0, |v| v.0))) + put_by;
     if cash > 0.0 {
         s.rivals[fi].cash = JsNum(s.rivals[fi].cash.0 + cash);
-        s.holderCash.as_mut().unwrap().set(holder_id, JsNum(0.0));
+        s.holderCash.get_or_insert_with(JsMap::new).set(holder_id, JsNum(0.0));
     }
     assumed
 }

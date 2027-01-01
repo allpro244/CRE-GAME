@@ -163,7 +163,7 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if rec.class.as_str() != "land" && rec.bldgArea.0 > 0.0 { continue; }
             let floor = li.reserve.map_or(0.0, |v| v.0);
             if !(floor > 0.0) { continue; }
-            if hold(&rec) >= floor * (1.0 + T::BUY_CLOSING) { pipeline += floor; n += 1; }
+            if hold(&rec) >= super::closingcost::all_in(s, floor) { pipeline += floor; n += 1; }
         }
         let busy: crate::fxhash::FxMap<&str, ()> = s.listings.iter().map(|l| &l.bbl).chain(s.cityJobs.iter().flatten().map(|j| &j.bbl)).map(|b| (b.as_str(), ())).collect();
         // (each lot nobody has listed, and what its owner would sell it for where a holder would pay that: shared out)
@@ -176,7 +176,7 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if rec.class.as_str() != "land" || !(rec.lotArea.0 > 0.0) { return None; }
             let reservation = max(lp.value(&rec), owner_ask_psf(s, lp, &rec) * rec.lotArea.0);
             if !(reservation > 0.0) { return None; }
-            (hold(&rec) >= reservation * (1.0 + T::BUY_CLOSING)).then_some(reservation)
+            (hold(&rec) >= super::closingcost::all_in(s, reservation)).then_some(reservation)
         });
         for x in sells.into_iter().flatten() { pipeline += x; n += 1; }
         let mut dry = 0.0;
@@ -731,7 +731,7 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         if let Some(c) = founder.as_ref().and_then(|f| f.carry.as_ref()) {
             if let Some(fc) = c.fc.clone() { r.fc = Some(fc); }
-            if let Some(l) = c.lenderRel.clone() { r.lenderRel = Some(l); }
+            if let Some(l) = c.owed5.clone() { r.owed5 = Some(l); }
             if let Some(cr) = c.creditRec.clone() { r.creditRec = Some(cr); }
         }
         r.targetLtv = JsNum(founded_ltv(s, &id, &mind::source_of(&r)));

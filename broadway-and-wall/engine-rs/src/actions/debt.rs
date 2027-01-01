@@ -117,10 +117,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         "facilityMetrics" => {
             let v = with_town(s, |s, dv, p, snap| {
-                if s.facility.is_none() { return serde_json::json!({ "value": 0, "noi": 0, "dscr": null, "ltv": null, "debtYield": null, "annualDs": 0 }); }
+                if s.facility.is_none() { return serde_json::json!({ "value": 0, "noi": 0, "dscr": null, "ltv": null, "debtYield": null, "annualDs": 0, "testsLtv": false, "saleM": null, "penalty": 0 }); }
                 let (value, noi, dscr, ltv) = crate::month::facility::facility_metrics(s, dv, p, snap);
                 let f = s.facility.as_ref().unwrap();
-                serde_json::json!({ "value": value, "noi": noi, "dscr": dscr, "ltv": ltv, "debtYield": if f.balance.0 > 0.0 { Some(noi / f.balance.0) } else { None }, "annualDs": f.monthlyPmt.0 * 12.0 })
+                serde_json::json!({ "value": value, "noi": noi, "dscr": dscr, "ltv": ltv, "debtYield": if f.balance.0 > 0.0 { Some(noi / f.balance.0) } else { None }, "annualDs": f.monthlyPmt.0 * 12.0,
+                    "testsLtv": crate::month::facility::ltv_tested(f), "saleM": crate::month::facility::sale_month(f), "penalty": crate::month::facility::pool_due(f, s.month.0, &s.econ).1 })
             });
             ret(v)
         }
@@ -137,7 +138,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let (draw, rate, io, am, noi, value) = (num(args, 0), num(args, 1), num(args, 2), num(args, 3), num(args, 4), num(args, 5));
             let pmt = crate::month::facility::facility_pmt(draw, rate, io, am);
             let ds = pmt * 12.0;
-            ret(serde_json::json!({ "monthlyPmt": pmt, "annualDs": ds, "dscr": if ds > 0.0 { noi / ds } else { 0.0 }, "ltv": if value > 0.0 { draw / value } else { 0.0 } }))
+            // the coverage a loan of that size would have to keep at the lender it is asked of (0: it tests none)
+            let keeps = crate::month::poolquote::covenant_at(s, &text(args, 6), num(args, 7), draw, rate, am, noi);
+            ret(serde_json::json!({ "keepsDSCR": keeps, "monthlyPmt": pmt, "annualDs": ds, "dscr": if ds > 0.0 { noi / ds } else { 0.0 }, "ltv": if value > 0.0 { draw / value } else { 0.0 } }))
         }
         "creditBookRoom" => { let r = with_town(s, crate::month::paper::credit_book_room); ret(serde_json::json!(r)) }
         "privateSleeveCapacity" => { let r = with_town(s, crate::month::privatecredit::private_sleeve_capacity); ret(serde_json::json!(r)) }
@@ -272,8 +275,6 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     crate::month::playerloans::log_principal(s, -balance, bbl);
     if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
     clear(s);
-    crate::month::playerloans::bump_lender_rel(s, &lender, 0.5);
-    if mezz.is_some() { crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 0.5); }
     let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
     let and_mezz = if mezz.is_some() { " and Cordage (mezzanine loan)" } else { "" };
     let text = if penalty > 0.0 {
@@ -311,7 +312,6 @@ fn pay_off_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     // (a default file on the first loan is that lender's, and stays open)
     if let Some(w) = s.workouts.as_mut() { if w.get(bbl).is_some_and(|w| w.junior == Some(true)) { w.remove(bbl); } }
     let holder = crate::month::playerloans::loan_lender(&mezz);
-    crate::month::playerloans::bump_lender_rel(s, &holder, 0.5);
     let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
     news(s, NewsItemKind::Deal, format!("Paid off the mezzanine loan on {addr}: ${} to {holder}{plus}. First mortgage unchanged.", loc_str(balance)));
     Outcome { msg: Some(format!("Mezzanine loan paid off: ${}.", loc_str(due))), ..Default::default() }
@@ -479,8 +479,8 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
     })).expect("the mezz note");
     // a NaN appraisal is saved as null and the key stays (set as JsNum, not through json!)
     let mut mezz = mezz; mezz.origValue = Some(JsNum(orig_value));
+    crate::month::lenderfile::note_borrowed(s, "Cordage Debt Partners", q.principal);
     s.holdings.get_mut(bbl).unwrap().mezz = Some(crate::state::Nullable::Val(mezz));
-    crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 2.0);
     let cr0 = s.creditRec.clone();
     s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, cr0, q.termM));
     let text = format!("Mezzanine loan closed · {} · Cordage · {} at {}%, {} points, due {}. Net proceeds {}.", rec.address, crate::month::demand::money(q.principal),
@@ -562,7 +562,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     if principal < 100_000.0 { return Outcome::err("Loan sizes under the $100K minimum."); }
     if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
     if let Some(why) = refi::no_op_refi_why(s, &h, release.is_some(), &product, principal, rate_pct) { return Outcome::err(why); }
-    let release_price = release.map_or(0.0, |r| r.0);
+    let release_price = release.map_or(0.0, |r| r.total());
     let need = max(0.0, old_bal + release_price + fee - principal);
     if need > 0.0 && credit::fundable_on(s, dv, p, snap, true, bbl) < need {
         let yieldmaint = h.loan.val().is_some_and(|l| matches!(l.prepay, Some(crate::state::types::LoanPrepay::Yieldmaint)));
@@ -575,6 +575,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let Some(new_loan) = balloon::originate(s, &product, value, coll.noi, lev * coll.hair, cond, klass, coll.stab, Some(nw), spec, Some(coll.value), old) else {
         return Outcome::err("This lender declined the loan.");
     };
+    crate::month::lenderfile::note_borrowed(s, product.lender, new_loan.balance.0);
     let net_draw = principal - old_bal;
     s.cash = JsNum(s.cash.0 + (net_draw - fee));
     let ps = crate::month::sale::partner_share(s, &h);
@@ -583,15 +584,11 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
         if part > 0.0 { s.cash = JsNum(s.cash.0 - part); crate::month::fund::log_books_deed(s, "lpDistributed", part, bbl, false); }
         else if part < 0.0 { s.cash = JsNum(s.cash.0 - part); crate::month::fund::log_books_deed(s, "lpCalled", -part, bbl, false); }
     }
-    if let (Some((price, unwind)), true) = (release, s.facility.is_some()) {
-        s.cash = JsNum(s.cash.0 - price);
-        playerloans::log_principal(s, -price, bbl);
-        if unwind { s.facility = None; } else {
-            let f = s.facility.as_mut().unwrap();
-            f.balance = JsNum(max(0.0, f.balance.0 - price));
-            f.bbls.retain(|b| b != bbl);
-            if f.balance.0 <= 0.0 { s.facility = None; }
-        }
+    if let (Some(r), true) = (release, s.facility.is_some()) {
+        s.cash = JsNum(s.cash.0 - r.total());
+        playerloans::log_principal(s, -r.principal, bbl);
+        if r.penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", r.penalty, bbl, false); }
+        refi::let_go(s, bbl, r.principal);
     }
     // The loan's money lands before its costs leave: on a fund's building the fee comes out of the proceeds, and the
     // investors are called, or your line drawn, only for what they do not cover.
@@ -610,17 +607,11 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     if mezz_bal > 0.0 { text += &format!(", {} mezzanine loan repaid", money(mezz_bal)); }
     if penalty > 0.0 { text += &format!(", {} {charges}", money(penalty)); }
     if cap_premium > 0.0 { text += &format!(", {} rate cap", money(cap_premium)); }
-    if let Some((price, unwind)) = release { text += &if unwind { format!(", facility repaid in full ({})", money(price)) } else { format!(", {} facility release price", money(price)) }; }
+    if let Some(r) = release { text += &if r.unwind { format!(", facility repaid in full ({})", money(r.total())) } else { format!(", {} facility release price", money(r.total())) }; }
     text += ".";
     news(s, NewsItemKind::Deal, text);
     crate::month::loc::sweep_loc_idle_cash(s, true);
     Outcome::default()
-}
-
-/// debt.ts productById(id).lender: any sheet the engine writes, internal ones too; an unknown id reads as the first.
-fn lender_of(id: &str) -> &'static str {
-    let rows = crate::month::tables::LOAN_PRODUCT_ROWS;
-    rows.iter().find(|r| r.0 == id).unwrap_or(&rows[0]).1
 }
 
 /// facility.ts openFacility: the pledged deeds' mortgages and mezz repaid out of a crossed facility's proceeds
@@ -628,7 +619,7 @@ fn lender_of(id: &str) -> &'static str {
 pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: f64) -> Outcome {
     use crate::month::{facility as fy, demand::money};
     with_town(s, |s, dv, p, snap| {
-        if fy::duplicate_collateral(bbls) { return Outcome::err("A building can be pledged only once."); }
+        if crate::month::poolquote::duplicate_collateral(bbls) { return Outcome::err("A building can be pledged only once."); }
         if bbls.iter().any(|b| s.holdings.get(b).is_none()) { return Outcome::err("You must own every pledged building."); }
         for b in bbls {
             let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Outcome::err("Unknown parcel.") };
@@ -636,50 +627,38 @@ pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: 
         }
         let pool = bbls.to_vec();
         if pool.len() < 2 { return Outcome::err("Pledge at least 2 buildings."); }
-        let quotes = fy::facility_quotes(s, dv, p, snap, &pool);
+        let quotes = crate::month::poolquote::facility_quotes(s, dv, p, snap, &pool);
         let Some(q) = quotes.into_iter().find(|x| x.product_id == product_id) else { return Outcome::err("That lender does not offer facilities.") };
         if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender declined this pool.".into())); }
         let draw = (q.base * max(0.1, min(1.0, lev))).floor();
         if !(draw > 0.0) { return Outcome::err("This pool's income and value do not support a loan."); }
-        let points = round(draw * q.points);
-        let fees = round(draw * 0.01) + points;
+        if draw < q.least(s) { return Outcome::err(format!("{} writes no loan under {}.", q.lender, money(q.least(s)))); }
+        let fees = q.closing_fees(draw);
         let cost = q.payoff + q.penalties + fees;
         if cost > draw && credit::spendable(s, dv, p, snap, true).2 < cost - draw {
             return Outcome::err(format!("The facility is {} short of the existing loans, fees and {} of prepayment penalties. Your cash and available credit do not cover it.", money(cost - draw), money(q.penalties)));
         }
         if draw >= cost { s.cash = JsNum(s.cash.0 + (draw - cost)); } else { credit::fund_cash_need(s, dv, p, snap, cost - draw, true); }
+        crate::month::lenderfile::note_borrowed(s, q.lender, draw);
         let replacing = s.facility.is_some();
+        fy::cured(s);
         s.facility = None;
         for b in &pool {
-            let (loan_prod, mezz_holder) = match s.holdings.get(b) {
-                Some(h) => (h.loan.val().map(|l| l.product.clone()), h.mezz.as_ref().and_then(|m| m.val()).map(|m| m.holder.clone().unwrap_or_else(|| "Cordage Debt Partners".into()))),
-                None => (None, None),
-            };
-            if let Some(prod) = loan_prod {
-                crate::month::playerloans::bump_lender_rel(s, lender_of(&prod), 0.4);
-                s.holdings.get_mut(b).unwrap().loan = crate::state::Nullable::Null;
-            }
-            if let Some(holder) = mezz_holder {
-                crate::month::playerloans::bump_lender_rel(s, &holder, 0.3);
-                s.holdings.get_mut(b).unwrap().mezz = Some(crate::state::Nullable::Null);
+            if let Some(h) = s.holdings.get_mut(b) {
+                h.loan = crate::state::Nullable::Null;
+                if h.mezz.is_some() { h.mezz = Some(crate::state::Nullable::Null); }
             }
             if let Some(w) = s.workouts.as_mut() { w.remove(b); }
         }
-        let month = s.month.0;
-        let pmt = if q.io_m > 0.0 { (draw * q.rate_pct / 100.0 / 12.0).ceil() } else { round(crate::month::quote::monthly_payment(draw, q.rate_pct, q.amort_years)) };
-        s.facility = Some(crate::state::types::Facility {
-            bbls: pool.clone(), renewedM: None, balance: JsNum(draw), drawn: JsNum(draw), ratePct: JsNum(q.rate_pct),
-            floating: if q.floating { Some(true) } else { None }, spread: if q.floating { Some(JsNum(q.spread)) } else { None },
-            bench: if q.floating { Some(crate::state::types::LoanBench::Short) } else { None },
-            lender: q.lender.to_string(), productId: q.product_id.to_string(), originM: JsNum(month), maturityM: JsNum(month + q.term_m),
-            ioUntilM: JsNum(month + q.io_m), amortYears: JsNum(q.amort_years), monthlyPmt: JsNum(pmt), minDSCR: JsNum(q.min_dscr),
-            maxLTV: JsNum(q.advance), recourse: q.recourse, breachedSince: None, sweep: None, arrearsMs: None, accelM: None, accelWhy: None, noticedM: None,
-        });
+        fy::forget_appraisals(s, &pool);
+        s.facility = Some(fy::sign(s, &q, draw, pool.clone(), false));
+        let rec = s.creditRec.take();
+        s.creditRec = Some(crate::month::rivaldebt::note_loan_closed(s, rec, q.term_m));
         for b in &pool { crate::month::deedexit::pool_deed_ledger(s, b); }
         crate::month::fund::log_books(s, "debtSvc", fees + q.penalties);
         { let d = draw - q.payoff; if d != 0.0 && d.is_finite() { crate::month::fund::log_books(s, "borrowed", d); } }
         let fx = crate::fmt::to_fixed;
-        let mut text = format!("Facility {} · {} · ${}M on {} buildings at {}% ({}). ", if replacing { "refinanced" } else { "closed" }, q.lender, fx(draw / 1e6, 1), pool.len(), fx(q.rate_pct, 2), q.quality_why);
+        let mut text = format!("Facility {} · {} · ${}M on {} buildings at {}% ({}). ", if replacing { "refinanced" } else { "closed" }, q.lender, fx(draw / 1e6, 1), pool.len(), fx(q.rate_pct, 2), q.quality.why);
         if q.payoff > 0.0 {
             text += &format!("${}M of existing loans repaid", fx(q.payoff / 1e6, 1));
             text += &if q.penalties > 0.0 { format!(", {} of prepayment penalties. ", money(q.penalties)) } else { ". ".to_string() };
@@ -701,26 +680,24 @@ pub fn release_from_facility(s: &mut GameState, bbl: &str) -> Outcome {
     with_town(s, |s, dv, p, snap| {
         let Some(f) = s.facility.as_ref().filter(|f| f.bbls.iter().any(|b| b == bbl)) else { return Outcome::err("That building is not pledged.") };
         if f.bbls.len() <= 2 && f.balance.0 > 0.0 { return Outcome::err("A facility needs at least 2 buildings. Repay the balance to close it."); }
-        let price = crate::month::refi::release_cost(s, dv, p, snap, bbl);
+        let out = crate::month::refi::release_cost(s, dv, p, snap, bbl);
+        let price = out.total();
         let (cash, line, total) = credit::spendable(s, dv, p, snap, true);
         if total < price {
             return Outcome::err(format!("Release price is {}. You have {} ({} cash, {} available credit).", money(price), money(total), money(cash), money(line)));
         }
         let paid = credit::fund_cash_need(s, dv, p, snap, price, true);
-        log_principal_firm(s, -paid);
-        let bal = {
-            let f = s.facility.as_mut().unwrap();
-            f.balance = JsNum(max(0.0, f.balance.0 - paid));
-            f.bbls.retain(|b| b != bbl);
-            f.balance.0
-        };
-        recast_facility(s);
+        let charged = min(paid, out.penalty);
+        // (missed payments are what is paid first, and an expense)
+        let late = min(paid - charged, s.facility.as_ref().map_or(0.0, crate::month::facility::behind));
+        if charged + late > 0.0 { crate::month::fund::log_books(s, "debtSvc", charged + late); }
+        log_principal_firm(s, -(paid - charged - late));
+        crate::month::refi::let_go(s, bbl, paid - charged);
+        let bal = s.facility.as_ref().map_or(0.0, |f| f.balance.0);
         let addr = lots::resolve_rec(p, s, snap, bbl).map_or_else(|| bbl.to_string(), |r| r.address.clone());
-        news(s, NewsItemKind::Info, format!("Facility release · {} · {} (115% of allocated loan amount). Balance ${}M.", addr, money(paid), crate::fmt::to_fixed(bal / 1e6, 1)));
-        if bal <= 0.0 {
-            s.facility = None;
-            news(s, NewsItemKind::Deal, "Facility repaid in full. The buildings are free and clear.".into());
-        }
+        let pen = if charged > 0.0 { format!(", {} of it prepayment penalty", money(charged)) } else { String::new() };
+        news(s, NewsItemKind::Info, format!("Facility release · {} · {}{pen}. Balance ${}M.", addr, money(paid), crate::fmt::to_fixed(bal / 1e6, 1)));
+        if bal <= 0.0 { news(s, NewsItemKind::Deal, "Facility repaid in full. The buildings are free and clear.".into()); }
         Outcome::default()
     })
 }
@@ -733,30 +710,32 @@ pub fn refinance_facility(s: &mut GameState, product_id: &str, lev: f64) -> Outc
         let Some(f) = s.facility.as_ref() else { return Outcome::err("No facility to refinance.") };
         let bal0 = f.balance.0;
         let pool: Vec<String> = f.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
-        let quotes = fy::facility_quotes(s, dv, p, snap, &pool);
+        let quotes = crate::month::poolquote::facility_quotes(s, dv, p, snap, &pool);
         let Some(q) = quotes.into_iter().find(|x| x.product_id == product_id) else { return Outcome::err("That lender does not offer facilities.") };
         if !q.available { return Outcome::err(q.why.clone().unwrap_or_else(|| "That lender declined this pool.".into())); }
         let draw = (q.base * max(0.1, min(1.0, lev))).floor();
         if !(draw > 0.0) { return Outcome::err("This pool's income and value do not support a loan."); }
-        let fees = round(draw * 0.01) + round(draw * q.points);
+        if draw < q.least(s) { return Outcome::err(format!("{} writes no loan under {}.", q.lender, money(q.least(s)))); }
+        let fees = q.closing_fees(draw) + q.penalties;
         let need = max(0.0, bal0 + fees - draw);
         let total = credit::spendable(s, dv, p, snap, true).2;
         let fx = crate::fmt::to_fixed;
         if total < need {
             let mid = if bal0 > draw { format!(" plus a {} paydown ({} will lend ${}M on a ${}M balance)", money(bal0 - draw), q.lender, fx(draw / 1e6, 1), fx(bal0 / 1e6, 1)) }
                 else { format!(" less {} of added proceeds", money(draw - bal0)) };
-            return Outcome::err(format!("You need {} at closing: {} of fees and points{}. You have {}.", money(need), money(fees), mid, money(total)));
+            return Outcome::err(format!("You need {} at closing: {} of fees, points and prepayment penalty{}. You have {}.", money(need), money(fees), mid, money(total)));
         }
         let pmt = fy::facility_pmt(draw, q.rate_pct, q.io_m, q.amort_years);
         let dscr = if pmt * 12.0 > 0.0 { q.noi / (pmt * 12.0) } else { 0.0 };
-        let (spent, cash_out, old_bal, old_rate) = fy::take_facility_roll(s, dv, p, snap, &q, draw);
+        let (spent, cash_out, old_bal, old_rate, _) = fy::take_facility_roll(s, dv, p, snap, &q, draw);
+        let keeps = s.facility.as_ref().map_or(0.0, |f| f.minDSCR.0);
         let unfunded = max(0.0, (old_bal + fees - draw) - spent);
         let fee_booked = max(0.0, fees - unfunded);
         if fee_booked > 0.0 { crate::month::fund::log_books(s, "debtSvc", fee_booked); }
         log_principal_firm(s, draw - old_bal);
-        let text = format!("Facility refinanced · {} · ${}M on {} buildings at {}%, {} yr (was {}%). ${}K/mo, DSCR {}x, min {}x{} Cross-collateralized{}.",
+        let text = format!("Facility refinanced · {} · ${}M on {} buildings at {}%, {} yr (was {}%). ${}K/mo, DSCR {}x{}{} Cross-collateralized{}.",
             q.lender, fx(draw / 1e6, 1), pool.len(), fx(q.rate_pct, 2), crate::fmt::number_to_string(round(q.term_m / 12.0)), fx(old_rate, 2),
-            crate::fmt::number_to_string(round(pmt / 1000.0)), fx(dscr, 2), fx(q.min_dscr, 2),
+            crate::fmt::number_to_string(round(pmt / 1000.0)), fx(dscr, 2), if keeps > 0.0 { format!(", min {}x", fx(keeps, 2)) } else { String::new() },
             if cash_out > 0.0 { format!(", {} cash out.", money(cash_out)) } else { ".".into() },
             if q.recourse { ", full recourse to you" } else { "" });
         news(s, NewsItemKind::Deal, text);
@@ -766,45 +745,57 @@ pub fn refinance_facility(s: &mut GameState, product_id: &str, lev: f64) -> Outc
     })
 }
 
-/// The payment on what is still owed, as next month would work it out (tick_facility), so the screen's payment and
-/// coverage follow a paydown at once.
-fn recast_facility(s: &mut GameState) {
-    let month = s.month.0;
-    let Some(f) = s.facility.as_mut() else { return };
-    let (_, years_left) = crate::month::signing::payment_window(month, f.originM.0, f.ioUntilM.0, f.amortYears.0);
-    f.monthlyPmt = JsNum(crate::month::facility::facility_pmt(f.balance.0, f.ratePct.0, max(0.0, f.ioUntilM.0 - month), years_left));
-}
-
-/// facility.ts repayFacility (with the parcels, as the screen calls it): the balance paid down from cash, and the
-/// line when the owner says so; a paydown that restores the covenants lifts the sweep this month.
+/// facility.ts repayFacility (with the parcels, as the screen calls it): the balance paid down from cash, and the line when
+/// the owner says so. Missed payments are what is paid first; the rest carries the loan's prepayment charge on top. What
+/// passes the tests again lifts the sweep this month. A loan its lender has filed on is brought back by all that was missed,
+/// and one past its date by the whole balance.
 pub fn repay_facility(s: &mut GameState, amount: f64, use_line: bool) -> Outcome {
-    use crate::month::{facility as fy, demand::money};
+    use crate::month::{facility as fy, demand::money, playerloans as pl};
     with_town(s, |s, dv, p, snap| {
-        let Some(f) = s.facility.as_ref() else { return Outcome::err("No facility.") };
-        let (bal, accel) = (f.balance.0, f.accelM.is_some());
-        let want = min(max(0.0, amount).floor(), bal);
+        let Some(f) = s.facility.clone() else { return Outcome::err("No facility.") };
+        let (bal, accel, behind) = (f.balance.0, f.accelM.is_some(), fy::behind(&f));
+        let missed = accel && f.accelWhy == Some(crate::state::types::FacilityAccelWhy::Arrears);
+        // (a page rounds the balance it offers to repay)
+        let asked = max(0.0, amount).floor();
+        let want = if asked >= bal.floor() { bal } else { asked };
         let room = credit::spendable(s, dv, p, snap, use_line).2;
         if want <= 0.0 || room <= 0.0 { return Outcome::err("No funds available for a paydown."); }
-        if accel && want < bal { return Outcome::err("The lender has accelerated the facility. Repay the full balance or refinance with another lender."); }
-        if room < want { return Outcome::err(format!("Paydown takes {}. You have {}.", money(want), money(room))); }
-        let pay = credit::fund_cash_need(s, dv, p, snap, want, use_line);
-        log_principal_firm(s, -pay);
-        let left = { let f = s.facility.as_mut().unwrap(); f.balance = JsNum(f.balance.0 - pay); f.balance.0 };
-        recast_facility(s);
-        if left <= 0.0 {
-            s.facility = None;
-            news(s, NewsItemKind::Deal, if accel { "Facility repaid in full ahead of the receiver's sale. The buildings are free and clear." } else { "Facility repaid in full. The buildings are free and clear." }.into());
-        } else {
-            let (_, _, dscr, ltv) = fy::facility_metrics(s, dv, p, snap);
-            let f2 = s.facility.as_mut().unwrap();
-            if f2.breachedSince.is_some() && f2.arrearsMs.map_or(0.0, |v| v.0) == 0.0
-                && dscr.is_none_or(|d| d >= f2.minDSCR.0) && ltv.is_none_or(|l| l <= f2.maxLTV.0) {
-                f2.breachedSince = None;
-                let called = f2.noticedM.is_some();
-                if !called { f2.sweep = None; }
-                news(s, NewsItemKind::Deal, format!("Facility paid down {}. Covenants met{}", money(pay), if called { ". The balance is past due and the cash sweep stays on." } else { ", cash sweep lifted." }));
-            }
+        if accel && want < bal && !missed { return Outcome::err("The lender has filed to foreclose on the facility. Repay the full balance or refinance with another lender."); }
+        if missed && want < behind { return Outcome::err(format!("The lender has filed to foreclose on the facility. It stops for all the missed payments and default interest, {}, or the full balance.", money(behind))); }
+        let penalty = fy::pool_penalty(&f, want, s.month.0, &s.econ);
+        let due = want + penalty;
+        if room < due.ceil() {
+            let pen = if penalty > 0.0 { format!(" ({} plus {} prepayment penalty)", money(want), money(penalty)) } else { String::new() };
+            return Outcome::err(format!("Paydown takes {}{pen}. You have {}.", money(due), money(room)));
         }
+        let paid = credit::fund_cash_need(s, dv, p, snap, due, use_line) - penalty;
+        let late = min(paid, behind);
+        if penalty + late > 0.0 { crate::month::fund::log_books(s, "debtSvc", penalty + late); }
+        log_principal_firm(s, -(paid - late));
+        {
+            let f = s.facility.as_mut().unwrap();
+            fy::pay_behind(f, late);
+            f.balance = JsNum(max(0.0, f.balance.0 - (paid - late)));
+        }
+        let pen = if penalty > 0.0 { format!(", plus {} prepayment penalty", money(penalty)) } else { String::new() };
+        if s.facility.as_ref().unwrap().balance.0 <= 0.0 {
+            fy::cured(s);
+            s.facility = None;
+            news(s, NewsItemKind::Deal, format!("Facility repaid in full{pen}{}. The buildings are free and clear.", if accel { " ahead of the foreclosure sale" } else { "" }));
+            return Outcome::default();
+        }
+        let up_to_date = late > 0.0 && !(fy::behind(s.facility.as_ref().unwrap()) > 0.0);
+        if up_to_date { fy::current_again(s); }
+        fy::recast(s);
+        let (_, _, dscr, ltv) = fy::facility_metrics(s, dv, p, snap);
+        let f2 = s.facility.as_mut().unwrap();
+        let note = fy::note_of(f2);
+        let passes = (f2.minDSCR.0 <= 0.0 || dscr.is_none_or(|d| d >= pl::sweep_ends_at(&note))) && (!fy::ltv_tested(f2) || ltv.is_none_or(|l| l <= f2.maxLTV.0));
+        let met = f2.breachedSince.is_some() && passes;
+        if met { fy::tests_met(f2); f2.dscrFail = None; }
+        let on = f2.sweep == Some(true);
+        news(s, NewsItemKind::Deal, format!("Facility paid down {}{pen}.{}{}", money(paid), if up_to_date { " Missed payments made up, the loan is current." } else { "" },
+            if met { if on { " Covenants met. The cash sweep stays on for the default." } else { " Covenants met, cash sweep lifted." } } else { "" }));
         Outcome::default()
     })
 }

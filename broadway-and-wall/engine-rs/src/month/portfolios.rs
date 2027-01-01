@@ -100,6 +100,9 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&c
         let cash = s.holderCash.get_or_insert_with(JsMap::new);
         let was = cash.get(id).map_or(0.0, |v| v.0);
         cash.set(id, JsNum(was + amt));
+        // (put by, as what any sale leaves an owner is)
+        let near = lots::with_parcels(|p| p.get(bbl).map(|r| r.district.clone()));
+        super::privatebuyers::bank(s, id, near.as_deref());
         return;
     }
     if let Some(name) = to.strip_prefix("bank:") {

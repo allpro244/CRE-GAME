@@ -1,9 +1,8 @@
 [
- {"name": "g_street", "town": "giant", "cut": "125,374,415.5,56,-1.019,14.75,6,clear,63", "pad": 120,
-  "asks": ["8|n_st06:427,167,48.7,56,-0.535,12.25,9,clear,63;n_cars:429,164,48.7,31,-0.56,12.25,9,clear,45;n_st01:125,374,415.5,56,-1.019,14.75,6,clear,63"]},
- {"name": "g_walk", "town": "giant", "cut": "326,343,109.0,235,-0.706,15.25,4,clear,72", "pad": 120,
-  "asks": ["8|n_walk:280,374,49.1,235,-0.537,15.25,4,clear,63;n_walk2:284,370,49.1,262,-0.56,12.25,5,clear,50"]},
- {"name": "g_may", "town": "giant", "cut": "-463,342,1743,183,-0.817,10.7,5,clear,55", "pad": 140,
-  "asks": ["8|n_gw01:-463,342,1743,183,-0.817,10.7,5,clear,55"]},
- {"name": "drive3", "run": "for p in town car walls odd types; do echo \"== $p\"; timeout 700 xvfb-run -a -s '-screen 0 1280x720x24' godot --path /tmp/dev --rendering-method forward_plus --script $P/tools/check-drive.gd -- $TOWNS/natural.json parts=$p 2>&1 | grep -v 'ALSA\\|alsa\\|libpulse\\|status < 0\\|p_font\\|audio' | tail -25; done"}
+ {"name": "l_low", "town": "natural", "graphics": "low",
+  "asks": ["8|low_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;low_eye1:39,-94,25,133,-0.7,9.3,6,clear,63", "old 8|olow_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;olow_eye1:39,-94,25,133,-0.7,9.3,6,clear,63"]},
+ {"name": "l_medium", "town": "natural", "graphics": "medium",
+  "asks": ["8|medium_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;medium_eye1:39,-94,25,133,-0.7,9.3,6,clear,63", "old 8|omedium_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;omedium_eye1:39,-94,25,133,-0.7,9.3,6,clear,63"]},
+ {"name": "l_high", "town": "natural", "graphics": "high",
+  "asks": ["8|high_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;high_eye1:39,-94,25,133,-0.7,9.3,6,clear,63", "old 8|ohigh_av1:-186,-303,332.4,133,-0.983,12.75,4,clear,63;ohigh_eye1:39,-94,25,133,-0.7,9.3,6,clear,63"]}
 ]

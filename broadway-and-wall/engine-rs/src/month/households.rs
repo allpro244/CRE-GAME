@@ -4055,7 +4055,15 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             match &hv {
                 Some(hv) => {
                     for ((c, face), w) in cum.iter_mut().zip(&faces).zip(&weights) { w_tour += if *face <= hv.screen { *w } else { 0.0 }; *c = w_tour; }
-                    cols.look(hv, &V, has, need, &mut look);
+                    // A household on its last look compares only the flats it draws.
+                    // reserve_from always starts at zero. Without a tour carried
+                    // from last month, no other entry in that table can be read.
+                    // The opening still uses both looks, as before.
+                    if w_tour > 0.0 && (m <= 0.0 || prior.contains_key(&(a.id.get(c) as u64, within))) {
+                        cols.look(hv, &V, has, need, &mut look);
+                    } else {
+                        look.worth.clear();
+                    }
                 }
                 None => for (c, w) in cum.iter_mut().zip(&weights) { w_tour += w; *c = w_tour; },
             }
@@ -4089,8 +4097,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let within = a.ten.get(c) == TEN_RENT;
             let need = if within { a.wt.get(c) } else { 1.0 };
             let w_tour = cum.last().copied().unwrap_or(0.0);
-            if !(w_tour > 0.0) { continue; }
-            let res = hv.as_ref().map(|hv| {
+            if !(w_tour > 0.0) { done.lock().unwrap().push(round); continue; }
+            let res = hv.as_ref().filter(|_| !look.worth.is_empty()).map(|hv| {
                 let (mut fewer, mut top_gone) = (false, false);
                 for &(k, had) in &taken { if had >= need && !(rooms[k].room >= need) && look.worth[k] > f64::NEG_INFINITY {
                     fewer = true;
@@ -4158,13 +4166,13 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                             u.clear(); u.extend(seen.iter().zip(&can).map(|(&xk, can)| {
                                 let x = &rooms[xk];
                                 if !can && passed(x) { return f64::NAN; }
-                                let known = look.worth[xk];
+                                let known = look.worth.get(xk).copied().unwrap_or(f64::NEG_INFINITY);
                                 debug_assert!(known == f64::NEG_INFINITY || known.to_bits() == flat_value(hv, &terms[x.bk], &V).to_bits());
                                 (if known > f64::NEG_INFINITY { known } else { flat_value(hv, &terms[x.bk], &V) }) + hv.sig * taste_at(head, x.idx)
                             }));
                             let mut best: i64 = -1;
                             for k in 0..seen.len() { if can[k] && (best < 0 || u[k] > u[best as usize]) { best = k as i64; } }
-                            let bar = res.as_ref().unwrap()[left as usize];
+                            let bar = if left == 0 { 0.0 } else { res.as_ref().unwrap()[left as usize] };
                             for k in 0..seen.len() {
                                 let x = &rooms[seen[k]];
                                 if passed(x) { continue; }

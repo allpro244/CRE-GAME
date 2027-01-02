@@ -89,17 +89,18 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
     `<div class="ht-addr">${esc(b.address)}</div>`,
     ...(historicWord(g, rec0.bbl) ? [`<div class="ht-historic">${esc(historicWord(g, rec0.bbl)!)}</div>`] : []),
     row("Asset class", b.assetClass),
+    row("Building", b.uc
+      ? `${b.uc.uses.join(" + ")} · ${b.uc.sf.toLocaleString()} sf`
+      : b.bldgSf ? `${b.bldgSf.toLocaleString()} sf` : "—"),
+    row("Demand", `${b.demand} / 100`),
     ...(b.quality ? [row("Build quality", b.quality)] : []),
     ...(b.stories > 0 ? [row("Stories", Math.round(b.stories).toLocaleString())] : []),
     row(appraisedLabel(g, rec0.bbl, "Appraised"), usd(b.appraised)),
-    row("Demand", `${b.demand} / 100`),
     ...(b.uc ? [
-      row("Building", `${b.uc.uses.join(" + ")} · ${b.uc.sf.toLocaleString()} sf`),
       row(b.uc.stalled ? "Stalled, was due" : "Expected delivery", monthLabel(b.uc.deliverM), b.uc.stalled ? "bad" : ""),
     ] : []),
     ...(b.trouble ? [row("Construction", b.trouble.label, "bad")] : []),
     row("Occupancy", b.occ == null ? "—" : `${Math.round(b.occ * 100)}%`, b.occ != null && b.occ < 0.75 ? "bad" : ""),
-    ...(b.uc ? [] : [row("Building", b.bldgSf ? `${b.bldgSf.toLocaleString()} sf` : "—")]),
     row("Land", acresText(b.acres)),
   ].join("");
 }

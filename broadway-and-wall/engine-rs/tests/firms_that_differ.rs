@@ -95,13 +95,13 @@ fn a_syndicator_raises_for_a_building() {
 fn a_builder_lives_to_open_its_first_building() {
     // 3 months to close on its site and 16 to build the quickest kind (tables.rs CLOSE_WINDOW_M, the middle of BUILD_MONTHS)
     const OPENS: f64 = 19.0;
-    // seven years from each of four points in the town's life: a town founds a builder or two in that time, and one is no sample
+    // ten years from each of five points in the town's life: a town founds a builder or two in that time, and one is no sample
     let (mut founded, mut early) = (0, 0);
-    for saved in [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..],
+    for saved in [&include_bytes!("../regress/conserve-550991-m000.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..],
         &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..]] {
         hold(saved);
         let n = read(|s| s.rivals.len());
-        for _ in 0..84 { play(); }
+        for _ in 0..120 { play(); }
         read(|s| for r in s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 > OPENS) {
             founded += 1;
             // (its office, until its first building opens)
@@ -109,7 +109,7 @@ fn a_builder_lives_to_open_its_first_building() {
         });
     }
     println!("{early} of {founded} builders closed before their first building could have opened");
-    assert!(founded >= 4, "only {founded} builders founded in 28 years: the test has nothing to hold");
+    assert!(founded >= 4, "only {founded} builders founded in 50 years: the test has nothing to hold");
     assert!(early * 4 <= founded, "{early} of {founded} closed before their first building could have opened");
 }
 
@@ -221,7 +221,9 @@ fn new_town(seed: u32) {
 #[cfg_attr(test, test)]
 fn a_careful_builder_borrows_less() {
     let (mut debts, mut jobs, mut plans, mut over) = (Vec::new(), 0, 0, Vec::new());
-    for seed in [21, 33, 77] {
+    // Opening plans depend on what pencils at the rents households agreed to.
+    // Keep the original economies and cover more openings on the same map.
+    for seed in [21, 33, 77, 1, 2, 3, 4, 5] {
         new_town(seed);
         for m in 0..36 {
             read(|s| for r in s.rivals.iter().filter(|r| r.builderProf.is_some()) {

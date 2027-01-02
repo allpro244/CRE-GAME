@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9a1c07d2f2866709",
+  "fnv": "abc78c47f2256459",
   "month": 1,
   "cash": 2505701,
-  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
+  "why": "After #2360, renters keep renewal offers while shopping and weigh diminishing returns to quality, the mainland bill, comparable search choices and commuting. Renewal discounts reflect the turn month."
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9a212b6d16439c98",
+  "fnv": "5b7362f2661d9aa0",
   "month": 13,
   "cash": 1856720.8723672053,
-  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
+  "why": "After #2360, renters keep renewal offers while shopping and weigh diminishing returns to quality, the mainland bill, comparable search choices and commuting. Renewal discounts reflect the turn month."
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e58e34bc77b028e1",
+  "fnv": "47e60e5b26afbb02",
   "month": 61,
-  "cash": 1978057.415256112,
-  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
+  "cash": 1978057.5093539348,
+  "why": "After #2360, renters keep renewal offers while shopping and weigh diminishing returns to quality, the mainland bill, comparable search choices and commuting. Renewal discounts reflect the turn month."
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "261b0806c98828fe",
+  "fnv": "cdd0302f554c09b0",
   "month": 121,
   "cash": 988518.149067623,
-  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
+  "why": "After #2360, renters keep renewal offers while shopping and weigh diminishing returns to quality, the mainland bill, comparable search choices and commuting. Renewal discounts reflect the turn month."
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3944c1281881cd0b",
+  "fnv": "b0488958775132bd",
   "month": 240,
   "cash": 137923.10865860787,
-  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
+  "why": "After #2360, renters keep renewal offers while shopping and weigh diminishing returns to quality, the mainland bill, comparable search choices and commuting. Renewal discounts reflect the turn month."
  }
 }

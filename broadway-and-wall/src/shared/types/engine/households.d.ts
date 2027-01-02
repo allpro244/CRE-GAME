@@ -171,6 +171,8 @@ declare const FIELDS: {
     readonly bufM: Float32ArrayConstructor;
     readonly disp: Uint8ArrayConstructor;
     readonly own: Float32ArrayConstructor;
+    /** Monthly renewal quote. Positive accepts, negative keeps the offer open during tours.
+     * Zero is undecided. Older saves used -1 for a notice without a stored price. */
     readonly renew: Float32ArrayConstructor;
     readonly tasteB: Float32ArrayConstructor;
     readonly free: Float32ArrayConstructor;
@@ -336,7 +338,7 @@ export interface HouseholdRegister {
     homesSeen?: number;
     /**
      * HOUSEHOLDS STAGE 2: the centre of the households' taste for owning
-     * (`ownMu`) and for the island (`locMu`), each solved once at the opening's
+     * (`ownMu`) and for the island (`locMu`), each estimated once from the opening's
      * books (the opening's steady state); the households that want an island
      * flat this month (weighted: the flats' demand); the share of ending island
      * leases that end in a move, and the island renters' move-out rate a year,

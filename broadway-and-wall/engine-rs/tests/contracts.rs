@@ -6,6 +6,16 @@
 use engine_rs::month::{self, devplan, firmreview, land, lots, streetread, tables as T};
 use std::io::Read;
 
+// The town signs most sites in the first years of each stretch. Include
+// additional economic paths for the same saves when contracts are scarce.
+const MONTHS: usize = 36;
+fn start_path(t: usize) {
+    let path = t / MONTHS;
+    let mut s: engine_rs::state::types::GameState = serde_json::from_str(&gz(STARTS[path % STARTS.len()])).unwrap();
+    s.rng.0 += (path / STARTS.len()) as f64;
+    month::hold_state(s);
+}
+
 /// The town these tests play, at five points in its life.
 const STARTS: [&str; 5] = ["conserve-550991-m000.state.json.gz", "conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz", "conserve-550991-m239.state.json.gz"];
 fn gz(name: &str) -> String {
@@ -20,10 +30,8 @@ fn contracts_pass_the_start_they_were_signed_for() {
     engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
     engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
     let (mut signed, mut fail) = (0, 0);
-    // three years from each of five points in the town's life: a town signs few sites a year since #1997, and fewest once it has
-    // stopped growing
-    for t in 0..36 * STARTS.len() {
-        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(STARTS[t / 36])).unwrap()); }
+    for t in 0..MONTHS * 2 * STARTS.len() {
+        if t % MONTHS == 0 { start_path(t); }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {
@@ -58,12 +66,9 @@ fn a_site_under_contract_is_off_the_market() {
     // each lot signed since the test began, and its builder
     let mut held: std::collections::BTreeMap<String, String> = Default::default();
     let (mut watched, mut bad) = (0, vec![]);
-    // (most sites are signed in the first years from each point, so each is played twice, the second time on other dice)
-    for t in 0..36 * 2 * STARTS.len() {
-        if t % 36 == 0 {
-            let mut s: engine_rs::state::types::GameState = serde_json::from_str(&gz(STARTS[t / 36 % STARTS.len()])).unwrap();
-            if t / 36 >= STARTS.len() { s.rng.0 += 1.0; }
-            month::hold_state(s);
+    for t in 0..MONTHS * 3 * STARTS.len() {
+        if t % MONTHS == 0 {
+            start_path(t);
             held.clear();
         }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);

@@ -380,9 +380,17 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
 /// until its first January, else its live mark. Buyers in one read-only pass
 /// see the same deed and the same lease roll until the books change.
 pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
+    carried_value(s, h).unwrap_or_else(|| live_mark(s, rec, h))
+}
+
+fn carried_value(s: &GameState, h: &Holding) -> Option<f64> {
     let y = (s.month.0 / 12.0).floor();
-    if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
-    if h.yrApprY.is_none() && super::credit::cost_paid(h) > 0.0 { return super::credit::cost_paid(h); }
+    if h.yrApprY.is_some_and(|v| v.0 == y) { return h.yrApprV.map(|v| v.0); }
+    if h.yrApprY.is_none() && super::credit::cost_paid(h) > 0.0 { return Some(super::credit::cost_paid(h)); }
+    None
+}
+
+fn live_mark(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     memo_in(s, &h.bbl, |x| &mut x.owned, || super::credit::bid_value(s, rec, h))
 }
 
@@ -392,12 +400,13 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     use super::dealview;
     let read = super::balloon::read_bought(s, rec);
     let grade = read.condition.unwrap_or("standard");
-    // (marketAppraisal on a deed of yours: the year's appraisal)
-    let appraised = match s.holdings.get(&rec.bbl) {
-        Some(h) => owned_holding_value(s, rec, h),
-        None => panic!("not ported: value.ts rawMarketAppraisal (a deed in hand is always one of yours)"),
-    };
-    let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
+    let h = s.holdings.get(&rec.bbl).expect("a deed in hand is always one of yours");
+    let basis = |v: f64| if v > 0.0 { min(price, v) } else { price };
+    let uw_basis = if let Some(v) = carried_value(s, h) { basis(v) }
+        else if super::credit::price_clears(s, rec, h, price) {
+            debug_assert_eq!(price.to_bits(), basis(live_mark(s, rec, h)).to_bits());
+            price
+        } else { basis(live_mark(s, rec, h)) };
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None, super::appraise::ground_on(s, rec));
     let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, read, uses: Some(super::closing::taken(s, price)), standing: true, ..Default::default() };

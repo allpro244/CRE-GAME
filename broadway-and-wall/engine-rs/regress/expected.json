@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6e5e71bdbe22b704",
+  "fnv": "9a1c07d2f2866709",
   "month": 1,
   "cash": 2505701,
-  "why": "One set of rules for missed payments, default and foreclosure; builders' and bank terms from real lenders: lending changes every month"
+  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f6bdb1f892c156e5",
+  "fnv": "9a212b6d16439c98",
   "month": 13,
   "cash": 1856720.8723672053,
-  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
+  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0043b186a94f18ed",
+  "fnv": "e58e34bc77b028e1",
   "month": 61,
   "cash": 1978057.415256112,
-  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
+  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c9d89afd433b80df",
+  "fnv": "261b0806c98828fe",
   "month": 121,
   "cash": 988518.149067623,
-  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
+  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0fd2810a1bc52c9a",
+  "fnv": "3944c1281881cd0b",
   "month": 240,
   "cash": 137923.10865860787,
-  "why": "#2344: a building that left you without a sale is its lender's, its trust's or its receiver's until it sells, its loans paid in order then; no private owner is made up for it"
+  "why": "After mainland supply #2260, renters remember last month's tours and compare island flats with rent changes in the mainland homes they can afford."
  }
 }

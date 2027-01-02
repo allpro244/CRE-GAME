@@ -27,7 +27,7 @@ use crate::jsnum::{fixed, max, min, round};
 use crate::state::whole;
 use crate::state::{Col, Elem, JsMap, JsNum};
 use crate::state::types::{
-    EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
+    EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, FlatTour, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
     HouseholdRegister as Reg, HouseholdRegisterMk, HouseholdRegisterMkPipeItem, HouseholdRegisterMkQueueItem, HouseholdRegisterMkSoldItem,
     HouseholdRegisterYr, Holding, HoldingFlats, HoldingFlatsPricing, HoldingFlatsRenew, ParcelRecord, Tenant, WhyEventA,
 };
@@ -512,6 +512,25 @@ fn own_taste(R: &mut Rand, a: &mut Cols, i: usize) -> f64 {
 /// about 40,000 rental units, which are surveyed every six months" (Gallin, Loewenstein, Montag and Verbrugge 2024). It was the newest homes' rent (`mainRent`), and where nobody built, the
 /// few new homes left went to the few richest renters: their rent rose 45% in a slump while the rest stood still.
 fn main_like(r: &Reg) -> f64 { max(1.0, opt(r.mainLike).unwrap_or(r.mainRent.0)) }
+// Keep the quality differences already priced into the opening rents. An older
+// flat that always cost half as much is no bargain just for being older.
+// For saves without this observation, start at the last known rents, before
+// this month's bids. The cost floors (ask0, aB0) are not observed rents.
+fn remember_main_rents(r: &mut Reg) {
+    if r.mainTierBase.is_some() || r.locMu.is_none() { return; }
+    let Some(older) = r.mk.as_ref().and_then(|mk| mk.aB.as_ref()) else { return };
+    if older.len() != OLDER || !(r.mainRent.0 > 0.0) || older.iter().any(|p| !(p.0 > 0.0)) { return; }
+    let mut base = vec![JsNum(main_like(r)), r.mainRent];
+    base.extend_from_slice(older);
+    r.mainTierBase = Some(base);
+}
+fn main_comparable(r: &Reg, a: &Cols, i: usize) -> f64 {
+    let Some(base) = r.mainTierBase.as_ref() else { return main_like(r) };
+    let Some(will) = main_will(a, i) else { return main_like(r) };
+    let (tier, price) = main_asking_rent(r, will);
+    if tier > OLDER || base.len() != OLDER + 2 || !(base[tier + 1].0 > 0.0 && base[0].0 > 0.0 && price > 0.0) { return main_like(r); }
+    base[0].0 * (price / base[tier + 1].0)
+}
 fn island_pull(r: &Reg, a: &Cols, i: usize, x: &X) -> f64 {
     a.taste.get(i) + opt(r.locMu).unwrap_or(0.0) + commute_saving(a, i, x) / main_like(r)
 }
@@ -520,13 +539,13 @@ fn wants_island(r: &Reg, a: &Cols, i: usize, x: &X, rent_isl: f64, mv: f64, q: f
     if r.locMu.is_none() { return true; }
     let inc = verified_pay(a, i);
     if mv <= 0.0 && (!(inc > 0.0) || (12.0 * rent_isl) / inc > SCREEN) { return false; }
-    log(rent_isl / (main_like(r) * q)) <= island_pull(r, a, i, x) + mv
+    log(rent_isl / (main_comparable(r, a, i) * q)) <= island_pull(r, a, i, x) + mv
 }
 fn budget_of(r: &Reg, a: &Cols, i: usize, x: &X, mv: f64, q: f64) -> Option<f64> {
     r.locMu?;
     let inc = verified_pay(a, i);
     if !(inc > 0.0) { return Some(0.0); }
-    Some(min(main_like(r) * q * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
+    Some(min(main_comparable(r, a, i) * q * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
 }
 // ---------------------------------------------------------------- what a flat is worth to a household (households.ts, FLATS_SEARCH_PLAN.md step 2)
 const HOUSING_INC_ELAST: f64 = 0.5;
@@ -674,7 +693,7 @@ fn household_view(r: &Reg, a: &Cols, i: usize, x: &X, v: &FlatValueCtx, mv: f64)
     if let Some(g) = v.geo { for (f, w) in [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))] {
         if let Some(p) = g.work(f) { debug_assert!(!p.2.is_nan()); jobs.push((commute_rate(x, w), p)); }
     } }
-    HouseholdView { ln_pull: log(main_like(r)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, kn: need_of(a, i) / v.n_bar - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0, jobs }
+    HouseholdView { ln_pull: log(main_comparable(r, a, i)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, kn: need_of(a, i) / v.n_bar - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0, jobs }
 }
 // Rents and sizes are fixed from renewal notices through tours. Keep
 // household preferences, job locations and the current vacancy count live.
@@ -898,6 +917,49 @@ fn draw_shortlist(R: &mut Rand, seen: &mut Vec<usize>, cum: &[f64], on: impl Fn(
         if !seen.contains(&x) { seen.push(x); }
     }
 }
+/// Each mainland row represents several households with staggered lease ends.
+/// Count the very same cohort when it first looks and when its leases end.
+fn mainland_due(m: f64, id: f64, weight: f64) -> f64 {
+    let ph = id % LEASE_M;
+    ((m + ph + 1.0) * weight / LEASE_M).floor() - ((m + ph) * weight / LEASE_M).floor()
+}
+
+/// The first of the two notice-month searches. A flat empty or turning now
+/// can be ready next month. A sitting tenant's notice alone is too early.
+/// Several households can see the same flat. None has reserved it.
+fn advance_tours(R: &mut Rand, r: &Reg, a: &Cols, gone: &Marks, m: f64, listings: &[(usize, f64, f64)]) -> Option<Vec<FlatTour>> {
+    let weights: Vec<_> = listings.iter().map(|x| x.2).collect();
+    let mut tours = Vec::new();
+    let mut cum = Vec::with_capacity(listings.len());
+    let mut seen = Vec::with_capacity(SHORTLIST);
+    for i in 0..n_of(r) {
+        if gone.get(i) { continue; }
+        let id = a.id.get(i);
+        let within = a.ten.get(i) == TEN_RENT;
+        let n = if within && a.renew.get(i) < 0.0 && a.leaseEnd.get(i) == m + 1.0 { 1 }
+            else if a.ten.get(i) == TEN_MAINLAND { mainland_due(m + 1.0, id, a.wt.get(i) / r.wIsland.0) as usize }
+            else { continue };
+        if n == 0 { continue; }
+        let screen = SCREEN * verified_pay(a, i) / 12.0;
+        if !(screen > 0.0) { continue; }
+        let mut w = 0.0;
+        cum.clear();
+        for &(_, face, weight) in listings {
+            if face <= screen { w += weight; }
+            cum.push(w);
+        }
+        if !(w > 0.0) { continue; }
+        let mut blocks = Vec::with_capacity(n);
+        for _ in 0..n {
+            seen.clear();
+            draw_shortlist(R, &mut seen, &cum, |k| (listings[k].1 <= screen).then_some(k), &weights, true);
+            blocks.push(seen.iter().map(|&k| JsNum(listings[k].0 as f64)).collect());
+        }
+        tours.push(FlatTour { id: JsNum(id), within, blocks });
+    }
+    (!tours.is_empty()).then_some(tours)
+}
+
 fn lend_pay(a: &Cols, i: usize) -> f64 {
     let k = |e: f64| is_working(e) || e == EMP_RETIRED;
     (if k(a.emp1.get(i)) { a.wage1.get(i) } else { 0.0 }) + (if k(a.emp2.get(i)) { a.wage2.get(i) } else { 0.0 })
@@ -1313,18 +1375,23 @@ fn main_will(a: &Cols, i: usize) -> Option<f64> {
     if !(inc > 0.0) { return None; }
     Some((T::HH_RENT_SHARE0 * inc) / 12.0)
 }
-fn main_rent_for(r: &Reg, a: &Cols, i: usize) -> f64 {
-    let pay = pay_of(a, i);
-    let w = main_will(a, i).unwrap_or(0.0);
-    let mut going = r.mainRent.0;
-    if let Some(mk) = r.mk.as_ref() {
-        if w < r.mainRent.0 {
-            if let Some(aB) = mk.aB.as_ref().filter(|v| !v.is_empty()) {
-                going = aB[aB.len() - 1].0;
-                for x in aB { if x.0 <= w { going = x.0; break; } }
-            } else if let Some(b) = mk.askB.filter(|v| truthy(v.0)) { going = b.0; }
+// The same income and posted prices choose the alternative and the lease.
+// Only the actual lease receives the household's rent limit.
+fn main_asking_rent(r: &Reg, will: f64) -> (usize, f64) {
+    if will < r.mainRent.0 {
+        if let Some(mk) = r.mk.as_ref() {
+            if let Some(older) = mk.aB.as_ref().filter(|v| !v.is_empty()) {
+                let tier = older.iter().position(|p| p.0 <= will).unwrap_or(older.len() - 1);
+                return (tier + 1, older[tier].0);
+            }
+            if let Some(b) = mk.askB.filter(|v| truthy(v.0)) { return (1, b.0); }
         }
     }
+    (0, r.mainRent.0)
+}
+fn main_rent_for(r: &Reg, a: &Cols, i: usize) -> f64 {
+    let pay = pay_of(a, i);
+    let (_, going) = main_asking_rent(r, main_will(a, i).unwrap_or(0.0));
     if pay > 0.0 { min(going, (SCREEN * pay) / 12.0) } else { going }
 }
 fn sign_mainland(r: &mut Reg, a: &Cols, i: usize) -> f64 {
@@ -3442,6 +3509,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     let reg = s.households.as_mut().unwrap();
     let mut a = whole(reg.a.take().unwrap());
     // (the stand-in goes without the long lists no cause reads)
+    // Consume the last tour even in a month with no listings. Old saves and
+    // first-time seekers have only the search they can make today.
+    let prior = reg.tours.take();
     let lists = (reg.firmHc.take(), reg.unitMemo.take(), reg.buyers.take());
     let stand_in = reg.clone();
     let mut r = std::mem::replace(reg, stand_in);
@@ -3551,6 +3621,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     mo.qby = vec![1.0; r.blocks.len()];
     for b in &B.list { if let Some(q) = b.q { mo.qby[b.idx] = q; } }
     mo.ctx = Some(let_avg);
+    if m > 0.0 { remember_main_rents(&mut r); }
     tick_mainland(&mut mo, &mut r, &mut a, cost, s.econ.capRate.get("multifamily").map_or(1.0, |v| v.0), m);
     let mut pool: Vec<usize> = Vec::new();
     for i in 0..n1 { if !gone.get(i) && a.ten.get(i) == TEN_MAINLAND { pool.push(i); } }
@@ -3944,12 +4015,18 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         for &c in pool.iter().chain(ready.iter()) {
             if gone.get(c) || !(a.ten.get(c) == TEN_MAINLAND || ready_to_rent(&r, &a, c)) { continue; }
             let W = a.wt.get(c) / r.wIsland.0;
-            let ph = a.id.get(c) % 12.0;
             let n = if a.ten.get(c) == TEN_DOUBLED || fresh.contains(&(a.id.get(c) as u64)) { max(1.0, W.floor()) }
-                else { ((m + ph + 1.0) * W / 12.0).floor() - ((m + ph) * W / 12.0).floor() };
+                else { mainland_due(m, a.id.get(c), W) };
             if n > 0.0 { seekers.push((c, n)); }
         }
         for &c in &resid_movers { seekers.push((c, 1.0)); }
+        let prior: HashMap<_, _> = prior.into_iter().flatten().map(|t| ((t.id.0 as u64, t.within), t.blocks)).collect();
+        let room_by_block: HashMap<_, _> = rooms.iter().enumerate().map(|(k, x)| (x.idx, k)).collect();
+        if m > 0.0 {
+            let listings: Vec<_> = rooms.iter().filter(|x| x.empty > 0.0 && x.bw > 0.0 && B.list[x.bk].lim_u != Some(0.0))
+                .map(|x| (x.idx, terms[x.bk].face, x.bw * (x.empty / r.wIsland.0))).collect();
+            r.tours = advance_tours(&mut mo.R, &r, &a, &gone, m, &listings);
+        }
         shuffle(&mut mo.R, &mut seekers);
         let V = flat_value_ctx(&r, &a, &mo.x, &B.list, &terms, by_hh, GEO.as_ref());
         // The advertised weight includes future vacancies. Only room changes
@@ -4038,20 +4115,32 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 let mut w = 0.0;
                 cum.clear(); cum.extend(list.iter().map(|&k| { w += weights[k]; w }));
             };
+            let id = a.id.get(c) as u64;
+            let earlier = prior.get(&(id, within)).filter(|_| hv.is_some() && a.ten.get(c) != TEN_DOUBLED && !fresh.contains(&id));
             let mut opened = false;
             let mut h = n;
             while h > 0.0 && !gone.get(c) {
                 let h_ts = h;
                 h -= 1.0;
                 let mut signed = false;
-                let mut left: i64 = if hv.is_some() { NOTICE_M as i64 } else { 1 } - 1;
+                // Each slot has its own stable taste and shortlist. The opening
+                // settlement still draws both looks before play begins.
+                let first = earlier.and_then(|v| v.get(h_ts as usize - 1));
+                let mut left = if m <= 0.0 && hv.is_some() { NOTICE_M as i64 - 1 } else { i64::from(first.is_some()) };
                 while left >= 0 && !signed {
                     seen.clear();
-                    draw_shortlist(&mut mo.R, &mut seen, cum, |k| tours(k).then_some(k), &weights, even);
-                    if !seen.iter().any(|&x| rooms[x].room > 0.0) {
-                        if !opened { opened = true; with_room(&rooms, &lets, &mut open); }
-                        let (list, cum) = &open;
-                        if !list.is_empty() { draw_shortlist(&mut mo.R, &mut seen, cum, |k| Some(list[k]), &weights, even); }
+                    if let Some(blocks) = first.filter(|_| left > 0) {
+                        // Recheck today's openings and terms. A lost lead cannot
+                        // be replaced by a second look at today's new buildings.
+                        seen.extend(blocks.iter().filter_map(|b| room_by_block.get(&(b.0 as usize)).copied())
+                            .filter(|&k| rooms[k].room >= need && tours(k) && weights[k] > 0.0));
+                    } else {
+                        draw_shortlist(&mut mo.R, &mut seen, cum, |k| tours(k).then_some(k), &weights, even);
+                        if !seen.iter().any(|&x| rooms[x].room > 0.0) {
+                            if !opened { opened = true; with_room(&rooms, &lets, &mut open); }
+                            let (list, cum) = &open;
+                            if !list.is_empty() { draw_shortlist(&mut mo.R, &mut seen, cum, |k| Some(list[k]), &weights, even); }
+                        }
                     }
                     let mut pick: Option<usize> = None;
                     match hv.as_ref() {
@@ -4208,7 +4297,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 }
             }
             if bs_island > 0.0 && r.locMu.is_some() && mo.R.u() < bs_island {
-                let cut = log(let_avg / main_like(&r)) - r.locMu.unwrap().0 - commute_saving(&a, i, &mo.x) / main_like(&r) + MOVE_LOG;
+                let cut = log(let_avg / main_comparable(&r, &a, i)) - r.locMu.unwrap().0 - commute_saving(&a, i, &mo.x) / main_like(&r) + MOVE_LOG;
                 let mut x = LOC_SIGMA * mo.R.n();
                 let mut t = 0;
                 while t < 64 && x < cut { x = LOC_SIGMA * mo.R.n(); t += 1; }
@@ -4431,6 +4520,91 @@ mod tests {
         flate2::read::GzDecoder::new(f).read_to_string(&mut s).unwrap();
         s
     }
+    #[test]
+    fn mainland_comparison_follows_the_same_quality_each_household_can_rent() {
+        let s: GameState = serde_json::from_str(&gz("conserve-550991-m012.state.json.gz")).unwrap();
+        let x = X::of(&s);
+        let mut r = s.households.unwrap();
+        r.mainTierBase = None;
+        r.mainRent = JsNum(1500.0);
+        r.mainLike = Some(JsNum(1200.0));
+        r.mk.as_mut().unwrap().aB = Some(vec![JsNum(1000.0), JsNum(750.0), JsNum(500.0)]);
+        let mut a = crate::creation::load::household_arrays(2);
+        for (i, pay) in [80_000.0, 32_000.0].into_iter().enumerate() {
+            a.emp1.set(i, EMP_OTHER);
+            a.wage1.set(i, pay);
+            a.taste.set(i, 0.0);
+        }
+        remember_main_rents(&mut r);
+        assert_eq!(main_comparable(&r, &a, 0), 1200.0);
+        assert_eq!(main_comparable(&r, &a, 1), 1200.0);
+        r.mk.as_mut().unwrap().aB.as_mut().unwrap()[1] = JsNum(600.0);
+        remember_main_rents(&mut r);
+        assert_eq!(main_comparable(&r, &a, 0), 1200.0);
+        assert_eq!(main_comparable(&r, &a, 1), 960.0);
+        assert_eq!(main_rent_for(&r, &a, 1), 600.0);
+        let rent = 1080.0 * exp(island_pull(&r, &a, 1, &x));
+        assert!(!wants_island(&r, &a, 1, &x, rent, MOVE_LOG, 1.0 / exp(MOVE_LOG)));
+        assert!(wants_island(&r, &a, 1, &x, rent, MOVE_LOG, 1.25 / exp(MOVE_LOG)));
+        a.wage1.set(1, 0.0);
+        assert_eq!(main_comparable(&r, &a, 1), main_like(&r));
+    }
+    #[test]
+    fn only_the_next_lease_cohort_tours_and_it_screens_the_rent_then() {
+        let s: GameState = serde_json::from_str(&gz("conserve-550991-m012.state.json.gz")).unwrap();
+        let mut r = s.households.unwrap();
+        let mut a = crate::creation::load::household_arrays(7);
+        r.n = JsNum(7.0);
+        for i in 0..7 {
+            a.id.set(i, (40 + i) as f64);
+            a.ten.set(i, TEN_RENT);
+            a.renew.set(i, -1.0);
+            a.leaseEnd.set(i, 13.0);
+            a.emp1.set(i, EMP_OTHER);
+            a.wage1.set(i, 60_000.0);
+            a.wt.set(i, r.wIsland.0);
+        }
+        a.leaseEnd.set(1, 14.0);
+        a.renew.set(2, 1000.0);
+        a.ten.set(3, TEN_DOUBLED);
+        a.ten.set(4, TEN_MAINLAND);
+        a.wt.set(4, 2.0 * LEASE_M * r.wIsland.0);
+        a.wage1.set(5, 0.0);
+        let mut gone = Marks::new(7);
+        gone.set(6, 1);
+        let mut rng = Rand { st: 0 };
+        let screen = SCREEN * verified_pay(&a, 0) / 12.0;
+        let offers = [(9, screen + 1.0, 100.0), (3, screen, 1.0)];
+        let tours = advance_tours(&mut rng, &r, &a, &gone, 12.0, &offers).unwrap();
+        assert_eq!(tours, vec![
+            FlatTour { id: JsNum(40.0), within: true, blocks: vec![vec![JsNum(3.0)]] },
+            FlatTour { id: JsNum(44.0), within: false, blocks: vec![vec![JsNum(3.0)]; 2] },
+        ]);
+        assert!(advance_tours(&mut rng, &r, &a, &gone, 12.0, &offers[..1]).is_none());
+        assert_eq!((1..=12).map(|m| mainland_due(m as f64, 44.0, 17.0)).sum::<f64>(), 17.0);
+    }
+
+    #[test]
+    fn a_search_survives_saving_between_tours() {
+        assert!(!crate::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
+        assert!(!crate::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
+        assert_eq!(crate::state_hold(&gz("conserve-550991-m012.state.json.gz")), "");
+        let play = || {
+            assert!(crate::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+            crate::state_held()
+        };
+        let between = play();
+        let s: GameState = serde_json::from_str(&between).unwrap();
+        let r = s.households.unwrap();
+        let tours = r.tours.unwrap();
+        assert!(!tours.is_empty());
+        assert!(tours.iter().flat_map(|t| &t.blocks).all(|list| !list.is_empty() && list.len() <= SHORTLIST
+            && list.iter().all(|b| (b.0 as usize) < r.blocks.len())));
+        let continuous = play();
+        assert_eq!(crate::state_hold(&between), "");
+        assert!(continuous == play(), "a reload changed the move-in month");
+    }
+
     /// The state with its register's columns as long as its households are many; and how much longer they were.
     fn trimmed(text: &str) -> (String, usize) {
         let mut s: GameState = serde_json::from_str(text).unwrap();

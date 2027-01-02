@@ -447,6 +447,14 @@ impl GameStateCityStreets {
     }
 }
 
+/// One month's advance search. The household and block ids survive register compaction.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FlatTour {
+    pub id: JsNum,
+    pub within: bool,
+    pub blocks: Vec<Vec<JsNum>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdRegister {
@@ -462,11 +470,14 @@ pub struct HouseholdRegister {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub payRef: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub drawAcc: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fresh: Option<Vec<JsNum>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub tours: Option<Vec<FlatTour>>,
     pub renterInc: JsNum,
     pub rent0: JsNum,
     pub wage0: JsNum,
     pub mainRent: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mainLike: Option<JsNum>,
+    /// Comparable rent followed by the four mainland asking rents when first observed.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mainTierBase: Option<Vec<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mk: Option<HouseholdRegisterMk>,
     pub blocks: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub unitMemo: Option<JsMap<Vec<JsNum>>>,

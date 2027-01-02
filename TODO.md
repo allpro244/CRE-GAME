@@ -2,6 +2,10 @@
 
 Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Apartment demand
+
+- [x] Renters compare island flats with changes in the rent of mainland homes they can afford. After a large supply wave in the same six mature towns, new buildings leased 88.7% in a year versus 91.5% before. The first six months still filled as quickly. See “How a household compares rents across the water” in `broadway-and-wall/FLATS_SEARCH_PLAN.md`.
+
 ## Property selection
 
 - [ ] Check the camera and roof pointer with the Windows panels open. The Linux sample city showed the selection at low settings with simulated page messages. The render logged missing textures, a sky shader error and street prop errors at `streets.gd:4355`.

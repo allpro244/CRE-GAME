@@ -770,10 +770,8 @@ A household that came to the region last month looks at the island's flats
 in its first month (`r.fresh`). It used to wait for its first anniversary
 across the water, up to a year. A doubled-up household ready for its own
 place looks every month until it has one; before, a twelfth of them looked
-each month. Renters bound by a lease still look at its end. They look over
-their notice weeks, taken as `NOTICE_M` fresh shortlists in the month they
-move, which stands for touring during the notice for a move-in at the
-lease's end.
+each month. At this step renters bound by a lease took both shortlists in
+the month they moved. The dated searches below replace that shortcut.
 
 Years 4-8, rent index (pay index in brackets):
 - seed 0: 1.42, 1.26, 1.53, 1.55, 1.48 (1.26-1.63), vacancy 3.3-6.0%;
@@ -782,6 +780,137 @@ Years 4-8, rent index (pay index in brackets):
 Seed 0 now tracks pay. Seed 1 still dips in year 8. Income sorting holds
 (building score 52.7 → 64.1 bottom to top fifth, seed 0). Rust replays
 28/28 and 45/45.
+
+### Searching the month before a move
+
+With two months' notice, a renter who declines renewal has one full month
+to look before the month the lease ends. The mainland's staggered lease
+cohorts use the same timetable. In that first month the renter can see
+empty flats, including those being made ready. Someone else's notice of a
+later departure cannot put a flat on that list. Anyone else can still
+rent a flat the household saw.
+
+The register remembers one shortlist per represented household, under its
+stable id, tenure and taste slot. Block indices refer to the register's
+append-only list. Moving day checks today's openings, rent, income, commute
+and mainland alternative. A lead that still beats the value of one more
+search can win. Otherwise the renter searches today's listings once. A
+tower opening today can enter only that last search. A month with no
+listings also clears the old leads.
+
+New arrivals and households ready to leave a shared home search immediately.
+They have no earlier tour to draw on. The first month on an older save
+works the same way. The pre-game settlement keeps its original searches.
+Housing construction across the water, migration, tastes, the income screen
+and the number of flats a building can let are unchanged.
+
+**Replay against 2127a1890.** Twelve towns, city seeds 1000 through 1011,
+game seed 777 plus 103 times the town's zero-based index. For each town,
+replay from two ticks before its largest month of new rental floor area
+in months 13–169. The first tick gives renters time to look. Compare
+the same buildings through their first year. In separate runs, add about
+10% of the rental stock on available lots at month 13 or 121. The figures
+are the occupied share of the new rentable area, old rule → dated searches.
+
+| Openings | Buildings | Rentable sq ft | Month 1 | Month 3 | Month 6 | Month 12 |
+|---|---:|---:|---:|---:|---:|---:|
+| Largest construction months, 12 towns | 17 | 736,325 | 25.6% → 16.1% | 59.9% → 62.3% | 85.7% → 84.6% | 96.6% → 97.4% |
+| Extra supply at month 13, 12 towns | 210 | 6,261,923 | 7.6% → 5.4% | 23.0% → 22.9% | 41.3% → 42.9% | 65.5% → 67.2% |
+| Extra supply at month 121, six towns with land for the wave | 52 | 1,262,014 | 11.7% → 8.2% | 33.2% → 33.5% | 59.7% → 64.1% | 86.5% → 91.5% |
+
+The first month slows down. The gap closes by the third month. The mature
+towns actually lease **more** of the new space by month 12. In those towns
+(1000, 1001, 1004, 1005, 1008, 1009), compare each replay to the same town
+under the same rule without the extra buildings. After a year, occupied
+space across the whole city is up about 750,000 sq ft under dated searches,
+against about 615,000 before. Both are well short of what the new buildings
+leased. Average city vacancy is still 3.0 percentage points higher and real
+rent 7.0% lower with the wave under dated searches.
+
+The building and the whole market answer different questions. In those six
+towns the new buildings leased 1.15 million sq ft. The net gain in occupied
+space was 0.75 million. For the wave that opened in month 13 in the younger
+towns, a year of leasing filled 4.21 million of the 6.26 million sq ft added,
+while the net gain across the cities was only 1.18 million sq ft.
+
+Track household ids, since a move between two island buildings counts as
+both a move out and a move in. A year after delivery, 55% of renters in the
+new buildings in the younger towns and 48% in the mature towns were already
+island renters the month before delivery. Relative to the controls, the
+islands in the mature towns housed 842 more
+renters, counting each household by its weight. Of these, 372 came from
+the difference in how many of the original renters remained and 470 from
+the difference in renters outside that group. Mean mainland rental vacancy
+was 7.9% with the wave and 6.8% without it.
+
+These are paired starting states. Changing the timing of tours changes
+later draws on the household stream. The later differences include the
+towns' subsequent growth and construction decisions. The results support
+an opening-month effect, with no evidence of a lasting cut in demand.
+
+**Let the same towns build for five years.** New rental buildings fell from
+207 to 196 and their rentable area from 3.79 to 3.20 million sq ft. Most
+of the difference came in the last eleven months. Restricting both runs
+to buildings with twelve months of follow-up gives 175 and 165 buildings,
+2.76 and 2.73 million sq ft. The share occupied went from 21.2% to 15.1%
+in month one, 49.9% to 50.6% in month three and 92.5% to 91.7% in month
+twelve. With dated searches, buildings opening below 5% city vacancy were
+77.4% occupied at three months. Those opening above 8% were 32.1% occupied.
+
+**Asking a premium.** Buy the same eight apartment buildings in each of
+towns 1000, 1002, 1006 and 1011 for cash, holding asking rents at market,
+10% above or 20% above. After two years under dated searches, the shares
+occupied were 93.4%, 71.0% and 58.8% respectively, against 93.8%, 74.2%
+and 61.1% before. These buildings started with tenants in place.
+
+### How a household compares rents across the water
+
+The island preference is calibrated to the opening mix of renters. Changing
+it for everyone reduced leasing in already weak cities. Using each renter's
+last bill also treated an older, cheaper home as equivalent to a new one.
+
+The mainland already takes bids for new homes and three groups of older
+homes. The same household income and asks that determine which group a
+renter would take now determine the change in mainland rent that it weighs
+against island flats. If one group's rent falls by a fifth, that group's
+comparable rent falls by a fifth. A longstanding difference in levels
+between cheap and dear homes gives neither an advantage. The fallback for
+missing income or price history is the regional rent index.
+
+The first live month records the regional index and the four last observed
+asks before bids clear. An older save starts its comparison at the prices
+it has, since it has no opening observations. The construction cost floors
+cannot tell us what those homes actually let for. The same comparison
+applies when looking, answering a renewal and signing. The value of each
+worker's crossing still uses the common regional index. Island choices
+retain the employer's location, space needs, quality, moving costs and
+personal preferences. The mainland has pooled capacity, with no address
+or individual vacancy attached to a bid.
+
+**Replaying the extra supply above.** The controls use dated searches
+throughout. Reload the same pre-wave saves under the new rule to isolate
+the change, including the first observation on an old save. Occupied
+shares are weighted by the original new rentable area.
+
+| Delivery | Month 1 | Month 3 | Month 6 | Month 12 |
+|---|---:|---:|---:|---:|
+| 210 buildings at month 13 | 5.4% → 4.9% | 22.9% → 21.0% | 42.9% → 38.7% | 67.2% → 64.3% |
+| 52 buildings at month 121 | 8.2% → 8.6% | 33.5% → 34.9% | 64.1% → 64.6% | 91.5% → 88.7% |
+
+At month 12, new buildings leased less in nine of twelve younger towns
+and five of six mature towns. Mature towns still fill quickly in the first
+half year. Against each run's own control without the wave, the gain in
+occupied space across the city was 18.8% → 24.6% of the new area in young
+towns and 59.4% → 57.8% in mature towns. Slower leasing in new buildings
+can coexist with more occupied space in the city.
+
+Starting instead at month zero lets the rest of the economy evolve under
+the new comparison. The same extra supply exercise then produced 214
+buildings in young towns (6.29 million sq ft) and 51 in mature towns
+(1.25 million sq ft). By months 6 and 12 they filled 37.4% and 62.7%
+in the younger towns and 50.7% and 77.4% in the mature ones. These are
+different buildings and markets, so use the paired saves above to judge
+the immediate effect.
 
 ### Step 3d: breaking a lease costs the rent to its end, at most two months (2026-12-14)
 

@@ -138,21 +138,26 @@ pub fn rollover_reserve(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecor
     let mut reserve = 0.0;
     for (ti, t) in h.tenants.iter().enumerate() {
         if !asks_renewal(t, rec, s.month.0) { continue; }
-        let left = t.endM.0 - s.month.0;
-        let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
         let p = { let p = ld::renewal_intent(s, dv, rec, h, ti).p; max(0.0, min(1.0, p)) };
         if p >= 0.999 { continue; }
-        let (lo, hi) = ld::ti_band_psf_yr(&s.econ, rec, h, use_);
-        let term_yrs = 5.0;
-        let rent = max(t.rentPsf.0, holding::managed_rent_psf_yr(rec, &s.econ, &HoldView::of(h), use_));
-        let downtime = rent * t.sf.0 * (super::econ::relet_months(use_) / 12.0);
-        let ti = ((lo + hi) / 2.0) * term_yrs * t.sf.0;
-        let lc = rent * t.sf.0 * term_yrs * 0.045;
-        let ramp = 0.35 + 0.65 * (1.0 - left / 12.0);
-        reserve += (1.0 - p) * (downtime + ti + lc) * ramp;
+        reserve += relet_cost(s, rec, h, t, p);
     }
     round(reserve)
 }
+
+fn relet_cost(s: &GameState, rec: &ParcelRecord, h: &Holding, t: &Tenant, p: f64) -> f64 {
+    let left = t.endM.0 - s.month.0;
+    let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
+    let (lo, hi) = ld::ti_band_psf_yr(&s.econ, rec, h, use_);
+    let term_yrs = 5.0;
+    let rent = max(t.rentPsf.0, holding::managed_rent_psf_yr(rec, &s.econ, &HoldView::of(h), use_));
+    let downtime = rent * t.sf.0 * (super::econ::relet_months(use_) / 12.0);
+    let ti = ((lo + hi) / 2.0) * term_yrs * t.sf.0;
+    let lc = rent * t.sf.0 * term_yrs * 0.045;
+    let ramp = 0.35 + 0.65 * (1.0 - left / 12.0);
+    (1.0 - p) * (downtime + ti + lc) * ramp
+}
+
 /// value.ts ownedValueParts(...).value: the deed's mark on today's market, before the appraisers' sales factor
 pub fn owned_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 { owned_value_parts(s, dv, rec, h).value }
 
@@ -209,6 +214,29 @@ fn after_roll(mut mark: OwnedParts, h: &Holding, roll: f64) -> OwnedParts {
     mark.value = out;
     mark.roll_adj = out - v;
     mark
+}
+
+/// A lender takes the lower of the appraisal and the price. If even the
+/// largest possible reserve leaves the appraisal above the price, renewal
+/// odds cannot change that minimum. This bound is never used as a mark.
+pub(super) fn price_clears(s: &GameState, rec: &ParcelRecord, h: &Holding, price: f64) -> bool {
+    if !built(rec) || h.groundLeased == Some(true) || !h.tenants.iter().any(|t| asks_renewal(t, rec, s.month.0)) { return false; }
+    let adj = mark::market_adj(s, rec);
+    if !(adj > 0.0 && adj.is_finite() && price.is_finite()) { return false; }
+    let mark = before_roll(s, rec, h);
+    let view = appraisal_view(h);
+    let mut upper = 0.0;
+    for t in &view.tenants {
+        if !asks_renewal(t, rec, s.month.0) { continue; }
+        // Each reserve term is zero or has a weight in [0,1]. Same order
+        // and rounding as rollover_reserve, even on a deed with many leases.
+        let cost = relet_cost(s, rec, &view, t, 0.0);
+        if !cost.is_finite() { return false; }
+        upper += max(0.0, cost);
+    }
+    let roll = min(round(upper), mark.value * 0.25);
+    let least = after_roll(mark, h, roll).value * adj;
+    least.is_finite() && least >= price
 }
 
 /// Live price for a bidder. The only part that can write scratch terms is the

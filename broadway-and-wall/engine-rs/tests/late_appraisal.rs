@@ -75,6 +75,43 @@ fn buyers_get_the_live_price_without_copying_the_city() {
                     );
                 }
             }
+            // Put a retail lease inside the renewal window. A low bid is limited by
+            // price even if no tenant renews. A high one needs the real mark.
+            s.holdings.get_mut(b).unwrap().tenants[0].endM.0 = 249.;
+            let h = s.holdings.get(b).unwrap();
+            let full = credit::live_holding_value(&mut s.clone(), &mut DeskViews::new(p), &rec, h);
+            assert!(full > 0.);
+            let id = s.rivals[0].id.clone();
+            let start = BYTES.load(Relaxed);
+            drop(std::hint::black_box(s.clone()));
+            let city = BYTES.load(Relaxed) - start;
+            for price in [full * 0.1, full * 0.99, full, full * 1.4] {
+                let h = s.holdings.get_mut(b).unwrap();
+                h.sale = Some(serde_json::from_value(serde_json::json!({
+                    "ask": price, "listedM": 238,
+                    "bids": [{"name":"Test", "firmId":id, "price":price, "credibility":1, "note":""}]
+                })).unwrap());
+                let cheque = |s: &engine_rs::state::types::GameState| {
+                    month::room::contracted_equity(s, &|key| (key == b).then(|| rec.clone()), &s.rivals[0], None)
+                };
+                let start = BYTES.load(Relaxed);
+                let fresh = cheque(s);
+                let bytes = BYTES.load(Relaxed) - start;
+                if !cfg!(debug_assertions) && price < full * 0.5 {
+                    assert!(bytes < city / 2, "price-limited bid allocated {bytes} bytes");
+                }
+                let h = s.holdings.get_mut(b).unwrap();
+                h.yrApprY.as_mut().unwrap().0 = 20.;
+                h.yrApprV.as_mut().unwrap().0 = full;
+                assert_eq!(fresh.to_bits(), cheque(s).to_bits(), "bid of {price} against {full}");
+                if price > full {
+                    // Check this buyer actually borrows against the appraisal.
+                    // Always using the bid would change its cheque.
+                    s.holdings.get_mut(b).unwrap().yrApprV.as_mut().unwrap().0 = price;
+                    assert_ne!(fresh.to_bits(), cheque(s).to_bits());
+                }
+                s.holdings.get_mut(b).unwrap().yrApprY.as_mut().unwrap().0 = 19.;
+            }
         });
         Ok(())
     })

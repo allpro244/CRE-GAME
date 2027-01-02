@@ -71,6 +71,7 @@ Graphics may scale freely: they are pictures, not the game.
 | Firms' appraisals kept from step to step; the year's sales kept while the cap tape stands still; a site read in full only where clearing pays; a renter's later looks from a list kept up to date; a fund raise reading only the savers it reaches; the scheme a lot would carry kept beside its price (#2306); the buildings a firm plans to rebuild appraised on every core; rent rolls read on the page before the click | no: under 2%, or the key costs as much as the work (report section 42) |
 | A star, a buying rule or a Build desk step keeps the months played ahead, since no month reads them | open |
 | What one core still plays alone is spread thin (report sections 39 and 42 have the list): the household register, the month's closings one after another, the firms' turn | open |
+| January appraisal reads, loan screening, rental searches and bridge encoding | [Great City replay and allocation guard](LATE_MONTHS.md) |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |

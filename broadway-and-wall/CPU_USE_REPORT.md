@@ -1400,3 +1400,16 @@ Two things seen on the way, both older than this round and left alone. With debu
 "the record of ... moved": the two records differ only in the notes of a kept price (`landKept`, `siteKept`), so the check is too
 strict, not the town wrong. And `brokers_take` and `keenest_two` could pass over a firm that aims to borrow exactly a quarter and owes
 exactly that, where rounding alone decides whether it borrows. Read in the code, not seen in any game played here.
+
+## 43. A January with bids on the player's buildings
+
+On the Great City, 96 purchases, five listings and 34 bids, the first January after listing took 152 s on a busy Linux
+builder. Firms took 62 s, the portfolio step 42 s and off-market approaches 22 s. These are diagnostic times under load.
+The cause is visible without a clock. Pricing one stale deed in the much smaller month-239 regression game allocated
+14,410,473 bytes against 14,383,012 for a copy of that whole city. This could recur for each bidder before annual
+appraisals ran. Keep the transaction order. Reuse the same valuation within one read pass, ask the renewal desk only
+when a commercial lease qualifies, and share a guarantor valuation across the private lenders' application pass.
+
+The year-25 first message took 208 ms of CPU time to escape for WebView and 54 ms with the block reader, median of
+seven alternating trials on the same 45.6 MB reply, identical output. This measures the encoder alone. The page still
+receives all the same fields. See [the long-career benchmark](LATE_MONTHS.md) for the two workloads and timing boundaries.

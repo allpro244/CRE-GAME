@@ -681,6 +681,10 @@ func _advance_orbit(delta: float) -> void:
 			cam.fov = 72.0
 
 
+func _map_height(normal: float) -> float:
+	return normal
+
+
 func _place_map_camera() -> void:
 	# pitch follows the zoom: looking down on the city from far, level with the street up close
 	var s := smoothstep(log(4.0), log(700.0), log(dist))
@@ -696,6 +700,7 @@ func _place_map_camera() -> void:
 		var low := clampf(deg_to_rad(15.0) + pitch_off, deg_to_rad(2.0), deg_to_rad(88.0))
 		pitch = lerpf(pitch, low, blend)
 		focus.y += blend * minf(0.32 * dist, 64.0)
+	focus.y = _map_height(focus.y)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	cam.look_at_from_position(focus + dir * reach, focus, Vector3.UP)
 	if not walk_flying: _set_map_lighting_range(reach)      # (on its way out of a street the eye's own height counts)

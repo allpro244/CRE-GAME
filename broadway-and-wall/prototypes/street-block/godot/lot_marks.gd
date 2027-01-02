@@ -18,6 +18,8 @@ const LIFT := 0.20  # clear the 0.15 m kerb
 
 var rings: Dictionary = {}       # bbl -> PackedVector2Array (x, z), counter-clockwise
 var sel_mi: MeshInstance3D
+var pointer := Polygon2D.new()
+var tip := Vector3.INF
 var hov_mi: MeshInstance3D
 var owned_mi: MeshInstance3D
 var owned_line_mi: MeshInstance3D
@@ -34,6 +36,18 @@ const RAIL := 0.8        # metres
 
 
 func _ready() -> void:
+	# A screen-space chevron stays legible even behind a taller neighbour.
+	pointer.polygon = PackedVector2Array([Vector2(-15,-20), Vector2(0,-14), Vector2(15,-20),
+		Vector2(15,-10), Vector2(0,2), Vector2(-15,-10)])
+	pointer.color = Color("172130")
+	pointer.antialiased = true
+	pointer.hide()
+	add_child(pointer)
+	var face := Polygon2D.new()
+	face.polygon = PackedVector2Array([Vector2(-12,-16), Vector2(0,-11), Vector2(12,-16),
+		Vector2(12,-11), Vector2(0,-2), Vector2(-12,-11)])
+	face.antialiased = true
+	pointer.add_child(face)
 	sel_mi = _layer(Color.WHITE, 4.0, 12, preload("res://sel_line.gdshader"))
 	hov_mi = _layer(HOVER, 2.0, 10)
 	owned_line_mi = _layer(Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 2.0, 9)
@@ -93,6 +107,8 @@ func set_parcels(parcels: Array) -> void:
 					if not _cells.has(k): _cells[k] = []
 					_cells[k].append(bbl)
 	site = []; hovered = ""
+	tip = Vector3.INF
+	pointer.hide()
 	sel_mi.mesh = null; hov_mi.mesh = null
 	owned_mi.mesh = null; owned_line_mi.mesh = null; fund_line_mi.mesh = null
 
@@ -112,8 +128,38 @@ func set_selection(sel_site: Array, roofs: Array = []) -> void:
 		for p in r: run.append(Vector3(p.x, LIFT, p.y))
 		run.append(run[0])
 		runs.append(run)
+	# Use the highest roof run (or the ground outline on a vacant site).
+	tip = Vector3.INF
+	pointer.hide()
+	for run in runs:
+		if run.size() < 2: continue
+		var count: int = run.size() - int(run[0] == run[-1])
+		var center := Vector3.ZERO
+		for i in count: center += run[i]
+		center /= count
+		if tip != Vector3.INF and center.y <= tip.y: continue
+		tip = center
+		# A courtyard or L-shaped roof can put the average over another deed.
+		if count >= 3 and run[0] == run[-1]:
+			var ring := PackedVector2Array()
+			for i in count: ring.append(Vector2(run[i].x, run[i].z))
+			if not Geometry2D.is_point_in_polygon(Vector2(center.x, center.z), ring):
+				var tri := Geometry2D.triangulate_polygon(ring)
+				var largest := 0.0
+				for i in range(0, tri.size(), 3):
+					var a := ring[tri[i]]; var b := ring[tri[i+1]]; var c := ring[tri[i+2]]
+					var area := absf((b - a).cross(c - a))
+					if area > largest:
+						largest = area
+						tip = (run[tri[i]] + run[tri[i+1]] + run[tri[i+2]]) / 3.0
 	sel_mi.mesh = _strokes(runs)
 	_refresh_hover()
+
+
+func point_to_site(camera: Camera3D, show_site: bool) -> void:
+	pointer.visible = show_site and tip != Vector3.INF and not camera.is_position_behind(tip)
+	if pointer.visible:
+		pointer.position = camera.unproject_position(tip) - Vector2(0, 5)
 
 
 # runs of points as lines that face the camera: four vertices a stretch, each with the way it runs (CUSTOM0.xyz), its side

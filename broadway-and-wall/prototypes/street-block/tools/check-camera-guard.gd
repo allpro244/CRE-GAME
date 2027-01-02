@@ -88,6 +88,49 @@ func run() -> void:
 	v._fly_to(Vector3(20, 0, 20), 300.0, 0.0, 0.9)
 	for i in 12: frame(v)
 	expect(is_zero_approx(v.tilt) and is_equal_approx(v.pitch_off, 0.1), "the next flight takes the tilt away and nothing else")
+	# A deep wing and a tower share one deed. Both fit the map beside a panel.
+	v.cam.keep_aspect = Camera3D.KEEP_WIDTH
+	v.marks = preload("res://lot_marks.gd").new()
+	v.add_child(v.marks)
+	v.marks.set_parcels([{"bbl": "lot", "ring": [[0,0],[20,0],[20,20],[0,20]]}])
+	var wing := AABB(Vector3(-10,0,-85), Vector3(20,12,170))
+	var tower := AABB(Vector3(-10,12,-10), Vector3(20,115,20))
+	for box in [wing, tower]:
+		var r := PackedVector2Array()
+		for i in [0,1,5,4]:
+			var p: Vector3 = box.get_endpoint(i)
+			r.append(Vector2(p.x, p.z))
+		v.B.append({"aabb": box, "ring": r, "b": {"height": box.end.y}})
+	v.by_bbl = {"a": [0], "b": [0,1]}
+	var size := root.get_visible_rect().size
+	for deed in ["a", "b"]:
+		var bounds := wing if deed == "a" else wing.merge(tower)
+		v._mark_site([deed])
+		for off in [0.0, 0.2, -0.2]:
+			v._fly(deed, off)
+			for i in 12: frame(v)
+			var center: Vector2 = v.cam.unproject_position(bounds.get_center()) / size
+			expect(center.distance_to(Vector2(0.5 + off, 0.5)) < 0.001, "property centered in free map")
+			for i in 8:
+				var at: Vector2 = v.cam.unproject_position(bounds.get_endpoint(i)) / size
+				expect(absf(at.x - center.x) < 0.5 - absf(off) and absf(at.y - 0.5) < 0.5, "corner in frame")
+			v.marks.point_to_site(v.cam, true)
+			expect(v.marks.pointer.visible and v.marks.tip.y > bounds.end.y, "pointer on highest roof")
+	v.focus.x += v.dist
+	frame(v)
+	expect(v.focus.y < 2.0, "panning away restores map height")
+	v._mark_site(["lot"])
+	v._fly("lot")
+	for i in 12: frame(v)
+	expect(v.focus.is_equal_approx(Vector3(10, v.focus.y, -10)), "vacant lot centered")
+	expect(is_equal_approx(v.marks.tip.y, v.marks.LIFT), "vacant lot marked at ground level")
+	v.marks.set_parcels([{"bbl": "L", "ring": [[0,0],[40,0],[40,8],[8,8],[8,40],[0,40]]}])
+	v._mark_site(["L"])
+	expect(v.marks.lot_at(Vector2(v.marks.tip.x, v.marks.tip.z)) == "L", "pointer stays inside an L-shaped lot")
+	v._mark_site([])
+	v.marks.point_to_site(v.cam, true)
+	expect(not v.marks.pointer.visible, "clearing selection removes pointer")
+	v.transit.free()
 	v.free()
 	print("CAMERA GUARD failures=%d" % failures)
 	quit(1 if failures else 0)

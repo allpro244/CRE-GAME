@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
+import { SITE_RAMP } from "@/map/siteLens";
 import { demandScale, demandValues } from "@/map/demandTiers";
 import { VALUE_RAMP, valueStops } from "@/map/valueScale";
 import { lensValues } from "@/ui/kit/lensData";
@@ -9,8 +10,8 @@ export function SiteKey({ combined = false }: { combined?: boolean }) {
   return (
     <div className="site-key">
       {combined && <b>Lot edges</b>}
-      <span><i className="site-empty" />Vacant</span>
-      <span><i />Built or under construction</span>
+      <span><i style={{ background: SITE_RAMP[0] }} />Vacant</span>
+      <span><i style={{ background: SITE_RAMP[1] }} />Built or under construction</span>
     </div>
   );
 }

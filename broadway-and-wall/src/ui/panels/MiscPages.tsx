@@ -166,9 +166,6 @@ export function SoundSwitch() {
   );
 }
 
-/** Started for testing: `?dev=1` on the page, `--dev` on the program (shell.gd). */
-const DEV = new URLSearchParams(location.search).get("dev") === "1";
-
 /** Walking the streets: how the mouse turns the view (godot/walk.ts keeps both). */
 function WalkSettings() {
   const [speed, setSpeed] = useState(lookSettings.speed());
@@ -204,7 +201,6 @@ export function SettingsPage() {
   const setFpsOn = useStore((s) => s.setFpsOn);
   const testMoney = useStore((s) => s.testMoney);
   const setTestMoney = useStore((s) => s.setTestMoney);
-  const [money] = useState(testMoney || DEV);   // (once shown it stays while the page is open, to be switched back)
   const perfOn = useStore((s) => s.perfOn);
   const setPerfOn = useStore((s) => s.setPerfOn);
   const diorama = useStore((s) => s.diorama);
@@ -291,12 +287,6 @@ export function SettingsPage() {
         set={setPerfOn}
         label="Performance box"
       />
-      {money && <Toggle
-        on={testMoney}
-        set={setTestMoney}
-        label="Testing money"
-        detail="Adds $100M on the Saves page."
-      />}
       {!GODOT && (<>
       <div className="page-section">Look</div>
       <div className="btn-row">
@@ -306,6 +296,11 @@ export function SettingsPage() {
       </>)}
       {GODOT && <WalkSettings />}
       <VideoSettings />
+      {!isIronman(game) && <>
+        <div className="page-section">Developer tools</div>
+        <Toggle on={testMoney} set={setTestMoney} label="Testing money" detail="Enable the $100M button here and on the Saves page." />
+        {testMoney && <TestingMoney />}
+      </>}
       <div className="page-section">Keyboard</div>
       <table className="tb tb-text"><tbody>
         {([
@@ -324,9 +319,19 @@ export function SettingsPage() {
   );
 }
 
+function TestingMoney() {
+  const devGrant = useStore((s) => s.devGrant);
+  const cash = useStore((s) => s.game?.cash);
+  return (
+    <div className="btn-row" style={{ marginTop: 8 }}>
+      <button type="button" className="btn btn-sm" onClick={devGrant}>Add $100M</button>
+      {cash != null && <span className="dim" style={{ margin: "auto 0" }}>Cash {usd(cash)}</span>}
+    </div>
+  );
+}
+
 export function SavesPage() {
   useNativeReads();
-  const devGrant = useStore((s) => s.devGrant);
   const testMoney = useStore((s) => s.testMoney);
   const game = useStore((s) => s.game);
   if (isIronman(game)) return <IronmanSaves />;
@@ -335,11 +340,7 @@ export function SavesPage() {
       <SaveSlots />
       {testMoney && <div className="page-section">
         <div className="page-section-head">Testing</div>
-        <div className="btn-row" style={{ marginTop: 8 }}>
-          {/* a test lever, not the page's primary action */}
-          <button className="btn btn-sm" onClick={devGrant}>Add $100M</button>
-          {game && <span className="dim" style={{ margin: "auto 0" }}>Cash {usd(game.cash)}</span>}
-        </div>
+        <TestingMoney />
       </div>}
     </div>
   );

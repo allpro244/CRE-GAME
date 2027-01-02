@@ -100,7 +100,21 @@ fn play_with(state: &[u8], months: usize, mut each: impl FnMut(&str, &Value)) ->
             let moved = by > 0.05 * was_noi;
             let said = at == now + 1.0;
             let kind = if said { kind } else { "unsaid".into() };
-            let value = worth.get(b).filter(|_| kind == "LTV").map_or(0.0, |v| 0.4 * owed * (look(|s| s.holdings.get(b).unwrap().yrApprV.unwrap().0) / v - 1.0).abs());
+            // An unexpected January markdown can itself trigger the test. In that
+            // case there is no forecast kind. Count the change only when the new
+            // LTV limit explains the exact whole-dollar cure and the old mark
+            // would have covered the full pre-cure balance.
+            let value = worth.get(b).map_or(0.0, |v| look(|s| {
+                let h = s.holdings.get(b).unwrap();
+                let Some(mark) = h.yrApprV else { return 0.0 };
+                if kind == "LTV" { return 0.4 * owed * (mark.0 / v - 1.0).abs(); }
+                if said || h.apprM.map(|m| m.0) != Some(now + 1.0) { return 0.0; }
+                let Some(appraisal) = h.apprV else { return 0.0 };
+                let limit = h.loan.val().unwrap().maxLTV.0;
+                let covered = appraisal.0 * limit;
+                let lost = 0.4 * (v.round() - mark.0) * limit;
+                if (0.0..1.0).contains(&(covered - owed)) && owed + (p - p0) <= covered + lost { lost } else { 0.0 }
+            }));
             out.push(Test { kind, taken: p - p0, ahead: if said { need } else { 0.0 }, before, year, moved, rate: owed * (rate / rate0 - 1.0).abs() + value + 12.0 * by });
         }
         was = is;

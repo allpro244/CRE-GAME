@@ -62,6 +62,24 @@ func run() -> void:
 			shell._on_ipc('{"t":"lensdata","lens":"none"}')
 		shell.B[0].erase("m")
 	check(absf(marks.sel_mi.mesh.get_aabb().end.y - top) < 0.01, "without the lens it is back on the roof")
+	# Use the same demand score on a building and a vacant lot. Only the latter gets stripes.
+	shell.C.parcels = [{"bbl":"A", "ring":[[0,0],[10,0],[10,10],[0,10]]},
+		{"bbl":"B", "ring":[[10,0],[20,0],[20,10],[10,10]]}]
+	var status := {"A":1, "B":0}
+	var ramp := ["#ffeb70", "#ffffff"]
+	for lens in ["sites", "demandSites", "demand"]:
+		var msg := {"lens":lens, "ramp":["#1f9a9a", "#456789"], "vals":{"A":0, "B":0}}
+		if lens == "sites": msg.merge({"ramp":ramp, "vals":status, "step":true}, true)
+		if lens == "demandSites": msg.merge({"sites":status, "siteRamp":ramp})
+		shell.set_lens_data(msg)
+		var mesh: Mesh = shell.overlay_mi.mesh
+		check(mesh.get_surface_count() == (1 if lens == "demand" else 2), lens + " surface count")
+		if lens != "demand" and mesh.get_surface_count() == 2:
+			var stripes := mesh.surface_get_material(1) as ShaderMaterial
+			check(stripes != null and stripes.get_shader_parameter("paper") == Color.html(ramp[0]), "vacant hatch colour")
+			for vertex in mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]:
+				check(vertex.x >= 10, "stripes stay off the building")
+	shell.set_lens_data({"lens":"none"})
 	shell.dyn_items = [{"bbl": "A", "cons": true}]
 	shell._on_ipc('{"t":"sel","bbl":"A"}')
 	check(marks.sel_mi.mesh.get_aabb().size.y < 0.001, "nor has one being built on")

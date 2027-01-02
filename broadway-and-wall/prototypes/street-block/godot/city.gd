@@ -1547,25 +1547,26 @@ func _lens_colour(v: float) -> Color:
 
 
 # Cache a real polygon inset so a concave lot never spills into its neighbour.
-# The lot edge stays teal or white while the inset carries the demand colour.
+# The lot edge stays striped or white while the inset carries the demand colour.
 var _demand_insets := {}
 
-func _demand_inset(p: Dictionary) -> PackedVector3Array:
+func _demand_inset(p: Dictionary, vacant: bool) -> PackedVector3Array:
 	var bbl := str(p["bbl"])
-	if _demand_insets.has(bbl):
-		return _demand_insets[bbl]
+	var key := [bbl, vacant]
+	if _demand_insets.has(key):
+		return _demand_insets[key]
 	var ring := PackedVector2Array()
 	for q in p["ring"]:
 		ring.append(Vector2(q[0], -q[1]))
 	var out := PackedVector3Array()
-	var inset := Geometry2D.offset_polygon(ring, -1.45)
+	var inset := Geometry2D.offset_polygon(ring, -2.4 if vacant else -1.45)
 	if inset.is_empty():
 		inset = Geometry2D.offset_polygon(ring, -0.4)
 	for part in inset:
 		for index in Geometry2D.triangulate_polygon(part):
 			var v: Vector2 = part[index]
 			out.append(Vector3(v.x, 0.46, v.y))
-	_demand_insets[bbl] = out
+	_demand_insets[key] = out
 	return out
 
 
@@ -1574,8 +1575,10 @@ func _build_lens() -> void:
 		return
 	var vals: Dictionary = lens_data.get("vals", {})
 	var sites: Dictionary = lens_data.get("sites", {})
-	var site_ramp: Array = lens_data.get("siteRamp", ["#0ab69c", "#ffffff"]).map(func(hex): return Color.html(hex))
-	var site_view: bool = lens_data.get("lens") == "sites" or not sites.is_empty()
+	var solo: bool = lens_data.get("lens") == "sites"
+	var site_ramp: Array = lens_data["ramp"] if solo else lens_data.get("siteRamp", ["#ffeb70", "#ffffff"])
+	var vacant_lots := PackedVector3Array()
+	var site_view := solo or not sites.is_empty()
 	var rest = lens_data.get("rest")
 	var a: float = float(lens_data.get("alpha", 0.82))
 	var st := SurfaceTool.new()
@@ -1597,26 +1600,38 @@ func _build_lens() -> void:
 			c = Color.html(str(rest))
 		else:
 			continue
-		if sites.has(p["bbl"]):
-			st.set_color(site_ramp[int(sites[p["bbl"]])])
-			for v in _lot_tris(p):
-				st.add_vertex(v)
-			st.set_color(c)
-			for v in _demand_inset(p):
-				st.add_vertex(v)
+		var combined := sites.has(p["bbl"])
+		var vacant: bool = vals.get(p["bbl"]) == 0 if solo else sites.get(p["bbl"]) == 0
+		if vacant:
+			vacant_lots.append_array(_lot_tris(p))
 		else:
 			c.a = a
-			st.set_color(c)
+			st.set_color(Color.html(site_ramp[1]) if combined else c)
 			for v in _lot_tris(p):
 				st.add_vertex(v)
-	overlay_mi.mesh = st.commit()
+		if combined:
+			st.set_color(c)
+			for v in _demand_inset(p, vacant):
+				st.add_vertex(v)
 	var mat := _flat_material(1.0)
 	mat.vertex_color_is_srgb = true   # the key's own colours: read as linear they came out pale, and matched nothing on it
 	if site_view:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 	overlay_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mat.disable_fog = true   # a key's colour, not part of the weather: the old map's flat fill
-	overlay_mi.material_override = mat
+	st.set_material(mat)
+	var mesh := st.commit()
+	# A separate surface keeps hatching off the buildings and demand insets.
+	if not vacant_lots.is_empty():
+		var stripes := ShaderMaterial.new()
+		stripes.shader = preload("res://vacant_lot.gdshader")
+		stripes.set_shader_parameter("paper", Color.html(site_ramp[0]))
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_material(stripes)
+		for v in vacant_lots: st.add_vertex(v)
+		mesh = st.commit(mesh)
+	overlay_mi.material_override = null
+	overlay_mi.mesh = mesh
 
 
 # ------------------------------------------------------------------ frame

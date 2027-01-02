@@ -2,7 +2,7 @@ import type { Lens } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 
-export const SITE_RAMP = ["#0ab69c", "#ffffff"];
+export const SITE_RAMP = ["#ffeb70", "#ffffff"];
 
 export function lensActive(current: Lens, button: Lens) {
   return current === button || (current === "demandSites" && (button === "demand" || button === "sites"));

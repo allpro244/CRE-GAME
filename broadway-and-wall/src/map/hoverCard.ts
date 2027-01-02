@@ -12,7 +12,7 @@ import type { GameState } from "@/shared/types/engine/types";
 import { jobSite } from "@/shared/cityJobs";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
-import { cityAppraisal, resolveRec } from "@/iface/gen/value";
+import { buildTier, cityAppraisal, resolveRec } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { mixOf } from "@/iface/gen/mix";
 import { productOf } from "@/shared/products";
@@ -56,7 +56,11 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
   // ...AND WHETHER IT IS IN TROUBLE (engine/jobTrouble.ts)
   const job = (g.cityJobs ?? []).find((j) => j.bbl === bbl);
   const trouble = job ? jobTrouble(g, job) : null;
-  return { address: rec.address, assetClass: (!building && jobSite(g, bbl)) || assetClassOf(rec, building), appraised, occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
+  // A conversion still shows the old building on the map. Read the new plan until delivery.
+  const plan = g.developments?.[bbl] ?? job;
+  const quality = plan ? buildTier(plan.spec).label : building ? buildTier(rec.buildSpec).label : null;
+  const stories = plan ? plan.floors : building ? rec.floors : 0;
+  return { address: rec.address, quality, stories, assetClass: (!building && jobSite(g, bbl)) || assetClassOf(rec, building), appraised, occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
 }
 
 /**
@@ -85,6 +89,8 @@ export function tipHtml(g: GameState, parcels: Record<string, ParcelRecord>, rec
     `<div class="ht-addr">${esc(b.address)}</div>`,
     ...(historicWord(g, rec0.bbl) ? [`<div class="ht-historic">${esc(historicWord(g, rec0.bbl)!)}</div>`] : []),
     row("Asset class", b.assetClass),
+    ...(b.quality ? [row("Build quality", b.quality)] : []),
+    ...(b.stories > 0 ? [row("Stories", Math.round(b.stories).toLocaleString())] : []),
     row(appraisedLabel(g, rec0.bbl, "Appraised"), usd(b.appraised)),
     row("Demand", `${b.demand} / 100`),
     ...(b.uc ? [

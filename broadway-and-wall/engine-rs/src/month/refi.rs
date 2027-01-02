@@ -130,11 +130,26 @@ fn collateral_for(pr: &Product, c: &Collateral) -> f64 {
 pub struct RefiQuote { pub id: &'static str, pub max_proceeds: f64, pub rate_pct: f64, pub sheet_pct: f64, pub available: bool }
 /// debt.ts refiQuotes: (the sheets, the value, the payoff)
 pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> (Vec<RefiQuote>, f64, f64) {
+    sheets(s, dv, p, snap, bbl, &mut None, None)
+}
+
+/// The private lender needs only the proceeds of competing loans. Matching
+/// rates matters here only for a possible no-op refinance of the same product.
+/// A matched rate on the player's own quote card is always computed in full.
+pub(super) fn competing_proceeds(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap,
+    bbl: &str, guarantor: &mut Option<f64>, wanted: fn(&str) -> bool) -> (Vec<(&'static str, f64, bool)>, f64, f64) {
+    let (quotes, value, payoff) = sheets(s, dv, p, snap, bbl, guarantor, Some(wanted));
+    (quotes.into_iter().map(|q| (q.id, q.max_proceeds, q.available)).collect(), value, payoff)
+}
+
+fn sheets(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap,
+    bbl: &str, worth: &mut Option<f64>, wanted: Option<fn(&str) -> bool>) -> (Vec<RefiQuote>, f64, f64) {
     let Some(h) = s.holdings.get(bbl).cloned() else { return (Vec::new(), 0.0, 0.0) };
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return (Vec::new(), 0.0, 0.0) };
     let coll = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
     let rel = release(s, dv, p, snap, bbl);
-    let guarantor = networth::net_worth(s, dv, p, snap);
+    let guarantor = *worth.get_or_insert_with(|| networth::net_worth(s, dv, p, snap));
+    debug_assert_eq!(guarantor.to_bits(), networth::net_worth(s, dv, p, snap).to_bits());
     let cond = Some(h.condition.as_str());
     let klass = Some(coll.quote_class.as_str());
     let read = qt::Reading { condition: cond, cheap: balloon::cheap(&rec), kept: coll.hair };
@@ -143,6 +158,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let old = owed.as_ref().map(|o| (o.0.as_str(), o.1, o.2));
     let mut out = Vec::new();
     for pr in qt::products() {
+        if wanted.is_some_and(|want| !want(pr.id)) { continue; }
         let basis = collateral_for(&pr, &coll);
         let rq = pq::quote_over(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value), old);
         let raw = (rq.principal, rq.rate_pct);
@@ -151,7 +167,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
         let purse = Some(purse(s, &h, rel.map_or(0.0, |r| r.total()), held, &pr, sized, f64::INFINITY));
         let principal = super::liquid::writes(&s.econ, &pr, sized, sheet, purse).0;
         let mut rate = sheet;
-        if principal > 0.0 {
+        if principal > 0.0 && (wanted.is_none() || h.loan.val().is_some_and(|l| l.product == pr.id)) {
             let offers: Vec<Contest> = balloon::player_offers(s, &pr, basis, coll.noi, read, klass, coll.stab, Some(guarantor), purse, Some(coll.value), old, principal);
             let won = Contest { lender: pr.lender, product: pr.id, rate_pct: sheet, principal, room: None, over: qt::over_usual(s, &pr, sheet, principal, basis, klass).all() };
             rate = qt::matched_rate(s, &won, &offers, principal, basis, klass);

@@ -377,17 +377,13 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
 }
 
 /// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
-/// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
-/// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
+/// until its first January, else its live mark. Buyers in one read-only pass
+/// see the same deed and the same lease roll until the books change.
 pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && super::credit::cost_paid(h) > 0.0 { return super::credit::cost_paid(h); }
-    super::lots::with_parcels(|p| {
-        let mut sc = s.clone();
-        let mut dv = super::streetmonth::DeskViews::new(p);
-        super::credit::live_holding_value(&mut sc, &mut dv, rec, h)
-    })
+    memo_in(s, &h.bbl, |x| &mut x.owned, || super::credit::bid_value(s, rec, h))
 }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
@@ -464,8 +460,17 @@ pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &
 /// indication on your book, other than on `except`; and what its clients have asked back (clients.rs), which it owes them
 /// before it buys anything.
 pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
-    let mut held = super::clients::due(r);
+    // Most bids are on the street. Excluding a street deed cannot change the
+    // contracts or package on the player's book. Only share across a read pass.
     let before = before_of(s, r, except);
+    let read = || contracted_on(s, recs, r, except, before);
+    if !s.holdings.is_empty() && before == Before::All && except.is_none_or(|b| s.holdings.get(b).is_none()) {
+        memo_of(s, r, Kept::Contracted, read)
+    } else { read() }
+}
+
+fn contracted_on(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>, before: Before) -> f64 {
+    let mut held = super::clients::due(r);
     for (_, h) in s.holdings.0.iter() {
         if Some(h.bbl.as_str()) == except { continue; }
         let price = ahead_price(s, h, r, before);
@@ -510,13 +515,13 @@ pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLoc
 /// What each lender has out, by its name: the city's loans it has not sold on, and the firms' credit lines.
 pub(super) type Lent = Vec<(String, f64)>;
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 9], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
+struct Nums { at: usize, owned: crate::fxhash::FxMap<String, f64>, by: [crate::fxhash::FxMap<String, f64>; 10], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
 /// can be (ticket_over), the equity its sites still need, the closings a year its team is staffed for, and what it can put to work.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Schemes, Closes, Money }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Schemes, Closes, Money, Contracted }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {

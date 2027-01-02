@@ -124,18 +124,22 @@ pub fn appraisal_view(h: &Holding) -> Holding {
     if h.stance.is_some_and(|x| truthy(x.0)) || h.stanceBy.is_some() { v.stance = Some(JsNum(0.0)); v.stanceBy = None; }
     v
 }
+/// Only these leases can ask a desk about renewal. In particular a building
+/// with no commercial lease coming due needs no mutable desk view to price it.
+fn asks_renewal(t: &Tenant, rec: &ParcelRecord, month: f64) -> bool {
+    if t.defaulted == Some(true) || t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { return false; }
+    let left = t.endM.0 - month;
+    !(left <= 0.0 || left > 12.0) && t.r#use.map_or(rec.class.as_str(), |u| u.as_str()) != "multifamily"
+}
 /// leasing.ts rolloverReserve: the expected re-letting cost of every commercial lease inside twelve months,
 /// weighted by the renewal read
 pub fn rollover_reserve(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     if h.groundLeased == Some(true) || h.tenants.is_empty() { return 0.0; }
     let mut reserve = 0.0;
     for (ti, t) in h.tenants.iter().enumerate() {
-        if t.defaulted == Some(true) { continue; }
-        if t.nonRenewM.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { continue; }
+        if !asks_renewal(t, rec, s.month.0) { continue; }
         let left = t.endM.0 - s.month.0;
-        if left <= 0.0 || left > 12.0 { continue; }
         let use_ = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
-        if use_ == "multifamily" { continue; }
         let p = { let p = ld::renewal_intent(s, dv, rec, h, ti).p; max(0.0, min(1.0, p)) };
         if p >= 0.999 { continue; }
         let (lo, hi) = ld::ti_band_psf_yr(&s.econ, rec, h, use_);
@@ -157,6 +161,14 @@ pub fn owned_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h:
 pub struct OwnedParts { pub value: f64, pub parts: Option<appraise::ValueParts>, pub leaving_adj: f64, pub roll_adj: f64 }
 /// value.ts ownedValueParts
 pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> OwnedParts {
+    let mark = before_roll(s, rec, h);
+    let reserve = if mark.parts.is_some() && built(rec) { rollover_reserve(s, dv, rec, &appraisal_view(h)) } else { 0.0 };
+    let roll = if built(rec) { min(reserve, mark.value * 0.25) } else { 0.0 };
+    after_roll(mark, h, roll)
+}
+
+/// The part of an appraisal that needs only the deed and the market.
+fn before_roll(s: &GameState, rec: &ParcelRecord, h: &Holding) -> OwnedParts {
     let only = |value: f64| OwnedParts { value, parts: None, leaving_adj: 0.0, roll_adj: 0.0 };
     let month = s.month.0;
     let (parts, v0, v1) = {
@@ -184,13 +196,34 @@ pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelReco
         }
         (parts, v0, v)
     };
-    let v = v1;
-    let roll = if built(rec) { min(rollover_reserve(s, dv, rec, &appraisal_view(h)), v * 0.25) } else { 0.0 };
+    OwnedParts { value: v1, parts: Some(parts), leaving_adj: v1 - v0, roll_adj: 0.0 }
+}
+
+fn after_roll(mut mark: OwnedParts, h: &Holding, roll: f64) -> OwnedParts {
+    let Some(parts) = &mark.parts else { return mark };
+    let v = mark.value;
     // A re-letting cost cannot unlock a higher redevelopment floor. Preserve the
     // original net land alternative, including demolition and vacant possession.
     let floor = if h.groundRentOut.is_some() { parts.runOff } else { max(parts.floor, parts.runOff) };
     let out = max(v - roll, min(v, floor));
-    OwnedParts { value: out, parts: Some(parts), leaving_adj: v1 - v0, roll_adj: out - v1 }
+    mark.value = out;
+    mark.roll_adj = out - v;
+    mark
+}
+
+/// Live price for a bidder. The only part that can write scratch terms is the
+/// renewal desk. Keep its copy isolated when there really is a lease to ask about.
+pub(super) fn bid_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let on_copy = || lots::with_parcels(|p| live_holding_value(&mut s.clone(), &mut DeskViews::new(p), rec, h));
+    if built(rec) && h.groundLeased != Some(true) && h.tenants.iter().any(|t| asks_renewal(t, rec, s.month.0)) {
+        return on_copy();
+    }
+    let mark = before_roll(s, rec, h);
+    let roll = if built(rec) { min(0.0, mark.value * 0.25) } else { 0.0 };
+    let v = after_roll(mark, h, roll).value;
+    let value = v * if h.groundLeased == Some(true) { 1.0 } else { mark::market_adj(s, rec) };
+    debug_assert_eq!(value.to_bits(), on_copy().to_bits());
+    value
 }
 /// value.ts liveHoldingValue
 pub fn live_holding_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {

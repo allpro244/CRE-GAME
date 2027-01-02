@@ -96,6 +96,7 @@ pub fn package_can_close(s: &mut GameState, p: &P, r_ix: usize, bbls: &[String],
 
 /// portfolio.ts portfolioBuyers: the living firms that could close this book at this price (their indices).
 pub fn portfolio_buyers(s: &mut GameState, p: &P, bbls: &[String], price: f64) -> Vec<usize> {
+    let _books = room::scope_on(s);
     (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect::<Vec<_>>().into_iter().filter(|&i| package_can_close(s, p, i, bbls, price, false)).collect()
 }
 

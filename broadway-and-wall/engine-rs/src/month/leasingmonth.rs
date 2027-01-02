@@ -256,6 +256,9 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     let q = s.month.0;
     // each firm's row in the town's books (rows move only in the economy's own step)
     let rows = streetmonth::row_map(s);
+    // A tenant without its industry may need the same firm register. Neither
+    // the rows nor their industries move during leasing. Build it at most once.
+    let mut industries = None;
     let held = super::devlease::Held::of(s);
     stamp_approaches(s, p, snap);
     {
@@ -696,11 +699,9 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 t.credit = JsNum(min(sized.unwrap_or(t.credit.0), fg));
             }
             let u = tenant_use(&hr!().tenants[i], &rec);
-            let mut t = hr!().tenants[i].clone();
-            // TS reads the industries fresh at each call (no month view is set on this state)
-            let ind_of = streetmonth::industry_map(s);
-            streetmonth::staff_month(s, &mut t, &u, if u == "retail" { catch } else { None }, &ind_of, false);
-            hm!().tenants[i] = t;
+            let ind_of = industries.get_or_insert_with(|| streetmonth::industry_map(s));
+            let t = &mut s.holdings.get_mut(&bbl).unwrap().tenants[i];
+            streetmonth::staff_month(&s.econ, t, &u, if u == "retail" { catch } else { None }, ind_of, false);
         }
 
         // A TENANT THAT HAS GROWN ASKS FOR THE SPACE NEXT DOOR

@@ -38,8 +38,35 @@ pub fn parts(id: &serde_json::Value, job: i64, out: &str, send: &mut dyn FnMut(S
 fn plain(out: &str) -> bool { !out.starts_with("error") }
 /// `out` inside a JSON string; `plain`, its letters outside ASCII as the \uXXXX of the JSON it holds.
 fn write(m: &mut String, out: &str, plain: bool) {
-    use std::fmt::Write;
     m.reserve(out.len() / 5 * 8 + 64);
+    // A month's text is already ASCII (state::text_with_cuts). Find the quotes and backslashes
+    // eight bytes at once. Stop before any control or UTF-8 character, including the cuts separator.
+    const LOW: u64 = u64::from_le_bytes([0x7f; 8]);
+    let (mut from, mut end) = (0, 0);
+    for block in out.as_bytes().as_chunks::<8>().0 {
+        let word = u64::from_le_bytes(*block);
+        // A high bit means non-ASCII. Otherwise the first byte below space borrows
+        // when we subtract space, setting that byte's high bit.
+        if (word | word.wrapping_sub(u64::from_le_bytes([32; 8]))) & !LOW != 0 { break; }
+        // Each XOR is 0..127, so adding 127 cannot carry into the next byte.
+        // Only a match leaves the high bit clear.
+        let matches = |c| !((word ^ u64::from_le_bytes([c; 8])) + LOW) & !LOW;
+        let mut escapes = matches(b'"') | matches(b'\\');
+        while escapes != 0 {
+            let i = end + escapes.trailing_zeros() as usize / 8;
+            m.push_str(&out[from..i]);
+            m.push('\\');
+            from = i; // the escaped byte begins the next run
+            escapes &= escapes - 1;
+        }
+        end += 8;
+    }
+    m.push_str(&out[from..end]);
+    write_chars(m, &out[end..], plain);
+}
+
+fn write_chars(m: &mut String, out: &str, plain: bool) {
+    use std::fmt::Write;
     let mut from = 0;   // the start of the run not yet written: most of a state needs no escape
     for (i, c) in out.char_indices() {
         if c >= ' ' && c != '"' && c != '\\' && (c.is_ascii() || !plain) { continue; }
@@ -60,6 +87,22 @@ fn write(m: &mut String, out: &str, plain: bool) {
 mod tests {
     use serde_json::{json, Value};
     fn sent(out: &str) -> Value { serde_json::from_str(&super::message(&json!(7), out)).unwrap() }
+
+    #[test]
+    fn blocks_match_the_character_writer_at_every_offset() {
+        for plain in [true, false] {
+            for pad in 0..8 {
+                for c in (0u8..=127).map(char::from).chain(['\u{e9}', '\u{2212}', '\u{1f3d9}']) {
+                    // Adjacent escapes across block boundaries, then a short tail.
+                    let s = format!("{}ab\\\"\"\\cd{c}\\\\\"efghijkl\"\\", "x".repeat(pad));
+                    let (mut got, mut expected) = (String::new(), String::new());
+                    super::write(&mut got, &s, plain);
+                    super::write_chars(&mut expected, &s, plain);
+                    assert_eq!(got, expected, "{s:?}, plain={plain}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_state_goes_as_plain_text_and_reads_back_the_same() {

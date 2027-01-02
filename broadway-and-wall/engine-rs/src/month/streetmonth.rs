@@ -187,8 +187,7 @@ fn count_unasked(s: &mut GameState, tg: &mut [f64], named: &[Vec<f64>; 3]) {
 }
 
 /// staffMonth: one month of a firm's headcount
-pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &NumMap<f64>, grows: bool) -> f64 {
-    let e = &s.econ;
+pub(super) fn staff_month(e: &Econ, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &NumMap<f64>, grows: bool) -> f64 {
     let ind = t.ind.map(|v| v.0).or_else(|| t.fid.and_then(|f| ind_of.get(&key(f.0)).copied()));
     let i_emp = idx(ind).and_then(|i| e.eco.as_ref().and_then(|x| x.emp.as_ref()).and_then(|v| v.get(i)).map(|v| v.0));
     let known = i_emp.is_some_and(|v| v > 0.0);
@@ -1272,7 +1271,7 @@ fn own_month(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &NumMap<
 fn staff_and_rent(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &NumMap<f64>, grows: bool) -> (f64, f64, f64) {
     let (m, ks) = (s.month.0, street::use_of(t));
     let hw = street::firm_hc(t);
-    let dz = staff_month(s, t, ks, if ks == "retail" { catch } else { None }, ind_of, grows);
+    let dz = staff_month(&s.econ, t, ks, if ks == "retail" { catch } else { None }, ind_of, grows);
     let age = m - t.rentM.unwrap_or(t.startM).0;
     if !grows && age > 0.0 && age % 12.0 == 0.0 {
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };

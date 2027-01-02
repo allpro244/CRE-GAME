@@ -22,7 +22,8 @@ const stock = async parcels => {
   return JSON.parse(answer.split("\u0001")[1]);
 };
 for (const [seed, economy, streets, plan] of [
-  [1703, 1591007460, "natural", 22], [42, 4243694391, "natural", 22], [1703, 1703, "classic", 21],
+  [1703, 1591007460, "natural", 22], [42, 4243694391, "natural", 22],
+  [1703, 1703, "classic", 21], [1703, 1591007460, "classic", 21],
   [1703, 1591007460, "natural", 23],
 ]) {
   const setup = { island: "somewhere", size: "hamlet", dev: "village",
@@ -45,7 +46,13 @@ for (const [seed, economy, streets, plan] of [
   assert.equal(dealt.cityPlan, undefined);
   const first = () => E.restoreCheckpoint(api.nativeStateText(opening));
   const action = seed === 42 ? E.raiseFund(first()) : (() => {
-    const g = first();
+    let g = first();
+    // The first classic economy opens with no seller. Wait for a real listing
+    // there and keep the opening cash purchase in the second economy.
+    if (streets === "classic" && economy === 1703) {
+      for (let m = 0; m < 12 && !g.listings.length; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+    }
+    assert(g.listings.length, `no seller for map ${seed}, economy ${economy}, plan ${plan}`);
     const shed = g.listings.filter(l => parcels[l.bbl].class === "industrial");
     const by = streets === "classic" || plan === 23 ? "cash" : "harbor";
     // (the first the lender will lend on: an unlet one is appraised as one)
@@ -69,7 +76,7 @@ for (const [seed, economy, streets, plan] of [
   }
   // Plan 23 shipped with the stamp fix. Never infer it for damaged old files.
   if (plan > 22) {
-    console.log("PASS", seed, streets, plan, bbls.length, "lots, action, month and resume");
+    console.log("PASS", seed, economy, streets, plan, bbls.length, "lots, action, month and resume");
     continue;
   }
   const damaged = { ...action.s };
@@ -85,5 +92,5 @@ for (const [seed, economy, streets, plan] of [
   assert.equal(await api.rebuildTown({ ...damaged, builtAtStart: -1 }, same, stock), null, "wrong building count");
   assert(!api.fitsTown({ ...damaged, holdings: { missing: {} } }, parcels));
   assert(!api.fitsTown({ ...damaged, listings: [{ bbl: "missing" }] }, parcels));
-  console.log("PASS", seed, streets, plan, bbls.length, "lots, action, month, resume, recovery and refusal");
+  console.log("PASS", seed, economy, streets, plan, bbls.length, "lots, action, month, resume, recovery and refusal");
 }

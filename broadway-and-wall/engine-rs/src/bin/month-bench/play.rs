@@ -13,17 +13,17 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-fn fnv(text: &str) -> String {
+pub(super) fn fnv(text: &str) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in text.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
     format!("{h:016x}")
 }
-fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}")) }
-fn ok(r: String, what: &str) -> String { assert!(!r.starts_with("error"), "{what}: {}", &r[..r.len().min(300)]); r }
+pub(super) fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}")) }
+pub(super) fn ok(r: String, what: &str) -> String { assert!(!r.starts_with("error"), "{what}: {}", &r[..r.len().min(300)]); r }
 fn after(s: &str) -> &str { &s[s.find('\u{1}').expect("a returned value") + 1..] }
 /// The clock the engine is handed to time its steps by: ms since the first look.
-fn clock() -> f64 { static FROM: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(); FROM.get_or_init(Instant::now).elapsed().as_secs_f64() * 1e3 }
-fn ms(t: Instant) -> f64 { t.elapsed().as_secs_f64() * 1e3 }
+pub(super) fn clock() -> f64 { static FROM: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(); FROM.get_or_init(Instant::now).elapsed().as_secs_f64() * 1e3 }
+pub(super) fn ms(t: Instant) -> f64 { t.elapsed().as_secs_f64() * 1e3 }
 
 pub fn town(dir: &str) {
     let t = Instant::now();
@@ -182,8 +182,10 @@ pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("new") => new_game(&a[1]),
+        Some("book") if a.len() == 4 => super::book::book(&a[1..]),
+        Some("career") if a.len() >= 4 => super::career::run(&a[1..]),
         Some("play") => play(&a[1..]),
         Some("ahead") => ahead(&a[1..]),
-        _ => { eprintln!("month-bench new <town dir> | play | ahead <town dir> <state.json> <months> [...]"); std::process::exit(2) }
+        _ => { eprintln!("month-bench new DIR | play | ahead DIR STATE MONTHS [...] | career DIR START END [--save M,...] [--steps] | book DIR START OUT"); std::process::exit(2) }
     }
 }

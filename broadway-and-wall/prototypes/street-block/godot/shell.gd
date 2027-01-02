@@ -819,6 +819,7 @@ func _frame_work(delta: float) -> void:
 		_hold_camera()
 		camera_by = CAMERA_ELSEWHERE
 	_size_pins()
+	marks.point_to_site(cam, not walking and not captions_off and watched.is_empty())
 	_drop_step(delta)
 	_walk_say(delta)
 	var h := ""
@@ -1313,16 +1314,40 @@ func _walk_use() -> void:
 
 func _fly(bbl: String, off := 0.0) -> void:
 	var parts: Array = by_bbl.get(bbl, [])
+	var box: AABB
 	if parts.is_empty():
-		var a := _anchor(bbl)       # an empty lot: its middle
-		if a != Vector3.INF:
-			_fly_to(Vector3(a.x, 0, a.z), 140.0, off, 0.9)
-		return
-	var box: AABB = B[parts[0]]["aabb"]
-	for j in parts:
-		box = box.merge(B[j]["aabb"])
-	var c := box.get_center()
-	_fly_to(Vector3(c.x, 0, c.z), clamp(max(box.size.y, box.size.x) * 3.0, 90.0, 600.0), off, 0.9)
+		# Vacant sites can span a whole block or several joined parcels.
+		var lot: PackedVector2Array = marks.outlines.get(bbl, marks.rings.get(bbl, PackedVector2Array()))
+		if lot.is_empty(): return
+		box = AABB(Vector3(lot[0].x, 0, lot[0].y), Vector3.ZERO)
+		for p in lot: box = box.expand(Vector3(p.x, 0, p.y))
+	else:
+		box = B[parts[0]]["aabb"]
+		for j in parts: box = box.merge(B[j]["aabb"])
+	# Fit the whole building, including wings running away from the camera.
+	var size := get_viewport().get_visible_rect().size
+	# Reserve 30% of the narrower available dimension for context.
+	var aspect := maxf(1.0, size.x) / maxf(size.y, 1.0)
+	var span := box.size.length()
+	var room := minf(1.0 / aspect, maxf(0.2, 1.0 - 2.0 * absf(off)))
+	var distance := (0.5 * span) / (0.7 * room * tan(deg_to_rad(_flight_fov() * 0.5)))
+	_fly_to(box.get_center(), clampf(distance, 90.0, float(V.camera.max_dist)), off, 0.9)
+
+
+# Aim halfway up the property. Ease back to the map's usual height when
+# the player pans or zooms away, including when using the orbit lens.
+func _map_height(normal: float) -> float:
+	if fly_to.is_empty(): return normal
+	var target: Vector3 = fly_to.focus
+	if fly_t < 1.0:
+		return lerpf(fly_from.focus.y, target.y if target.y > 0.0 else normal, smoothstep(0.0, 1.0, fly_t))
+	if target.y <= 0.0: return normal
+	var away: float = Vector2(focus.x - target.x, focus.z - target.z).length() / fly_to.dist
+	var change := maxf(away, absf(log(dist / fly_to.dist)))
+	if change >= 0.6:
+		fly_to = {}
+		return normal
+	return lerpf(target.y, normal, smoothstep(0.0, 0.6, change))
 
 
 # the whole book in frame ("show book on map"): every lot's anchor inside, the panel's room kept

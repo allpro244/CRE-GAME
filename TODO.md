@@ -2,6 +2,10 @@
 
 Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Property selection
+
+- [ ] Check the camera and roof pointer with the Windows panels open. The Linux sample city showed the selection at low settings with simulated page messages. The render logged missing textures, a sky shader error and street prop errors at `streets.gd:4355`.
+
 ## What lenders' money costs (2026-12-31, `broadway-and-wall/BANKING.md`)
 - [x] A local bank handed back capital it had not lent and shrank for decades. It pays out 70 cents of each dollar it earns, within the law's limit, and grows on the rest (`lenders.rs bank_dividend`).
 - [x] The apartment agency borrowed at a company's rate and the bond lender at its safest bonds' rate (`pricing.rs agency_bond_spread`, `POOL_OVER_TOP`).

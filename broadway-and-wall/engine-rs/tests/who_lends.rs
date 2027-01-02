@@ -20,9 +20,12 @@ fn inflate(data: &[u8]) -> String {
 fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
 /// The saved town in its tenth year, from before the agency's year was kept.
 fn town() {
+    town_at(include_bytes!("../regress/conserve-550991-m120.state.json.gz"));
+}
+fn town_at(saved: &[u8]) {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
-    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    assert_eq!(engine_rs::state_hold(&inflate(saved)), "");
     heldviews::new_hold(); actions::drop_copy();
 }
 fn ask(name: &str, a: Value) -> Value {
@@ -218,16 +221,19 @@ fn the_agency_lends_up_to_its_limit_and_no_further() {
         let text = serde_json::to_string(s).unwrap();
         assert_eq!(serde_json::from_str::<GameState>(&text).unwrap().lenders, s.lenders);
     });
-    // whatever the town asks for, the year's lending stays inside it
-    town();
+    // A quiet decade can leave most of the cap unused. Check the same town
+    // early in its growth as well, and enforce the limit in every full year.
     let mut most = 0.0;
-    for m in 0..30 {
-        assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
-        let used = look(|s| { let y = of(s, AGENCY).yearCap.as_ref().unwrap(); (y.made.0 + y.since.0) / y.cap.0 });
-        // (the record starts inside a year that had no limit)
-        if m < 12 { continue; }
-        assert!(used <= 1.0 + 1e-6, "{used} of it, month {m}");
-        most = f64::max(most, used);
+    for saved in [&include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..]] {
+        town_at(saved);
+        for m in 0..30 {
+            assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+            let used = look(|s| { let y = of(s, AGENCY).yearCap.as_ref().unwrap(); (y.made.0 + y.since.0) / y.cap.0 });
+            // (the record starts inside a year that had no limit)
+            if m < 12 { continue; }
+            assert!(used <= 1.0 + 1e-6, "{used} of it, month {m}");
+            most = f64::max(most, used);
+        }
     }
     assert!(most > 0.5, "{most}");
 }

@@ -1718,3 +1718,126 @@ the region builds, they fall to 5,000 in eight years.
 - Most homes sell at one going price, a formula of pay and mortgage rates
   (`FORMULA_LEDGER.md` row 29), and only what nobody pays that for goes to bids.
 - Moving here and setting up a home do not depend on whether there is one.
+
+### Renewals and actual moves
+
+In `month/households.rs`, the landlord already learns from time on the
+market when setting the ask. A renewal at turnover cost now concedes the
+one month of physical preparation saved over the 12-month lease. Full face
+rent is still the owner's choice. Free weeks still apply to new leases only.
+
+Shopping keeps the offer open. The sign of `renew` records the decision and
+its magnitude records the price. A legacy −1 notice has no price, so the
+landlord quotes again at expiry. A local alternative must beat the retained
+offer including the cost of moving. Unsuccessful shoppers may stay. Only a
+departure frees a flat, and the random 10.8% refusal is gone.
+
+The location premium applies to the lower of the household's current
+mainland lease and the available rent for its tier. The quality adjustment
+and each worker's crossing cost enter in dollars. A new town estimates its
+premium from observed rents net of commuting savings. It no longer redraws
+preferences to create a mainland queue. Existing saves retain their opening
+estimate and individual preferences. No vacancy rate enters as a goal.
+
+### Why the first test still filled towers quickly
+
+With just the renewal and location changes above, two World towers filled
+69.6% and 64.8% in five months. Of their tenants, 93.5% and 94.8% already
+rented on the island. Renewing tenants who looked around could jump to
+a much dearer building because quality and its cost both entered as logs.
+At market rent the cost canceled out for an average earner. Someone with
+above-average pay kept gaining from dearer finishes all the way to the
+landlord's income screen.
+
+The benefit of quality and floor area still rises with their logs. The
+cost of the upgrade is now the extra dollars of market rent divided by
+the typical flat's rent. At a typical flat the marginal cost is unchanged.
+The premium or discount on the actual ask still enters as a log, so the
+same comparison prices a tour, a counteroffer and an incumbent's renewal.
+
+The mainland quote represents a home that household picked. It gets the
+expected fit of the same shortlist an island renter starts with, the mean
+of the best of six standard Gumbels, scaled by the household's existing
+taste dispersion. The island keeps the actual matches. The final decision
+uses the flat's own size, rent, the workers' trips and the landlord's screen.
+There is no second decision for a generic flat after the renter chooses.
+A household displaced from a mainland lease gets one search that month.
+
+In the first test, newly generated towns with the extra supply reached
+1.3% median vacancy after three years. Their initial island tenants had
+preferences drawn as if they had never chosen a home. Many left during
+the two years simulated before play. Landlords cut rents and the opening
+discounts carried into play.
+
+An existing lease is evidence about the location its renter chose. At
+the start of those two years only, keep each island renter's percentile
+among the preferences consistent with its lease, accounting for rent,
+the mainland alternative, travel and moving. This uses the original draw.
+A mainland lease gives no evidence that an island flat was on offer.
+Assuming it did in a six-town comparison drove median year-three vacancy
+back down to 1.8% and lowered opening rents. Mainland preferences stay
+as drawn. Later renewals are open decisions on both sides.
+
+### Repeatable comparisons
+
+For maps 1000–1011, start from month 11, run one month, deliver empty
+street apartments on available lots in one batch, and follow 36 months
+including delivery. Aim for 10% extra rentable area. Run the same maps
+without the addition. Repeat with newly generated towns. For World maps
+1006, 1007 and 1010, deliver 8 million gross square feet at month two
+as one player building. Run at market, 20% above and 10% below. These
+are hypothetical deliveries to isolate leasing from construction.
+Measure the added buildings by rentable area and count the households
+who rented elsewhere in town before the delivery separately.
+
+**Results.** The first test is the renewal and location pass described
+above. The final pass also changes upgrade costs, comparisons with the
+mainland and how the first island leases inform preferences. The saved
+maps are the same files across runs. The fresh towns use the same maps
+and game seeds, with each version generating its own starting economy.
+
+| Median across fresh towns | First test | Final pass |
+|---|---:|---:|
+| Rentable square feet added | 461,824 | 462,233 |
+| Occupancy of added buildings in month 5, 10 paired maps | 72.8% | 38.9% |
+| City vacancy at delivery, 12 maps | 14.0% | 15.9% |
+| City vacancy after 12 months | 11.7% | 15.3% |
+| City vacancy after 36 months | 1.3% | 4.4% |
+| City vacancy after 36 months without the addition | 4.1% | 3.1% |
+| Change in real market rent over 36 months with the addition | −8.4% | −17.1% |
+| Local switches per 100 renter-years with the addition | 13.2 | 16.3 |
+
+Only maps with every new building still identifiable on both runs enter
+the five-month comparison. The city totals include all 12. Final vacancy
+ranged from 1.1% to 13.9%.
+More housing coincided with larger rent cuts and more local switching.
+
+For the same 12 older month-11 saves, adding a median 445,203 rentable
+square feet gave 10.9% vacancy after 36 months, against 6.9% without the
+addition. The version on main before this change gave 3.4% and 4.7%.
+In those older saves the new space reached 29.3% occupancy in five months
+and 69.3% in two years, previously 30.7% and 90.1%.
+
+| World map | Saved, before | Saved, first test | Saved, final | Fresh, first test | Fresh, final |
+|---|---:|---:|---:|---:|---:|
+| 1006 | 47.5% | 69.6% | 10.0% | 58.2% | 8.6% |
+| 1007 | 43.0% | 64.8% | 11.4% | 57.5% | 7.8% |
+| 1010 | 20.0% | 18.8% | 30.1% | 37.9% | 45.4% |
+
+These are market-priced tower occupancies five months into leasing.
+Map 1010 leased faster in both cases. A low asking rent in dollars can
+still attract households from other buildings.
+
+A 20% asking premium moved the final median five-month occupancy to
+2.9% in the saves and 2.3% in fresh games. At a 10% discount those figures
+were 22.4% and 16.6%. Map 1010 reached 99.3% in both discounted runs.
+Splitting the same 8 million gross square feet across eight buildings at
+market in the saves yielded 47.4% median occupancy at month five.
+
+Older markets can still get tight. In 12 month-119 saves with room for
+a median 96,358 additional rentable square feet, the new buildings reached
+42.8% median occupancy after five months and 93.5% after a year on the
+11 maps with additions. Median city vacancy across all 12 was 1.6% after
+three years, down from 4.1% on the earlier version of main. Real market
+rent fell 9.6% in those three years. New-game initialization never runs
+on an established town.

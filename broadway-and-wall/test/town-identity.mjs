@@ -45,8 +45,17 @@ for (const [seed, economy, streets, plan] of [
   assert.notEqual(dealt, opening);
   assert.equal(dealt.cityPlan, undefined);
   const first = () => E.restoreCheckpoint(api.nativeStateText(opening));
-  const action = seed === 42 ? E.raiseFund(first()) : (() => {
+  const action = (() => {
     let g = first();
+    if (seed === 42) {
+      // The opening can have no recent sales or construction. Verify the
+      // refusal, then raise after the first trades in month one.
+      if (!Object.keys(g.lastTradeM ?? {}).length && !g.cityJobs?.length) {
+        assert.match(E.raiseFund(g).err, /No building has sold/);
+        g = E.advanceMonth(first(), parcels, bbls, adjacency);
+      }
+      return E.raiseFund(g);
+    }
     // The first classic economy opens with no seller. Wait for a real listing
     // there and keep the opening cash purchase in the second economy.
     if (streets === "classic" && economy === 1703) {
@@ -61,7 +70,7 @@ for (const [seed, economy, streets, plan] of [
   })();
   assert(!action.err, action.err);
   assert(seed === 42 ? action.s.fundRaise : Object.keys(action.s.holdings).length);
-  for (const g of [action.s, E.advanceMonth(first(), parcels, bbls, adjacency)]) {
+  for (const g of [first(), action.s, E.advanceMonth(first(), parcels, bbls, adjacency)]) {
     const resumed = E.prepareSaveForResume(structuredClone(g));
     assert(resumed.ok, resumed.reason);
     const saved = resumed.state;

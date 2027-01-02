@@ -8,6 +8,7 @@ Updated 2027-01-01. The game has one interface, the one `broadway-and-wall/src/A
 
 ## Apartment demand
 
+- [x] Fixed how renters compare the cost of upgrading, the fit of a mainland home and the offer to stay. Opening leases now inform initial island preferences. See “Renewals and actual moves” in `broadway-and-wall/FLATS_SEARCH_PLAN.md`.
 - [x] Renters compare island flats with changes in the rent of mainland homes they can afford. After a large supply wave in the same six mature towns, new buildings leased 88.7% in a year versus 91.5% before. The first six months still filled as quickly. See “How a household compares rents across the water” in `broadway-and-wall/FLATS_SEARCH_PLAN.md`.
 
 ## Property selection

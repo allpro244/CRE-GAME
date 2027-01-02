@@ -106,9 +106,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   const cls = plan ? mainUse(plan.mix) : use === "mixed" ? "office" : use;
   const shops = plan ? (plan.mix.retail ?? 0) > 0.001 : use === "retail";
   const cov = plan?.coverage ?? d.cov;
-  const previewKey = JSON.stringify([bbl, use, floors, cov, design, cls, shops, year, d.spec, d.grades, d.product?.key, !!plan]);
+  const previewKey = JSON.stringify([bbl, use, floors, cov, design, cls, plan?.mix, shops, year, d.spec, d.grades, d.product?.key, !!plan]);
   useEffect(() => {
-    useStore.getState().setDesignPreview(plan && floors >= 1 ? { bbl, use, floors, cov, design, cls, shops, year, product: d.product?.key, spec: d.spec, grades: d.grades } : null);
+    useStore.getState().setDesignPreview(plan && floors >= 1 ? { bbl, use, floors, cov, design, cls, mix: plan.mix, shops, year, product: d.product?.key, spec: d.spec, grades: d.grades } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey]);
   useEffect(() => () => { if (!useStore.getState().designPeek) useStore.getState().setDesignPreview(null); }, []);
@@ -187,7 +187,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           )}
 
           <Step n={3} title="Design" sum={lookName ?? "Contextual"}>
-            {plan && <DesignPicker scheme={{ bbl, use, floors, cov, design, cls, shops, year, product: d.product?.key, spec: d.spec, grades: d.grades }} design={design} projectUse={d.use}
+            {plan && <DesignPicker scheme={{ bbl, use, floors, cov, design, cls, mix: plan.mix, shops, year, product: d.product?.key, spec: d.spec, grades: d.grades }} design={design} projectUse={d.use}
               onDesign={(nd) => set({ design: nd })}
               shapeOf={!d.product && <>
                 {!design.signature && <Row k="Form"><FormChips design={design} forms={forms} floors={floors} setDesign={(nd) => set({ design: nd })} /></Row>}

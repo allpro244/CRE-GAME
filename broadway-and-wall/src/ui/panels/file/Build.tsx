@@ -2166,5 +2166,5 @@ export function previewOf(d: DeskScheme, bbl: string, month: number) {
   const plan = d.plan;
   if (!plan || d.floors < 1) return null;
   const cls = mainUse(plan.mix);
-  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
+  return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: coverageOf(d), design: d.design, cls, mix: plan.mix, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
 }

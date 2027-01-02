@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/godot/masonDesign"; export {deskItem} from "@/godot/dynItems"; export {fitFinishes, fitPlate} from "@/godot/designFit"; export {FIT, RETIRED} from "@/godot/facades.gen";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/godot/masonDesign"; export {deskItem, dynItems} from "@/godot/dynItems"; export {fitFinishes, fitPlate} from "@/godot/designFit"; export {FIT, RETIRED} from "@/godot/facades.gen";', resolveDir: process.cwd() },
   alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
   platform: "node", bundle: true, format: "esm", write: false, logLevel: "error",
 });
@@ -91,6 +91,32 @@ for (const w of M.WHOLES) {
     assert.equal(M.fitFinishes({ ...d, form: "twintowers" }, w.uses[0], from, false).kit, undefined);
   }
 }
+// Every combination on a glass card reaches the finished building unchanged after a save.
+// Compare the two real bridge paths, including the footprint and the player's setbacks.
+const lots = new Map([["A", [[0, 0], [38, 0], [35, 30], [0, 30]]]]);
+let glassCases = 0;
+for (const w of M.WHOLES.filter((x) => x.kind === "glass")) {
+  const floors = w.floors[1], cls = w.uses.includes("office") ? "office" : "multifamily", cov = 0.65, year = 2026;
+  for (const shape of [1, 2, 3]) for (const ground of [1, 2, 3]) for (let finish = 1; finish <= w.finishes.length; finish++) {
+    const shops = ground === w.streets[1];
+    const use = shape === 3 ? "mixed" : cls;
+    const mix = { [cls]: shops ? 0.95 : 1, retail: shops ? 0.05 : 0 };
+    if (use === "mixed") {
+      mix[cls] -= 0.3;
+      mix[cls === "office" ? "multifamily" : "office"] = 0.3;
+    }
+    const steps = finish === 2 ? { form: "custom", stack: [{ floors: floors - 1, insetFt: 0 }, { floors: 1, insetFt: 8 }] } : {};
+    const choice = { key: w.key, shape, ground, finish, roof: "garden4" };
+    const design = M.writeWhole(steps, choice);
+    const { finish: condition, ...card } = M.deskItem({ bbl: "A", use, cls, mix, floors, cov, year, shops, design }, lots, 7, 0);
+    assert.deepEqual(card.mason, choice);
+    assert.ok(card.fp && (!steps.stack || card.tiers?.length === 2), design.kit);
+    const built = { A: { class: cls, yearBuilt: year, floors, cov, design, mix } };
+    const [delivered] = M.dynItems({ month: 0, citySeed: 7, holdings: {}, built: JSON.parse(JSON.stringify(built)) }, lots);
+    assert.deepEqual(delivered, card, design.kit);
+    glassCases++;
+  }
+}
 // the town gives every design to some of its buildings, and a style or a design that is gone has one that takes its place
 const usual = /const USUAL := \{([\s\S]*?)\n\}/.exec(gd)?.[1] ?? "";
 const given = new Set([...usual.matchAll(/"([a-z]+)": \[/g)].map((m) => m[1]));
@@ -127,4 +153,4 @@ for (const bar of [["from", 32], ["to", 64], ["to", 0], ["width", 18], ["large",
 for (const kit of [undefined, "", "victorian", "mason1:", "mason1:-:1:1:1:", "mason1:-:1:1:1:helipad2", "mason1:castle:1:1:1:", "mason1:mainst:4:1:1:", "mason2:mainst:1:1:1:"])
   assert.equal(M.readWhole({ kit }), null, `${kit} is no design of this game`);
 assert.equal(M.masonItem({ kit: "mason1:-:1:1:1:pool2", signature: "helix" }, 40), undefined, "a landmark keeps its own top");
-console.log(`godot-mason: ok, ${n} designs and rooftops written, read back and unpriced`);
+console.log(`godot-mason: ok, ${n} designs and rooftops written, read back and unpriced, ${glassCases} glass previews match delivery`);

@@ -1,6 +1,15 @@
 //! The designs, one file each.
 use crate::{Design, Plain};
 
+mod unit;
+mod profiles;
+mod radius;
+mod champagne;
+mod graphite;
+mod porcelain;
+mod stonegrid;
+mod loggia;
+mod pleats;
 mod arched;
 mod arches;
 mod banded;
@@ -219,4 +228,11 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "townhouse", mats: include_str!("../../mats/townhouse.txt"), build: townhouse::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Brick", "Metal") } },
     Design { key: "white", mats: include_str!("../../mats/white.txt"), build: white::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Wall", "Cap") } },
     Design { key: "whiteloft", mats: include_str!("../../mats/whiteloft.txt"), build: whiteloft::build, step: Plain { shape: 1, street: 1, least: 2, edge: (3, "Wall", "Stone") } },
+    Design { key: "radius", mats: include_str!("../../mats/radius.txt"), build: radius::build, step: Plain { shape: 3, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "champagne", mats: include_str!("../../mats/champagne.txt"), build: champagne::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "graphite", mats: include_str!("../../mats/graphite.txt"), build: graphite::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "porcelain", mats: include_str!("../../mats/porcelain.txt"), build: porcelain::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "stonegrid", mats: include_str!("../../mats/stonegrid.txt"), build: stonegrid::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "loggia", mats: include_str!("../../mats/loggia.txt"), build: loggia::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
+    Design { key: "pleats", mats: include_str!("../../mats/pleats.txt"), build: pleats::build, step: Plain { shape: 1, street: 1, least: 1, edge: (0, "Edge", "Metal") } },
 ];

@@ -266,7 +266,7 @@ fn paint(o: &Out, c: &Cam, same: Option<Frame>) -> (usize, usize, Vec<F3>, Vec<f
                 let bar = fu.min(pane - fu) < 0.05 || fv < 0.22;
                 base = if bar { [0.10, 0.11, 0.12] } else { [0.035, 0.05, 0.065] };
                 // (glass by name: its coating, what is behind it and its metal, as mats.rs packs them; no two panes quite alike)
-                if col[3] == mason::mats::NAMED {
+                if col[3] & mason::mats::NAMED == mason::mats::NAMED {
                     let (tint, behind, hi, lo) = (TINT[(col[0] & 15) as usize % 12], col[0] >> 4, col[1] as u32, col[2] as u32);
                     let metal = [(hi & 0xf8) as u8, ((hi & 7) << 5 | (lo & 0xe0) >> 3) as u8, ((lo & 31) << 3) as u8].map(lin);
                     let own = 0.75 + 0.5 * (((gu / 1.6).floor() * 7.31 + (gv / 3.55).floor() * 3.17).sin() * 43.7).rem_euclid(1.0);

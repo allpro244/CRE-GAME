@@ -145,8 +145,11 @@ const opensAs = (j: { use: string; mix?: Partial<Record<BuiltClass, number>> }) 
 export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: number, site?: LL[]): DynItem {
   const cls = p.cls ?? p.use;
   if (p.stands) return { bbl: p.bbl, stands: true, cls, h: p.floors * FLOOR_M, floors: p.floors, year: p.year ?? START_YEAR };
+  // The delivered footprint follows the actual stacked uses, including an office with shops.
+  // Before a plan exists only the project use is known.
+  const footprintClass = !p.mix && p.use === "mixed" ? "mixed" : cls;
   return designed({ ...siteDetails(p), ...(site && { site }), bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
-    year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, ...drawn(p.cov, p.use === "mixed" ? "mixed" : cls, undefined, p.product), shops: p.shops },
+    year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, ...drawn(p.cov, footprintClass, p.mix, p.product), shops: p.shops },
     p.design, lots, p.cov, cls, seed);
 }
 

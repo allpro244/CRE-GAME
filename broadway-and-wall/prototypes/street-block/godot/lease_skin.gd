@@ -13,6 +13,14 @@ const Layers := preload("res://layers.gd")
 # Designs whose floors are not all 3.55 m: [the ground floor, each one above] (mason/src/d/KEY.rs GH, FL; tests/designs.rs
 # holds the two together). A ground floor of 0 is what the roof leaves under the others: some brownstones stand on a stoop.
 const FLOORS := {
+	"radius": [5.4, 3.65],
+	"champagne": [5.4, 3.65],
+	"graphite": [5.4, 3.65],
+	"porcelain": [5.4, 3.65],
+	"stonegrid": [5.4, 3.65],
+	"loggia": [5.4, 3.65],
+	"pleats": [5.4, 3.65],
+
 	"liner": [4.9, 3.7],
 	"hilton": [5.0, 3.35],
 	"hudson": [5.2, 3.8],

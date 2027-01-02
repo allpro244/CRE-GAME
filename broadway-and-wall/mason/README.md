@@ -151,6 +151,19 @@ metal's colour (what is between two floors). Use it for all new glass: the pane 
 alike, and there are rooms behind it. A grain (`brick`,
 `block`, `board`, `leaf`, `gravel`) is what the shader draws close up; `lamp` shines after dark.
 
+The seven contemporary curtain walls use `src/d/unit.rs`. To regenerate the extruded sections in `src/d/profiles.rs`,
+run `blender -b -P blender/glass_profiles.py` from `prototypes/street-block`. A section starts and ends at the glazing.
+Its vertices run from left to right so that the end caps can follow a recessed or bevelled nose.
+
+    finish srgb
+    Glass glass bronze office 5a4635 unit
+    Span glass bronze panel 534844 unit
+
+The optional `unit` suffix on office, home and panel glass selects the narrower seals and room treatment in
+`glass_look.gdshaderinc`. The ordinary lobby and shop rows still draw the ground floor. The optional `srgb` on a finish
+asks the Compatibility renderer to encode the painted faces for display. The high bit of a **paint** row carries this
+flag. Mask it off when looking up the row, including when testing for leaves. Glass stores its flags separately.
+
 The first block names every material. A later one says only what it changes, and the rest is the first's. A design has six,
 or fewer where a sixth would only repeat; a signature tower has one to four.
 

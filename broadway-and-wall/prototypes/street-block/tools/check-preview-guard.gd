@@ -29,8 +29,8 @@ func town(bbl: String, ring: Array) -> Node3D:
 	city.lot_ring[bbl] = World._ring2(ring)
 	return city
 
-# On a long lot, a scheme without a design is offered the designs and towers it takes once one is picked, when the page
-# sends its footprint (dynItems.ts: the lot drawn in about its middle).
+# Office with shops, 65% coverage on a long lot. The desk sends the drawn share before a design is picked and
+# its exact footprint afterwards (fillLots.ts drawnShare and standOn). The same designs should fit both ways.
 func same_offer(env: Environment) -> void:
 	var city := town("long",[[0,0],[26,0],[26,51],[0,51]])
 	city.mason.begin(city)
@@ -40,13 +40,13 @@ func same_offer(env: Environment) -> void:
 	root.add_child(desk)
 	desk.setup(city,env)
 	var seen := []
-	for fp in [null,[[2.93,5.75],[23.07,5.75],[23.07,45.25],[2.93,45.25]]]:
-		var item := {"bbl":"long","cls":"multifamily","h":127.8,"floors":36,"year":2002,"cov":0.6}
+	for fp in [null,[[0.62,0.62],[25.38,0.62],[25.38,50.38],[0.62,50.38]]]:
+		var item := {"bbl":"long","cls":"office","shops":true,"h":127.8,"floors":36,"year":2026,"cov":0.65,"fill":0.929}
 		if fp != null: item.fp = fp
 		expect(desk.rebuild(city,item),"the long lot is built")
 		var says: Dictionary = desk._stands()
 		seen.append(says.fits)
-	expect(seen[0]==seen[1] and seen[0].has("t_petals"),"a scheme without a design is offered the same: %s, %s" % seen)
+	expect(seen[0]==seen[1] and seen[0].has("t_petals") and seen[0].has("graphite"),"a scheme without a design is offered the same: %s, %s" % seen)
 
 func run() -> void:
 	var city := town("office",[[0,0],[48,0],[48,36],[0,36]])

@@ -1,0 +1,82 @@
+finish srgb
+Glass glass champagne office 8e785e unit
+Span glass champagne panel 7d7062 unit
+Metal 8e785e 0.42 0.45
+Face b6a080 0.35 0.55
+Edge 7d7062 0.35 0.1
+Stone b6a080 0.8 0 block
+Column b6a080 0.75 0
+Louvre 8e785e 0.5 0.4
+Lobby glass low_iron lobby 8e785e
+Shop glass low_iron shop 8e785e
+Frame 8e785e 0.45 0.4
+Ceiling afa696 0.85 0
+Foot 5e605e 0.8 0
+Slot 20272c 0.6 0
+Board 26292b 0.6 0
+Canopy 767978 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+finish srgb
+Glass glass bronze office 654937 unit
+Span glass bronze panel 574235 unit
+Metal 654937 0.42 0.45
+Face 966947 0.35 0.55
+Edge 574235 0.35 0.1
+Stone 966947 0.8 0 block
+Column 966947 0.75 0
+Louvre 654937 0.5 0.4
+Lobby glass low_iron lobby 654937
+Shop glass low_iron shop 654937
+Frame 654937 0.45 0.4
+finish srgb
+Glass glass smoke office 464a4c unit
+Span glass smoke panel 495056 unit
+Metal 464a4c 0.42 0.45
+Face 988b7e 0.35 0.55
+Edge 495056 0.35 0.1
+Stone 988b7e 0.8 0 block
+Column 988b7e 0.75 0
+Louvre 464a4c 0.5 0.4
+Lobby glass low_iron lobby 464a4c
+Shop glass low_iron shop 464a4c
+Frame 464a4c 0.45 0.4
+finish srgb
+Glass glass low_iron office 9da6a4 unit
+Span glass low_iron panel 7c9295 unit
+Metal 9da6a4 0.42 0.45
+Face bcc3bf 0.35 0.55
+Edge 7c9295 0.35 0.1
+Stone bcc3bf 0.8 0 block
+Column bcc3bf 0.75 0
+Louvre 9da6a4 0.5 0.4
+Lobby glass low_iron lobby 9da6a4
+Shop glass low_iron shop 9da6a4
+Frame 9da6a4 0.45 0.4
+finish srgb
+Glass glass black office 292d31 unit
+Span glass black panel 2d3235 unit
+Metal 292d31 0.42 0.45
+Face 484d50 0.35 0.55
+Edge 2d3235 0.35 0.1
+Stone 484d50 0.8 0 block
+Column 484d50 0.75 0
+Louvre 292d31 0.5 0.4
+Lobby glass low_iron lobby 292d31
+Shop glass low_iron shop 292d31
+Frame 292d31 0.45 0.4
+finish srgb
+Glass glass green office 435651 unit
+Span glass green panel 405f59 unit
+Metal 435651 0.42 0.45
+Face 78958b 0.35 0.55
+Edge 405f59 0.35 0.1
+Stone 78958b 0.8 0 block
+Column 78958b 0.75 0
+Louvre 435651 0.5 0.4
+Lobby glass low_iron lobby 435651
+Shop glass low_iron shop 435651
+Frame 435651 0.45 0.4

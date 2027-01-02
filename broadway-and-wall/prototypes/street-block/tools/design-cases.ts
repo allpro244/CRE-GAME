@@ -100,11 +100,15 @@ import { ringArea } from "@/map/siteRing";
   const empty = dynItems(base, deeds);
   assert.deepEqual(empty.find(it=>it.bbl==="a").site, site);
   assert.equal(empty.filter(it=>it.foldedInto==="a" && it.h===0).length, 2);
-  for (const design of [undefined, {facade:"kent"}, {form:"custom",stack:[{floors:4,insetFt:0},{floors:8,insetFt:8}]}]) {
-    const spec = { bbl:"a",use:"office",floors:12,design };
-    const preview = deskItem({...spec,cov:0.81},deeds,1,5,site);
-    const job = {...spec,coverage:0.81,startM:0,deliverM:12};
-    const built = {...base.built,a:{...spec,class:"office",bldgArea:100000,cov:0.81}};
+  // Offices with and without shops are drawn at different widths even at the same coverage.
+  for (const shops of [false, true]) for (const design of [undefined, {facade:"kent"}, {form:"custom",stack:[{floors:4,insetFt:0},{floors:8,insetFt:8}]}]) {
+    const cov = 0.65, mix = shops ? {office:0.95,retail:0.05} : {office:1};
+    const spec = { bbl:"a",use:"office",floors:12,design,mix };
+    const preview = deskItem({...spec,cov,shops},deeds,1,5,site);
+    const job = {...spec,coverage:cov,startM:0,deliverM:12};
+    const built = {...base.built,a:{...spec,class:"office",bldgArea:100000,cov}};
+    const share = shops ? 0.929 : 0.813; // 65% over the 70% or 80% coverage limit, rounded to the nearest 0.1%.
+    assert.equal(preview.fill,share);
     const live = dynItems({...base,developments:{a:job}},deeds);
     const saved = JSON.parse(JSON.stringify({...base,built}));
     const delivered = dynItems(saved,deeds);
@@ -113,7 +117,10 @@ import { ringArea } from "@/map/siteRing";
       assert.equal(items.filter(it=>it.h>0).length,1);
       assert.deepEqual(root.fp,preview.fp);
       assert.deepEqual(root.tiers,preview.tiers);
-      assert(Math.abs(ringArea(root.fp)-972)<0.01);
+      assert.equal(root.fill,share);
+      // Coordinates round to centimetres as the outline contracts evenly on each side.
+      const inset = shops ? 0.62 : 1.68;
+      assert(Math.abs(ringArea(root.fp)-(40-2*inset)*(30-2*inset))<0.01);
       if (design?.form) assert.equal(root.tiers.length,2);
     }
     assert.equal(dynItems({...saved,merged:{}},deeds).find(it=>it.bbl==="a").site,undefined);

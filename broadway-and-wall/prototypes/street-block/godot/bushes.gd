@@ -6,6 +6,7 @@ extends RefCounted
 const PhotoLook := preload("res://photo_look.gd")
 const SHELL := preload("res://bushes.gdshader")
 const LEAF := 4.0             # the grain of a leafy face (mason/src/mats.rs GRAINS)
+const KIND := 127             # low seven bits, as in mason.gdshader (the high bit selects the paint encoding)
 const BEND := 0.62            # with so much of the curve its corners' directions ask for, six sides make a circle
 const LEAST := 3.0            # square metres of leaves: a smaller shrub keeps its plain sides. (Guessed from its first face, 0.7 to 1.6 times
                               # the truth: of the shrubs 1.3 to 1.6 m wide every second gets a shell, from 2 m on nearly all.)
@@ -40,11 +41,11 @@ static func add(to: ArrayMesh, arrays: Array) -> void:
 	var done := 0
 	var t := 0
 	while t < size:
-		if kinds[c[at[t]].a8].z != LEAF:
+		if kinds[c[at[t]].a8 & KIND].z != LEAF:
 			t += 24
 			continue
-		while t > done and kinds[c[at[t - 3]].a8].z == LEAF: t -= 3
-		while t < size and kinds[c[at[t]].a8].z == LEAF:
+		while t > done and kinds[c[at[t - 3]].a8 & KIND].z == LEAF: t -= 3
+		while t < size and kinds[c[at[t]].a8 & KIND].z == LEAF:
 			var a := at[t]
 			var b := at[t + 1]
 			var d := at[t + 2]

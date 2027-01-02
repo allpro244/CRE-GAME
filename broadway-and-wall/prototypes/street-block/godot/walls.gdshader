@@ -3375,6 +3375,7 @@ void fragment() {
 	// below rejects partially covered lites along the edges of a pier.
 	float punched_glass = 0.0;
 	bool day_glass = photo_look.y > 0.5;
+	bool sealed = day_glass && named && (flags & 2) != 0;      // mason/src/mats.rs UNIT
 	Surf R = S;
 	// Blender supplies the sill, arch stones and lintel. Match _row_windows.
 	if (c.fitted && c.fl >= 1.0) {
@@ -3392,7 +3393,8 @@ void fragment() {
 		float seam = strip_coverage(c.px,0.046,pixel_x)+strip_coverage(c.b*0.5-abs(c.px),0.055,pixel_x);
 		R = flat_surf(mix(c.accent*0.82,c.frame*0.6,min(1.0,seam)),0.34);
 		R.metal=0.35;
-	} else if (c.back >= BACK_PANEL) R = hall_pane(c,smoothstep(0.07,0.34,fw));
+	} else if (sealed) R = unit_skin(c);
+	else if (c.back >= BACK_PANEL) R = hall_pane(c,smoothstep(0.07,0.34,fw));
 	else if (avenue) R = avenue_band(c,pixel_x,pixel_y,room_far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	// Match detail() on parapets and party walls at the LOD boundary.
@@ -3410,7 +3412,7 @@ void fragment() {
 		R.alb = vec3(0.0);
 		R.glass = 1.0;
 	}
-	if (!avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0) && c.back < BACK_PANEL) {
+	if (!avenue && !sealed && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0) && c.back < BACK_PANEL) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average
 		bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
@@ -3877,6 +3879,13 @@ void fragment() {
 	if (day_glass && panes>0.004) {
 		// GLASS BY DAY (glass_look.gdshaderinc), and how well a pixel tells one pane from the next
 		Pane p = pane_of(c,factory,fw);
+		if (sealed && c.back != BACK_PANEL) {
+			// curtain.rs sheet maps the clear opening to 0.80..3.46. Its lower edge
+			// here is at the floor, so a look down sees the floor at the sill.
+			p.size.y = c.fh - 0.48;
+			p.over = 0.11 + p.at.y*p.size.y;
+			p.keen = mix(0.61, p.keen, 0.45);
+		}
 		// (a shop's sheet and a lobby's hang no shades, in a design neither; one that calls all its windows pane 0 of storey 0 has blinds of its own)
 		if (front || (fam_fixed>=0 && ((!p.hole && p.room==vec2(0.0)) || (c.office_use && c.top<2.0*c.fh)))) { p.bare = true; p.drapes = 0.0; p.sash = false; }
 		p.id.y += c.top;      // (and one that starts every window at 0 tells them apart by this alone)
@@ -3896,6 +3905,9 @@ void fragment() {
 			tint = mix(tint,vec3(tint.r*(1.0-0.35*(tint.g-tint.r)),tint.g,min(1.07*tint.g,1.0)),green);
 			through = mix(vec3(lum(tint)),tint,0.8+0.1*green-0.56*(1.0-green)*clamp(3.5*abs(tint.b-tint.r),0.0,1.0))*min((0.82-0.08*green)*glass_optics[finish].z,0.81);
 			coat = 0.20*smoothstep(0.86,1.0,glass_optics[finish].x);
+			// A light solar coating keeps the smoked units from going black and
+			// the silver units from losing their rooms behind the reflected sky.
+			if (sealed) coat = mix(0.026,0.119,smoothstep(0.74,1.0,glass_optics[finish].x));
 		}
 		float clear = lum(through);
 		vec2 lean = mix(pane_leans(p,c.seed)*panes_seen,drops.xy,drops.z);
@@ -3922,6 +3934,9 @@ void fragment() {
 			hung = mix(hung,hangs.x,smoothstep(0.5,1.0,grain));
 			hung = mix(hangs.z,hung,hangs.y);
 			vec3 cloth = shade_cloth(p,c.seed,c.office_use,panes_seen,1.0-smoothstep(0.012,0.030,pixel_y));
+			// Open-weave roller shades let some daylight past. An office uses the same
+			// neutral fabric across a floor. At home the fabrics vary more.
+			if (sealed) cloth = mix(cloth*(c.office_use ? 0.52 : 0.70), vec3(0.11,0.108,0.105), c.office_use ? 0.62 : 0.35);
 			// at home one window in ten has curtains drawn to its sides as well: from afar all of them together
 			if (p.hole && !c.office_use && !p.bare) hung = mix(1.0-(1.0-hung)*0.97,hung,panes_seen);
 			cloth *= 1.0-0.25*green;
@@ -3961,10 +3976,14 @@ void fragment() {
 			}
 			// lamps by day: a ceiling panel is a sixth as bright as a white wall in the sun (2500 candela a square metre)
 			R.emi = front ? R.emi*0.05*through : lamp*float(c.lit_floor)*(1.0-hung)*0.30*vec3(1.04,1.0,0.92)*through*inward*R.glass;
+			if (sealed && !card && room_gain>0.25) R.emi += unit_lamps(p,c,hung)*through*inward*R.glass;
 		}
 		if (R.panel>0.004) {
 			// (before a floor of offices: a grey board behind the same glass, a third as bright as a white shade there)
 			vec3 paint = c.back==BACK_PANEL ? c.frame : (c.kind==K_MIDC || c.kind==K_RIBBON ? c.accent*0.5 : twice*mix(vec3(0.30),c.frame,0.25));
+			// A recessed tray in shadow behind the outer glass. Where a fold
+			// has no separate tray at a distance, derive its paint from the metal.
+			if (sealed) paint = twice*c.frame*(c.back==BACK_PANEL ? 0.45 : 0.30);
 			paint.b = mix(paint.b,max(paint.b,1.17*paint.g),green);
 			paint = mix(vec3(lum(paint)),paint,0.75)*(1.0+0.08*panes_seen*(p.who-0.5));
 			behind += paint*inward*R.panel;
@@ -3979,6 +3998,7 @@ void fragment() {
 		// its sunny side so well that a dark house had windows five times as light as its brick, and a sunny one as light as its stone.
 		// And from pane to pane of a sheet the coating differs by a hair
 		float dull = p.hole ? 0.32+0.38*smoothstep(0.15,0.6,slant) : 1.0+0.20*panes_seen*(fract(p.who*29.0)-0.5);
+		if (sealed) dull = mix(1.0,dull,0.45);
 		R.spec = mix(0.5,sqrt(min(straight,0.16)/0.16),whole);
 		R.nm.xy = mix(R.nm.xy,vec2(0.5)+0.5*lean/mix(1.8,1.0,far),panes);
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
@@ -3996,6 +4016,12 @@ void fragment() {
 		if (soft>0.0) env = mix(env,seen_in_glass(wp,ray,face_normal,widens,max(pixel_x,pixel_y),false,false,true),soft);
 		// (each of them leans its own way, and holds more or less of the light side of that street)
 		if (afar>0.0) env = mix(env,seen_from_afar(wp,ray,face_normal)*mix(1.0,0.45+1.1*fract(p.who*29.0),panes_seen),afar);
+		// On the desk a broad downward look meets shaded paving near the base
+		// and sunlit ground beyond. The card's fair sky deepens toward the zenith.
+		if (sealed && desk) {
+			env = mix(0.36*(card ? CARD_DOME : day_dome.rgb),env,smoothstep(-0.54,0.02,ray.y));
+			if (card) env *= mix(vec3(1.0),vec3(0.45,0.59,0.78),smoothstep(0.02,0.82,ray.y));
+		}
 		mirror *= mix(dull,1.0,afar);      // (from the air one looks past no jamb, and the far street is a dull mean already)
 		RADIANCE = vec4(env*mirror/engine_gives_back(mix(0.16*R.spec*R.spec,lum(R.alb),R.metal),R.rough,slant),panes);
 	} else if (!day_glass && c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {

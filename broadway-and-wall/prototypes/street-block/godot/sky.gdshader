@@ -108,10 +108,9 @@ vec3 sky_drawn(vec3 v) {
 // below, drawn out toward one point of the horizon, were what three reviewers named first beside photos of New York's streets; of
 // those one in four has this veil and the rest next to nothing. much: 0 none to 1 as much as a clear day has. Gives back how much of
 // the sky behind it it hides, as a part of the most it can.
-float veil(vec3 ray, float much) {
+float veil(vec3 ray, float much, bool far) {
 	vec2 p = ray.xz / (ray.y + 0.12) + wind * TIME * 0.4;      // (ten times as high as the heaps: it seems to go slower)
 	p = vec2(0.88 * p.x - 0.48 * p.y, 0.48 * p.x + 0.88 * p.y);
-	bool far = AT_CUBEMAP_PASS;      // (what a reflection cannot show)
 	vec2 w = vec2(fbm(p * 0.45 + 3.1, 3), fbm(p * 0.45 - 1.7, 3)) - 0.47;
 	float lies = fbm(vec2(p.x * 0.34, p.y * 0.70) + w * 0.8 + 4.0, far ? 3 : 5);
 	lies += 0.30 * (fbm(vec2(p.x + w.x * 1.5, p.y * 5.0 + w.y * 3.0), far ? 2 : 5) - 0.47);      // its fibres
@@ -205,7 +204,7 @@ void sky() {
 	float heaped = measured ? smoothstep(0.30, 0.42, cover) : 1.0;
 	if (h > 0.0 && cover > 0.01 && heaped < 1.0) {
 		// (ice passes light on forward: brightest round the sun)
-		float ice = veil(d, smoothstep(0.0, 0.30, cover)) * (1.0 - heaped);
+		float ice = veil(d, smoothstep(0.0, 0.30, cover), AT_CUBEMAP_PASS) * (1.0 - heaped);
 		occlusion = ice * (0.42 + 0.16 * pow(max(mu, 0.0), 4.0));
 		col = mix(col, cloud_lit, occlusion);
 	}

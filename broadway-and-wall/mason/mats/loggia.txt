@@ -1,0 +1,85 @@
+finish srgb
+Glass glass seafoam home 706e65 unit
+Span glass seafoam panel 4b6967 unit
+Metal 706e65 0.42 0.45
+Face c9c3b5 0.8 0 block
+Edge 4b6967 0.35 0.1
+Stone c9c3b5 0.8 0 block
+Column c9c3b5 0.75 0
+Louvre 706e65 0.5 0.4
+Lobby glass low_iron lobby 706e65
+Shop glass low_iron shop 706e65
+Frame 706e65 0.45 0.4
+Ceiling afa696 0.85 0
+Foot 5e605e 0.8 0
+Slot 20272c 0.6 0
+Board 26292b 0.6 0
+Canopy 767978 0.5 0.4
+Awning 33383b 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Rail 414b4a 0.45 0.4
+Guard 586869 0.35 0.1
+Leaves 465a37 0.8 0 leaf
+finish srgb
+Glass glass smoke home 969d9e unit
+Span glass smoke panel 5e7379 unit
+Metal 969d9e 0.42 0.45
+Face c8c3b5 0.8 0 block
+Edge 5e7379 0.35 0.1
+Stone c8c3b5 0.8 0 block
+Column c8c3b5 0.75 0
+Louvre 969d9e 0.5 0.4
+Lobby glass low_iron lobby 969d9e
+Shop glass low_iron shop 969d9e
+Frame 969d9e 0.45 0.4
+finish srgb
+Glass glass champagne home 8e785e unit
+Span glass champagne panel 7d7062 unit
+Metal 8e785e 0.42 0.45
+Face b89e7a 0.8 0 block
+Edge 7d7062 0.35 0.1
+Stone b89e7a 0.8 0 block
+Column b89e7a 0.75 0
+Louvre 8e785e 0.5 0.4
+Lobby glass low_iron lobby 8e785e
+Shop glass low_iron shop 8e785e
+Frame 8e785e 0.45 0.4
+finish srgb
+Glass glass pewter home 39444a unit
+Span glass pewter panel 50616b unit
+Metal 39444a 0.42 0.45
+Face 81919a 0.8 0 block
+Edge 50616b 0.35 0.1
+Stone 81919a 0.8 0 block
+Column 81919a 0.75 0
+Louvre 39444a 0.5 0.4
+Lobby glass low_iron lobby 39444a
+Shop glass low_iron shop 39444a
+Frame 39444a 0.45 0.4
+finish srgb
+Glass glass bronze home 654937 unit
+Span glass bronze panel 574235 unit
+Metal 654937 0.42 0.45
+Face 966947 0.8 0 block
+Edge 574235 0.35 0.1
+Stone 966947 0.8 0 block
+Column 966947 0.75 0
+Louvre 654937 0.5 0.4
+Lobby glass low_iron lobby 654937
+Shop glass low_iron shop 654937
+Frame 654937 0.45 0.4
+finish srgb
+Glass glass graphite home 3b4148 unit
+Span glass graphite panel 343e46 unit
+Metal 3b4148 0.42 0.45
+Face 646c72 0.8 0 block
+Edge 343e46 0.35 0.1
+Stone 646c72 0.8 0 block
+Column 646c72 0.75 0
+Louvre 3b4148 0.5 0.4
+Lobby glass low_iron lobby 3b4148
+Shop glass low_iron shop 3b4148
+Frame 3b4148 0.45 0.4

@@ -15,7 +15,7 @@ varying vec3 w_p;
 varying vec3 w_n;
 
 void vertex() {
-	v_kind = kinds[clamp(int(round(COLOR.a * 255.0)), 0, 127)];
+	v_kind = kinds[int(round(COLOR.a * 255.0)) & 127];
 	COLOR.rgb = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
 	v_own = fract(dot(COLOR.rgb, vec3(97.0, 57.0, 131.0)));
 	// 3 to 9 cm out, no two corners alike: no shrub is a turned ball

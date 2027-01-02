@@ -34,7 +34,7 @@ export function jobScheme(dev: Development, rec: ParcelRecord): DesignPreview {
   return {
     bbl: dev.bbl, product: dev.product, use: dev.use, floors: dev.floors, spec: dev.spec, grades: dev.grades,
     cov: dev.coverage ?? Math.max(0.05, Math.min(1, dev.sf / Math.max(1, dev.floors) / Math.max(1, rec.lotArea))),
-    design: dev.design ?? {}, cls: mainUse(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
+    design: dev.design ?? {}, cls: mainUse(dev.mix), mix: dev.mix, shops: (dev.mix.retail ?? 0) > 0.001,
     year: START_YEAR + Math.floor(dev.deliverM / 12),
     // (a firm's stalled conversion, taken over: the building it is in is what will stand)
     ...(dev.shell !== undefined && { stands: true }),

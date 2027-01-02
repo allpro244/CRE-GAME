@@ -1,6 +1,6 @@
 // The painted faces of the buildings drawn from rules (broadway-and-wall/mason): one material for all of them, so a
 // block's designed buildings are one surface. What a face is made of rides on its corners:
-//   COLOR.rgb = its paint as it looks on a screen (sRGB); COLOR.a = its row of `kinds`
+//   COLOR.rgb = its paint as it looks on a screen (sRGB); COLOR.a = its row of `kinds` with the optional SRGB flag
 //   kinds[i]  = (roughness, metalness, grain): the grains are src/mats.rs GRAINS
 // The relief is modelled, so what is drawn here is only what a hand could feel: brick courses, stone joints, boards,
 // leaves, grit. Each grain fades to its own average before a pixel can no longer hold it.
@@ -28,7 +28,7 @@ varying flat vec3 v_first;    // the corner its face begins at,
 varying vec3 v_at;            // and where on it this is
 
 void vertex() {
-	v_kind = kinds[clamp(int(round(COLOR.a * 255.0)), 0, 127)];
+	v_kind = kinds[int(round(COLOR.a * 255.0)) & 127];
 	vec3 paint = COLOR.rgb;
 	COLOR.rgb = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), COLOR.rgb));
 	v_own = fract(dot(COLOR.rgb, vec3(97.0, 57.0, 131.0)));
@@ -161,6 +161,11 @@ void fragment() {
 	alb *= 1.0 - 0.28 * wet;
 	rough = mix(rough, 0.22, 0.7 * wet);
 	ALBEDO = alb;
+	// Compatibility expects sRGB. A finish marked SRGB (high bit of the row, mats.rs)
+	// keeps its dark metal from being decoded twice. Older finishes keep their tones.
+	if (OUTPUT_IS_SRGB && COLOR.a > 0.5) {
+		ALBEDO = mix(12.92*alb, 1.055*pow(max(alb, vec3(0.0)), vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), alb));
+	}
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = 0.5;

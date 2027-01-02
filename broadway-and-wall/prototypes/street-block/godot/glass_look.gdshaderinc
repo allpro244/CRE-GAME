@@ -25,6 +25,45 @@ struct Pane {
 	bool bare;     // nobody hangs a shade here: a workshop, a shop, a stair
 };
 
+// In a unitized wall (mats.rs UNIT) Mason builds the projecting metal and the slab covers.
+// The joints between the sealed units sit flush. The old 100 mm pressure caps drawn in front
+// of the modelled ones would hide two or three times as much of a pane at a slant.
+// Integrate the joint and its dark rubber edges, separately by axis, right out to their mean.
+Surf unit_skin(Ctx c) {
+	vec2 pitch = vec2(c.FD.w, c.fh);
+	vec2 seam = (fract(c.m / pitch + vec2(0.5, 0.39)) - 0.5)*pitch;
+	vec2 seen = 1.0 - smoothstep(vec2(0.34), vec2(0.74), c.pixel / pitch);
+	float metal = mix(0.046 / pitch.x, strip_coverage(seam.x, 0.023, c.pixel.x), seen.x);
+	float seal = mix(0.070 / pitch.x, strip_coverage(seam.x, 0.035, c.pixel.x), seen.x);
+	float band = c.back == BACK_PANEL ? 1.0 : mix(0.22, strip_coverage(seam.y, 0.11*c.fh, c.pixel.y), seen.y);
+	Surf s = flat_surf(c.frame*metal + vec3(0.018)*(seal - metal), mix(0.07, 0.34, seal));
+	s.metal = 0.62*metal;
+	s.glass = (1.0 - band)*(1.0 - seal);
+	s.panel = band*(1.0 - seal);
+	return s;
+}
+
+// The same circuit as the ceiling panels seen from below in room_gives_back.
+float lamp_circuit(Pane p, float seed) { return hash(p.room + seed*17.0 + 31.0); }
+const float OFFICE_LIT = 0.82;
+
+// Light reflected by a room as the daylight falls. One circuit and lamp colour across an
+// office suite, a warmer pair of panes at home. Beyond a room's resolution hold the floor's
+// mean first, and only beyond that the building's. A blind catches some of the light.
+vec3 unit_lamps(Pane p, Ctx c, float hung) {
+	float suite = lamp_circuit(p, c.seed);
+	float on = c.office_use ? float(c.lit_floor) : 1.0;
+	float chance = c.office_use ? OFFICE_LIT : 0.39;
+	float rooms = 1.0 - smoothstep(0.35, 0.85, c.pixel.x/p.wide);
+	float floors = 1.0 - smoothstep(0.34, 0.74, c.pixel.y/c.fh);
+	float glow = mix(c.office_use ? (0.55 + 0.4*c.occ)*chance : chance, on*mix(chance, step(suite, chance), rooms), floors);
+	float own = mix(0.5, fract(suite*37.0), rooms*floors);
+	vec3 white = mix(vec3(1.0, 0.64, 0.36), vec3(0.96, 0.92, 0.84), c.office_use ? 0.42 + 0.56*own : 0.3*own);
+	float ceiling = smoothstep(0.55, 0.95, p.at.y + clamp(0.48*c.d.y/c.d.z, -0.45, 0.55));
+	float light = mix(0.052, 0.033 + 0.059*ceiling, floors)*(0.65 + 0.70*own);
+	return white*glow*light*(1.0 - 0.54*hung)*smoothstep(0.25, 1.0, room_gain);
+}
+
 // The share of the light a pane gives back at a slant whose cosine is `c`: Fresnel's law for glass of index 1.52, the mean of
 // the two ways light can swing. One face of it, and as far as the outer sheet lets light through, all four of a double pane.
 float pane_gives_back(float c, float clear, float coat) {
@@ -116,7 +155,7 @@ float window_fills(float z, float h) { return 0.5*(1.0 - z*inversesqrt(z*z + h*h
 // why a window in a sunny wall is black: 2 to 6 parts in 100 of its wall, in photographs taken 20 and 45 degrees down. Curtains,
 // books and furniture stand before its walls, so these give back half of what their paint does; no two rooms the same.
 vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool office, float seed, float drop, float grain, out float lamp) {
-	float chance = hash(p.room + seed*17.0 + 31.0);
+	float chance = lamp_circuit(p, seed);
 	float deep = office ? 8.5 : 4.4;
 	vec3 at = vec3(p.across, p.over, 0.0);
 	float head = p.over + (1.0 - p.at.y)*p.size.y;
@@ -145,7 +184,7 @@ vec3 room_gives_back(Pane p, vec3 d, vec3 sun, float by_sky, float high, bool of
 			vec2 on = clamp((half_lamp - abs(tile))/far + 0.5, 0.0, 1.0)*min(2.0*half_lamp/far, 1.0);
 			lamp = mix(on.x*on.y, 4.0*half_lamp.x*half_lamp.y/(every.x*every.y), smoothstep(0.5, 1.6, far.y));
 		}
-		lamp *= step(chance, 0.82)*step(0.0, high - p.over);
+		lamp *= step(chance, OFFICE_LIT)*step(0.0, high - p.over);
 	} else {
 		// the floor, or a desk or a table that stands in the way
 		float bench = 0.74;

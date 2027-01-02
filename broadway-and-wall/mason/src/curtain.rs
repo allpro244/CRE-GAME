@@ -241,7 +241,7 @@ pub fn foot(k: &mut Kit, ring: &[V2], c: Corner, b: &Foot, kind: u8, base: i32, 
     for s in &ss { k.strip(s, b.metal, None, -0.10, w, top, true) }
 }
 /// Tall glass between piers; `way`: with the entrance in its middle.
-fn hall(k: &mut Kit, s: &Side, b: &Foot, base: i32, w: f64, way: bool) {
+pub(crate) fn hall(k: &mut Kit, s: &Side, b: &Foot, base: i32, w: f64, way: bool) {
     let top = k.z(base);
     let win = Win { panes: Panes::One, deep: k.m.pick(0.28, 0.28, 0.12), frame: b.metal, bar: 0.07, glass: "Lobby", ..WIN };
     // (a piece of a rounded corner: one sheet between two posts)

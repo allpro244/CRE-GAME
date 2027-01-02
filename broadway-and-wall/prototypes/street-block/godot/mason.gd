@@ -119,6 +119,8 @@ const FITS := {
 	"bronzeglass": [9.0, 5, 60, 13.0],
 	"blueglass": [9.0, 8, 70, 15.0],
 	"stripeglass": [9.5, 10, 90, 20.0],
+	"radius": [9.5, 4, 80, 18.0], "champagne": [9.5, 4, 80, 18.0], "graphite": [9.5, 4, 80, 18.0], "porcelain": [9.5, 4, 80, 18.0],
+	"stonegrid": [9.5, 4, 80, 18.0], "loggia": [9.5, 4, 80, 18.0], "pleats": [9.5, 4, 80, 18.0],
 	"castiron": [6.0, 2, 8, 3.0],
 	"puck": [7.0, 3, 12, 4.5],
 	"chelsea": [7.0, 4, 14, 4.5],
@@ -166,6 +168,7 @@ const LIVED_IN := ["t_petals", "t_houses"]      # (all balconies: the town gives
 const SHOPS := {"palazzo": [2], "georgian": [2], "battery": [2, 3], "laureate": [2, 3], "fitzroy": [2, 3], "eastend": [2], "concourse": [2, 3], "townhouse": [2], "bowed": [2], "ludlow": [2, 3], "glassbank": [2], "greenglass": [2], "steelskin": [2], "banded": [2], "pinstripe": [2], "granite": [2], "kips": [2], "white": [2], "daylight": [2], "store": [1, 2], "whiteloft": [2], "hilton": [2], "hudson": [2, 3], "flex": [2], "bank": [2], "saw": [2], "prewar": [2], "tenement": [1, 2], "infill": [2, 3], "steps": [1, 2], "liner": [2], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
 	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "brown": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2, 3],
 	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2], "parkglass": [2], "whiteframe": [2], "clearglass": [2], "bottle": [2], "greyglass": [2], "marbleslab": [2], "fintower": [2], "bronzeglass": [2], "blueglass": [2], "stripeglass": [2],
+	"radius": [2], "champagne": [2], "graphite": [2], "porcelain": [2], "stonegrid": [2], "loggia": [2], "pleats": [2],
 	"castiron": [2, 3], "puck": [2], "chelsea": [2, 3], "tudor": [2], "garment": [2], "ribbon": [2, 3], "pyramid": [2], "rosehill": [2, 3], "corinth": [2, 3], "ford": [2],
 	"basket": [2, 3], "squares": [2, 3], "arched": [2, 3], "franklin": [2, 3], "canal": [2, 3], "speckle": [2, 3], "rounded": [2, 3], "deepgrid": [2, 3],
 	"banker": [2], "lantern": [2], "wallst": [2], "steeple": [2], "tankhouse": [2],
@@ -183,6 +186,8 @@ const COMMON := {
 	"t_gilt": [4, 2, 2, 2], "t_spire": [5, 2, 1, 2], "t_lattice": [4, 2, 1, 2], "t_split": [3, 3, 2, 2], "t_granite": [5, 2, 1, 2], "t_bronze": [3, 3, 1, 2], "t_shards": [4, 2, 2, 1], "t_woven": [4, 2, 2, 1], "t_houses": [3, 2, 2, 1], "t_feather": [3, 2, 2, 2], "t_petals": [4, 2, 2, 2], "t_sunburst": [4, 2, 1, 2],
 	"parkglass": [4, 3, 2, 2, 2, 2], "whiteframe": [5, 3, 2, 2, 2, 1], "clearglass": [4, 3, 2, 1, 1, 3], "bottle": [3, 3, 3, 2, 2, 2],
 	"greyglass": [4, 2, 2, 3, 2, 2], "marbleslab": [4, 3, 2, 2, 2, 1], "fintower": [4, 3, 2, 2, 2, 1], "bronzeglass": [4, 3, 2, 2, 2, 2], "blueglass": [4, 3, 2, 1, 3, 1], "stripeglass": [4, 2, 2, 3, 2, 1],
+	"radius": [5, 3, 2, 2, 2, 1], "champagne": [6, 3, 2, 2, 1, 2], "graphite": [6, 3, 2, 2, 2, 1], "porcelain": [5, 3, 2, 2, 2, 1],
+	"stonegrid": [5, 3, 2, 2, 2, 1], "loggia": [5, 3, 2, 2, 2, 1], "pleats": [5, 3, 2, 2, 2, 1],
 	"castiron": [5, 3, 3, 2, 1, 2], "puck": [5, 3, 3, 3, 1, 1], "chelsea": [5, 3, 3, 2, 2, 1], "tudor": [5, 3, 3, 2, 2, 1], "garment": [5, 3, 3, 2, 2, 1],
 	"ribbon": [5, 3, 3, 3, 2, 1], "pyramid": [5, 3, 3, 2, 2, 1], "rosehill": [4, 3, 3, 2, 2, 2], "corinth": [5, 3, 2, 3, 2, 1], "ford": [4, 3, 3, 2, 2, 2],
 	"basket": [5, 3, 3, 2, 2, 1], "squares": [4, 3, 3, 2, 2, 1], "arched": [5, 3, 3, 2, 2, 1], "franklin": [5, 3, 3, 2, 2, 1], "canal": [5, 3, 3, 2, 2, 1], "speckle": [5, 3, 3, 2, 2, 1], "rounded": [4, 3, 3, 2, 2, 1], "deepgrid": [5, 3, 3, 2, 2, 1],
@@ -204,6 +209,8 @@ const TINT := {
 	"bowed": [1, 0, 2, 2, 0, 3], "concourse": [1, 2, 3, 2, 0, 3], "mainst": [2, 1, 2, 0, 4, 2], "bank": [0, 3, 2, 2, 2, 0], "store": [0, 1, 2, 3, 0, 2], "deco": [0, 2, 3, 0, 1, 0], "gothic": [0, 2, 3, 2, 1, 0],
 	"lofts": [2, 2, 2, 1, 0, 3], "ladies": [1, 2, 3, 0, 2, 4], "daylight": [3, 0, 0, 2, 3, 3], "saw": [2, 1, 3, 0, 2, 3], "liner": [2, 1, 3, 2, 0, 0], "parkglass": [4, 3, 0, 0, 4, 0], "whiteframe": [0, 2, 0, 1, 3, 2],
 	"clearglass": [3, 4, 0, 2, 4, 0], "bottle": [4, 3, 3, 2, 4, 0], "greyglass": [3, 0, 2, 0, 4, 1], "marbleslab": [4, 4, 0, 0, 0, 3], "fintower": [4, 3, 0, 2, 2, 0], "bronzeglass": [2, 2, 0, 3, 0, 2], "blueglass": [4, 3, 0, 2, 4, 4],
+	"radius": [4, 4, 2, 4, 0, 4], "champagne": [2, 2, 0, 4, 0, 4], "graphite": [0, 0, 2, 4, 4, 2], "porcelain": [0, 1, 3, 4, 2, 0],
+	"stonegrid": [0, 0, 3, 3, 2, 4], "loggia": [0, 0, 1, 4, 2, 3], "pleats": [4, 4, 0, 2, 4, 2],
 	"stripeglass": [3, 0, 1, 0, 4, 3], "castiron": [0, 3, 2, 0, 2, 2], "puck": [2, 1, 2, 2, 0, 3], "chelsea": [2, 2, 2, 1, 3, 2], "tudor": [2, 2, 1, 0, 3, 0], "garment": [1, 2, 3, 0, 2, 2], "ribbon": [0, 0, 0, 2, 3, 0],
 	"pyramid": [2, 2, 0, 3, 2, 1], "rosehill": [3, 2, 3, 0, 2, 1], "corinth": [1, 2, 0, 3, 2, 0], "ford": [2, 0, 3, 2, 0, 1], "basket": [2, 0, 2, 0, 3, 2], "squares": [0, 1, 3, 2, 3, 2], "arched": [1, 0, 2, 2, 3, 2],
 	"franklin": [2, 2, 0, 0, 2, 3], "canal": [2, 2, 0, 0, 0, 0], "speckle": [2, 2, 1, 3, 2, 0], "rounded": [2, 1, 3, 0, 2, 2], "deepgrid": [0, 2, 3, 2, 2, 0], "banker": [3, 0, 3, 0, 1, 2], "lantern": [0, 0, 3, 1, 3, 2],
@@ -270,6 +277,8 @@ const USUAL := {
 		"ripple": [2002, NOW, 14, 60, 0.35], "rods": [1998, NOW, 10, 60, 0.3], "spiral": [2002, NOW, 20, 70, 0.2], "blades": [1990, NOW, 20, 70, 0.15],
 		"stairs": [1978, NOW, 12, 60, 0.2], "whiteframe": [2002, NOW, 4, 18, 1.1], "bottle": [2004, NOW, 4, 12, 0.7], "bronzeglass": [1970, 1995, 10, 45, 0.6],
 		"blueglass": [2000, NOW, 16, 60, 1.1], "stripeglass": [2009, NOW, 22, 75, 0.6],
+		"radius": [2006, NOW, 18, 60, 0.35], "champagne": [2010, NOW, 14, 55, 0.5], "porcelain": [2013, NOW, 16, 48, 0.25],
+		"stonegrid": [2012, NOW, 12, 36, 0.35], "loggia": [2005, NOW, 12, 60, 1.0],
 		"chelsea": [1880, 1912, 5, 12, 0.8], "tudor": [1922, 1942, 8, 30, 1.0], "corinth": [1980, 2003, 12, 50, 0.8], "rosehill": [2014, NOW, 14, 55, 0.9],
 		"arched": [2018, NOW, 18, 75, 0.5], "franklin": [2012, NOW, 8, 32, 0.9], "canal": [2012, NOW, 6, 26, 0.8], "speckle": [2010, NOW, 14, 50, 0.9], "rounded": [2012, NOW, 12, 48, 0.8], "deepgrid": [2014, NOW, 7, 24, 0.8],
 		"tankhouse": [1922, 1942, 12, 38, 1.5], "steeple": [1922, 1938, 18, 48, 0.5],
@@ -286,6 +295,8 @@ const USUAL := {
 		"spiral": [2002, NOW, 20, 80, 0.4], "copper": [2002, NOW, 14, 60, 0.25], "parkglass": [1951, 1992, 3, 18, 0.45], "clearglass": [2004, NOW, 14, 60, 1.1],
 		"bottle": [2005, NOW, 4, 10, 0.3], "greyglass": [1955, 1988, 2, 13, 0.4], "marbleslab": [1950, 1985, 12, 45, 0.6], "fintower": [2010, NOW, 20, 75, 0.9],
 		"bronzeglass": [1970, 1990, 10, 35, 0.2],
+		"radius": [2006, NOW, 14, 70, 0.85], "champagne": [2010, NOW, 12, 55, 0.4], "graphite": [2008, NOW, 18, 70, 0.65],
+		"porcelain": [2013, NOW, 16, 60, 0.35], "stonegrid": [2012, NOW, 12, 45, 0.6], "pleats": [2016, NOW, 22, 75, 0.3],
 		"castiron": [0, 1898, 3, 7, 0.8], "puck": [1884, 1915, 4, 10, 1.0], "garment": [1919, 1942, 9, 34, 1.7], "ribbon": [1946, 1966, 7, 36, 1.6],
 		"ford": [1964, 1990, 4, 14, 0.8], "pyramid": [1984, 2005, 20, 60, 0.9],
 		"basket": [2015, NOW, 10, 55, 0.8], "squares": [2012, NOW, 12, 55, 0.7], "arched": [2018, NOW, 20, 75, 0.4], "canal": [2012, NOW, 6, 22, 0.5],
@@ -304,6 +315,8 @@ const USUAL := {
 		"spiral": [2002, NOW, 20, 70, 0.2], "blades": [1990, NOW, 20, 70, 0.2], "stairs": [1978, NOW, 12, 60, 0.2], "parkglass": [1955, 1990, 6, 18, 0.2],
 		"whiteframe": [2004, NOW, 5, 16, 0.4], "clearglass": [2006, NOW, 14, 45, 0.3], "bottle": [2005, NOW, 4, 12, 0.3], "marbleslab": [1955, 1985, 12, 35, 0.2],
 		"fintower": [2012, NOW, 20, 50, 0.2], "bronzeglass": [1972, 1998, 10, 40, 0.3], "blueglass": [2002, NOW, 16, 45, 0.4], "stripeglass": [2010, NOW, 22, 60, 0.4],
+		"radius": [2006, NOW, 14, 50, 0.4], "champagne": [2010, NOW, 12, 50, 0.6], "graphite": [2008, NOW, 16, 45, 0.2],
+		"porcelain": [2013, NOW, 14, 48, 0.35], "stonegrid": [2012, NOW, 12, 35, 0.25], "loggia": [2005, NOW, 12, 45, 0.55], "pleats": [2016, NOW, 22, 60, 0.2],
 		"chelsea": [1880, 1912, 5, 12, 1.4], "tudor": [1924, 1942, 10, 32, 0.7], "ribbon": [1948, 1966, 9, 30, 0.2], "corinth": [1982, 2003, 12, 45, 0.25],
 		"pyramid": [1986, 2006, 18, 50, 0.25], "rosehill": [2014, NOW, 12, 45, 0.5],
 		"arched": [2018, NOW, 18, 60, 0.4], "franklin": [2012, NOW, 8, 28, 0.5],
@@ -334,6 +347,7 @@ const HEIRS := {"strip": "market", "streamline": "liner", "motel": "liner", "fle
 # SHOWY DESIGNS (owner, 2026-12-31). One such building is a sight and ten are wallpaper: how many of each a town has at most,
 # the tallest first. All of them are towers: no block under TALL floors gets one.
 const FEW := {"banded": 2, "pyramid": 2, "stairs": 2, "spiral": 2, "blades": 2, "copper": 2, "ripple": 2, "rods": 2, "arches": 2, "arched": 2, "basket": 2, "corinth": 2,
+	"radius": 4, "champagne": 4, "graphite": 4, "porcelain": 2, "stonegrid": 4, "loggia": 4, "pleats": 2,
 	"banker": 4, "lantern": 4, "wallst": 4, "steeple": 4,
 	"bluetile": 3, "telephone": 4, "clocktower": 3, "dome": 3, "sweep": 2, "pediment": 2, "octagon": 2}
 
@@ -719,6 +733,9 @@ static func _aged(front: String, cls: String, year: int, floors: int, area: floa
 		for fam in FAC.FIT: _until[fam] = maxi(_until.get(fam, 0), FAC.FIT[fam][5])
 	var style := front.get_slice("#", 0)
 	if _until.get(style, NOW) < 1960: return "old"
+	# On a low terrace block a mid-century service tower can rise another
+	# four floors above the loggias. Keep the modern mechanical roof here.
+	if style == "loggia" and floors <= 12: return kind
 	var r := (hash(bbl + ":aged") % 1000) / 1000.0
 	if style in MASONRY: return "old" if r < (0.65 if kind == "mid" else 0.4) else ("mid" if r < 0.7 else kind)
 	return "mid" if r < 0.6 else kind

@@ -437,6 +437,9 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 
 ## Architectural review follow-up
 
+- [ ] Check the seven new curtain walls under hardware Forward+ on the moving gameplay camera. Focus on Porcelain fins, rail shimmer on Terrace apartments and the brightness of the folds in Pleated glass. Compare the Sedgwick Reach cameras and geometry in [the glass review](GRAPHICS_HISTORY.md#seven-unitized-curtain-walls-visual-approval-pending).
+- [ ] Give the probes in `tools/graphics-review.sh` their required arguments, starting with `--cars-city`. Recheck the original `screen` and `screen#graphite` automatic roof against the preview height allowance without changing the saved facade.
+
 - [ ] Repeat the [tower glass study](GRAPHICS_HISTORY.md#daylight-through-tower-glass-and-compact-roof-profiles-december-20-2026) on hardware Forward+ with temporal AA and screen-space reflections. Measure frame time through the overcast avenue at 140 m and across the park. Check room shimmer, reflective glass transitions, green park reflections and the silhouette of adjacent matching towers.
 
 - [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Recheck the high-angle park view on hardware. Its draw count rose by 162 in the [mid-rise comparison](GRAPHICS_HISTORY.md#mid-rise-neighborhood-review-december-20-2026). Compare the darker clinic glass, distant curtain walls and window transitions in motion.

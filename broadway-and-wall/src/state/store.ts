@@ -396,7 +396,7 @@ interface AppState {
    */
   fpsOn: boolean;
   setFpsOn: (v: boolean) => void;
-  /** The Saves page offers testing money (Settings, off unless switched on). */
+  /** Show testing money in Settings and Saves. */
   testMoney: boolean;
   setTestMoney: (v: boolean) => void;
   /** The performance box (ui/PerfPanel.tsx) has its button on the screen (Settings, off unless switched on). */
@@ -3548,7 +3548,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!game) return;
     if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
     const g: GameState = { ...game, cash: game.cash + 100_000_000 };
-    g.news = [{ q: g.month, kind: "info", text: "Test money: $100.0M added to cash from the Saves page." }, ...g.news];
+    g.news = [{ q: g.month, kind: "info", text: "Test money: $100.0M added to cash." }, ...g.news];
     set({ game: g });
     void persist(g);
     toast("$100M of test money added to cash.");

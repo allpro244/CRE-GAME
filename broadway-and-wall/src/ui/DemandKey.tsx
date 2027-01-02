@@ -10,7 +10,7 @@ export function SiteKey({ combined = false }: { combined?: boolean }) {
   return (
     <div className="site-key">
       {combined && <b>Lot edges</b>}
-      <span><i style={{ background: SITE_RAMP[0] }} />Vacant</span>
+      <span><i style={{ background: `repeating-linear-gradient(135deg, ${SITE_RAMP[0]} 0 5px, #172130 5px 8px)` }} />Vacant</span>
       <span><i style={{ background: SITE_RAMP[1] }} />Built or under construction</span>
     </div>
   );

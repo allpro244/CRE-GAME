@@ -25,7 +25,7 @@ const state = {
   merged: { child: "standing" }, developments: { job: { bbl: "job" } }, cityJobs: [{ bbl: "rival" }],
 };
 const solo = lensData(state, parcels, "sites");
-assert.deepEqual(solo.ramp, ["#0ab69c", "#ffffff"]);
+assert.deepEqual(solo.ramp, ["#ffeb70", "#ffffff"]);
 assert.equal(solo.alpha, 1);
 assert.deepEqual(solo.vals, { empty: 0, standing: 1, cleared: 0, delivered: 1, child: 1, job: 1, rival: 1 });
 const combined = lensData(state, parcels, "demandSites");

@@ -12,7 +12,7 @@ export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label
   { id: "value", label: "Value", title: "Appraised value of each property" },
   { id: "land", label: "Land", title: "Land value per sf" },
   { id: "demand", label: "Demand", title: "Access to transit and jobs" },
-  { id: "sites", label: "Vacant land", title: "Black: vacant. White: built or under construction" },
+  { id: "sites", label: "Vacant land", title: "Teal lots are vacant. White lots are built or under construction." },
   { id: "vacancy", label: "Vacancy", title: "Dark: vacant. Light: leased. Estimated for other owners" },
 ];
 

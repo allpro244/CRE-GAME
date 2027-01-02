@@ -1547,7 +1547,7 @@ func _lens_colour(v: float) -> Color:
 
 
 # Cache a real polygon inset so a concave lot never spills into its neighbour.
-# The base stays black or white while the inset carries the demand colour.
+# The lot edge stays teal or white while the inset carries the demand colour.
 var _demand_insets := {}
 
 func _demand_inset(p: Dictionary) -> PackedVector3Array:
@@ -1574,6 +1574,7 @@ func _build_lens() -> void:
 		return
 	var vals: Dictionary = lens_data.get("vals", {})
 	var sites: Dictionary = lens_data.get("sites", {})
+	var site_ramp: Array = lens_data.get("siteRamp", ["#0ab69c", "#ffffff"]).map(func(hex): return Color.html(hex))
 	var site_view: bool = lens_data.get("lens") == "sites" or not sites.is_empty()
 	var rest = lens_data.get("rest")
 	var a: float = float(lens_data.get("alpha", 0.82))
@@ -1597,7 +1598,7 @@ func _build_lens() -> void:
 		else:
 			continue
 		if sites.has(p["bbl"]):
-			st.set_color(Color.BLACK if sites[p["bbl"]] == 0 else Color.WHITE)
+			st.set_color(site_ramp[int(sites[p["bbl"]])])
 			for v in _lot_tris(p):
 				st.add_vertex(v)
 			st.set_color(c)

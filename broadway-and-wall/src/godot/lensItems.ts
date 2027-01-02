@@ -30,7 +30,7 @@ import { ownerIndex } from "@/iface/gen/ownership";
 import { holderOf } from "@/iface/gen/owners";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
 import { lensValues } from "@/ui/kit/lensData";
-import { siteValues } from "@/map/siteLens";
+import { SITE_RAMP, siteValues } from "@/map/siteLens";
 import { demandScale, demandValues } from "@/map/demandTiers";
 import { VALUE_RAMP, valueStops } from "@/map/valueScale";
 
@@ -43,6 +43,7 @@ export interface LensData {
   rest: string | null;
   alpha: number;
   sites?: Record<string, number>;
+  siteRamp?: string[];
 }
 
 // Copies of MapView.tsx's tables (see its lens effect). Same order, same colours.
@@ -107,7 +108,7 @@ export function lensData(game: GameState | null, parcels: ParcelTable | null, le
   };
   switch (lens) {
     case "sites":
-      return { t: "lensdata", lens, ramp: ["#000000", "#ffffff"], step: true, vals: siteValues(game, parcels), rest: null, alpha: 1 };
+      return { t: "lensdata", lens, ramp: SITE_RAMP, step: true, vals: siteValues(game, parcels), rest: null, alpha: 1 };
     case "demandSites":
     case "demand": {
       const vals = demandValues(game, parcels);
@@ -116,7 +117,7 @@ export function lensData(game: GameState | null, parcels: ParcelTable | null, le
       const positions: Record<string, number> = {};
       for (const [b, v] of vals) if (Number.isFinite(v)) positions[b] = toT(v, stops);
       return { t: "lensdata", lens, ramp: scale.map((point) => point.color), step: false, vals: positions, rest: null, alpha: 0.82,
-        sites: lens === "demandSites" ? siteValues(game, parcels) : undefined };
+        ...(lens === "demandSites" && { sites: siteValues(game, parcels), siteRamp: SITE_RAMP }) };
     }
     case "value":
       return ramped("value", { stops: valueStops(lensValues(game, parcels, "value").values()), ramp: VALUE_RAMP, rest: null, alpha: 0.82 });
